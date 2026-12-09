@@ -112,9 +112,6 @@
                 welcome to my website.
             </p>
             <p class="about-intro touch-only">
-                the interactive page is really cool!
-            </p>
-            <p class="about-intro touch-only">
                 check out the desktop version of the website too!
             </p>
 <!--
@@ -143,88 +140,6 @@
               and i am currently learning as much as possible on the topic.
             </p>
 -->
-
-                        <!-- everything that isn't professional background lives in here -->
-            <details class="funfacts">
-              <summary>fun facts</summary>
-              <!-- data-no-type: collapsed by default, so typing it would burn
-                   the reveal budget on text nobody can see -->
-              <div class="funfacts-body" data-no-type>
-
-                <div class="quick-facts">
-                  <h3 class="facts-title">quick facts:</h3>
-                  <div class="fact-item">
-                    <span class="fact-key">college</span>
-                    <span class="fact-val">2nd year / sophomore</span>
-                  </div>
-                  <div class="fact-item">
-                    <span class="fact-key">favourite pokemon</span>
-                    <span class="fact-val">umbreon (shiny)</span>
-                  </div>
-                  <div class="fact-item">
-                    <span class="fact-key">birthday</span>
-                    <span class="fact-val">07/07/07 (7am)</span>
-                  </div>
-                  <div class="fact-item">
-                    <span class="fact-key">favourite team</span>
-                    <span class="fact-val">san antonio spurs & leicester city</span>
-                  </div>
-                </div>
-
-                <div class="favourites">
-                  <h3 class="facts-title">also reading:</h3>
-                  <ul class="fav-list">
-                    <li>- <a href="https://myanimelist.net/animelist/Kxnar" class="ext-link" target="_blank" rel="noopener">check out my anime list</a></li>
-                    <li>- <a href="https://myanimelist.net/mangalist/Kxnar" class="ext-link" target="_blank" rel="noopener">check out my manga list</a></li>
-                  </ul>
-                </div>
-
-                <!--<ul class="now-list">-->
-                  <!--<li>- send me revision notes please i need them for prelim exams at oxford</li>-->
-                <!--</ul>-->
-
-              </div>
-
-              <!--<div class="interests-inline">
-                            <p><strong>interests:</strong></p>
-                            <p>- philosophy of mind, logic</p>
-                            <p>- fractals &amp; conemarching / raymarching</p>
-                            <p>- ai interpretability</p>
-                          </div>
-
-                          <hr class="divider">
-
-                          <div class="now-section">
-                            <h2 class="section-title" data-type="char">philosophy reading list:</h2>
-                            <ul class="fav-list">
-                              <li>- Naming and Necessity ~ Saul Kripke</li>
-                              <li>- The Unreality of Time ~ J.M.E. McTaggart</li>
-                              <li>- The World as Will and Representation ~ Arthur Schopenhauer</li>
-                              <li>- Knowledge and Belief: An Introduction to the Logic of the Two Notions ~ Jaakko Hintikka</li>
-                            </ul>
-                          </div>
-
-                          <hr class="divider">
-
-                          <div class="now-section">
-                            <h2 class="section-title" data-type="char">what im up to now:</h2>
-                            <ul class="now-list">
-                              <li>- leetcoding</li>
-                              <li>- interested in: l-systems, ai, fractals, graphics programming, gpu architecture</li>
-                            </ul>
-                          </div>
-
-                          <hr class="divider">
-
-                          <div class="now-section">
-                            <h2 class="section-title" data-type="char">currently reading:</h2>
-                            <ul class="fav-list">
-                              <li>- <a href="https://transformer-circuits.pub/" class="ext-link" target="_blank" rel="noopener">anthropic's transformer circuit interpretability research</a></li>
-                              <li>- whatever my phil tutor sets me</li>
-                            </ul>
-                          </div>-->
-
-            </details>
 
             <!-- filled by script.js with a clone of the blog section's pair -->
             <div class="eevee-slot" id="home-eevee" data-no-type></div>
@@ -258,47 +173,11 @@
       </section>
 
       <!-- =========================================================
-           EDUCATION
-           ========================================================= -->
-      <section class="page" id="education" aria-label="education">
-        <!-- the graph button is a shortcut for `clear` then `graph` — the
-             brackets around its label come from CSS, as .map-mode-btn does -->
-        <header class="page-header with-action">
-          <div>
-            <h1 class="page-title" data-type="char">education</h1>
-            <p class="page-sub">uni modules</p>
-          </div>
-          <button id="notes-graph-btn" class="status-link graph-btn" type="button"
-                  aria-label="render the obsidian vault graph in the output pane"
-                  data-no-type>view obsidian graph</button>
-        </header>
-
-        <div class="institution">
-          <div class="inst-head">
-            <a href="https://www.chch.ox.ac.uk/" class="inst-name" target="_blank" rel="noopener">Christ Church, University of Oxford</a>
-            <span class="inst-meta">2025 &ndash; 2029</span>
-          </div>
-          <div class="inst-role">BA in Computer Science &amp; Philosophy - expected grad 2028</div>
-          <div class="inst-role">MCompPhil in Computer Science &amp; Philosophy - expected grad 2029</div>
-          <div class="inst-role"></div>
-        </div>
-
-        <p class="section-title coursework-head">
-          <span>coursework</span>
-          <span class="grad-note" id="notes-status"></span>
-        </p>
-
-        <!-- filled from the MODULES array in script.js -->
-        <div class="modules" id="module-list"></div>
-      </section>
-
-      <!-- =========================================================
            PROJECTS
            ========================================================= -->
       <section class="page" id="projects" aria-label="projects">
         <header class="page-header">
           <h1 class="page-title" data-type="char">projects</h1>
-          <p class="page-sub">things i've built or am building</p>
         </header>
 
         <div class="project-list">
@@ -306,12 +185,91 @@
           <div class="project-card">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">neural geometry</span>
-              <span class="tag project-status">research in progress</span>
+              <span class="project-name">bta-rust</span>
             </div>
             <p class="project-desc">
-              a personal research project; uses small neural networks to reconstruct 3d shapes.
-              compares siren and fourier-feature models, with different sampling methods to see how well they preserve thin surfaces and small gaps.
+              Better Than Adventure! is a minecraft mod for the "Golden Age" of Minecraft, version b1.7.3
+              but it runs like shit on my laptop so i'm rewriting it in rust :D
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">minecraft</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/bta-rust" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">bta anywhere</span>
+            </div>
+            <p class="project-desc">
+              made a mod so my friends can join my single-player BTA world without me setting up a whole minecraft server.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">java</span>
+                <span class="tag">tokio</span>
+                <span class="tag">netty</span>
+                <span class="tag">quic</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/bta-anywhere" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">fly-jumpshot</span>
+            </div>
+            <p class="project-desc">
+              gave a simulated fruit fly a basketball and taught it to shoot.
+              it uses a cut-down version of a real fly's brain wiring, which feels like overkill for a jumper.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">javascript</span>
+                <span class="tag">simulation</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">sdf budget lab</span>
+            </div>
+            <p class="project-desc">
+              how much 3d shape can i cram into a fixed amount of memory before it starts looking cooked?
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">python</span>
+                <span class="tag">signed distance fields</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/sdf-budget-lab" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">neural geometry</span>
+            </div>
+            <p class="project-desc">
+              make tiny neural nets rebuild 3d shapes and see which ones eat the thin bits first.
             </p>
             <div class="project-footer">
               <div class="project-tags">
@@ -332,8 +290,7 @@
               <span class="project-name">monte carlo option pricing</span>
             </div>
             <p class="project-desc">
-              a personal quant project; compares five monte carlo methods for pricing european puts.
-              looks at accuracy, variance and runtime, including the cost of tuning the samplers.
+              price european puts by rolling the dice a stupid number of times, then see which tricks let me roll fewer dice.
             </p>
             <div class="project-footer">
               <div class="project-tags">
@@ -351,12 +308,48 @@
           <div class="project-card">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">shotlab</span>
+            </div>
+            <p class="project-desc">
+              point a camera at your jumpshot and let a computer tell you what's wrong with it.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">onnx runtime</span>
+                <span class="tag">ffmpeg</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">squid ink</span>
+            </div>
+            <p class="project-desc">
+              turns my handwritten notes into markdown and my maths scribbles into latex. i can fix whatever it misreads.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">typescript</span>
+                <span class="tag">python</span>
+                <span class="tag">pytorch</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">fracta</span>
             </div>
             <p class="project-desc">
-              my a-level cs project; an interactive 3d fractal renderer built with three.js.
-              supports mandelbulb, juliabulb, and various other fractals,
-              with real-time zoom, iteration, positioning and colour palette controls. (no github repo because i lost the project lowkey)
+              made a 3d fractal viewer for a-level cs so i could zoom into a mandelbulb until it looked cursed.
+              lost the code lowkey but the demo survived.
             </p>
             <div class="project-footer">
               <div class="project-tags">
@@ -370,73 +363,40 @@
             </div>
           </div>
 
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">shotlab</span>
-            </div>
-            <p class="project-desc">
-              a personal project; uses computer vision to critique and suggest improvements on your shooting form.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">onnx runtime</span>
-                <span class="tag">ffmpeg</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/ShotLab" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">bta anywhere</span>
-            </div>
-            <p class="project-desc">
-              minecraft mod for Better Than Adventure! enables lan, port mapping and a self-hosted relay like e4mc.
-              lets friends join your single-player world, with automatic backups and crash recovery.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">java</span>
-                <span class="tag">tokio</span>
-                <span class="tag">netty</span>
-                <span class="tag">quic</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/bta-anywhere" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">squid ink</span>
-              <span class="tag project-status">personal beta</span>
-            </div>
-            <p class="project-desc">
-              personal project to convert handwritten notes into markdown and latex in obsidian.
-              includes a transcription review interface and protects manual edits when updating a transcript.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">typescript</span>
-                <span class="tag">python</span>
-                <span class="tag">pytorch</span>
-                <span class="tag">obsidian api</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
         </div>
+      </section>
+
+      <!-- =========================================================
+           ACADEMICS
+           ========================================================= -->
+      <section class="page" id="academics" aria-label="academics">
+        <header class="page-header">
+          <h1 class="page-title" data-type="char">academics</h1>
+        </header>
+
+        <div class="institution">
+          <div class="inst-head">
+            <a href="https://www.chch.ox.ac.uk/" class="inst-name" target="_blank" rel="noopener">Christ Church, University of Oxford</a>
+            <span class="inst-meta">2025 &ndash; 2029</span>
+          </div>
+          <div class="inst-role">BA in Computer Science &amp; Philosophy - expected grad 2028</div>
+          <div class="inst-role">MCompPhil in Computer Science &amp; Philosophy - expected grad 2029</div>
+
+          <h2 class="section-title activities-title">activities and societies</h2>
+          <ul class="activity-list">
+            <li>OpenAI Campus Ambassador <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+            <li>Indonesia Society (OXONIS) President <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+            <li>Asia-Pacific Society (OUAPS) Events Team <span class="activity-date">Apr. '26 &ndash; Mar. '27</span></li>
+            <li>Christ Church Comp Sci Soc Treasurer <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+            <li>Christ Church Basketball</li>
+            <li>CapitOx</li>
+            <li>Optiver Trading Academy <span class="activity-date">Michaelmas '26</span></li>
+          </ul>
+        </div>
+
+        <h2 class="section-title modules-title">modules</h2>
+        <!-- filled from the MODULES array in script.js -->
+        <div class="modules" id="module-list"></div>
       </section>
 
       <!-- =========================================================
@@ -449,15 +409,9 @@
         </header>
 
         <div class="blog-coming-soon">
-          <!-- The two eeveelutions, one per theme: style.css shows whichever
-               matches [data-theme] and hides the other. This is the only copy
-               of either in the markup — script.js clones the pair under the
-               home page's fun facts and region.js clones it again into the map
-               stage, so 46 lines of braille live in exactly one place.
-               data-cols/data-rows are for region.js: the two have different
-               aspects, so it has to size each one to its own. -->
+          <!-- The home page clones this pair. CSS selects the art for the active theme. -->
           <div class="eevee" aria-hidden="true" data-no-type>
-            <pre class="ascii-art umbreon" data-cols="29" data-rows="23">
+            <pre class="ascii-art umbreon">
 ⢀⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀
 ⠸⣿⣿⣷⣦⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣶⣾⣿⣿⠇
 ⠀⢻⣿⣿⠿⠛⠳⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⠞⠛⠻⢿⣿⡟⠀
@@ -482,7 +436,7 @@
 ⠀⠀⠀⠀⠀⠀⠈⠿⠿⠿⣿⣿⣿⣿⠋⢿⣿⣿⣿⠿⠿⠿⠃⠀⠀⠀⠀⠀⠀
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠉⠀⠀⠀⠈⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 </pre>
-            <pre class="ascii-art espeon" data-cols="47" data-rows="23">
+            <pre class="ascii-art espeon">
 ⠀⠀⠀⠀⠀⠀⢠⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 ⠀⠀⠀⠀⠀⢠⠃⢁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 ⠀⠀⠀⠀⠀⢸⣄⠀⠑⢄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
@@ -514,71 +468,6 @@
             <li>- who knows what else</li>
           </ul>
         </div>
-      </section>
-
-      <!-- =========================================================
-           INTERACTIVE  (pokemon region map — built by region.js, drawn
-           by either region-tiles.js (pixels) or the ascii renderer)
-           ========================================================= -->
-      <section class="page map-page" id="interactive" aria-label="interactive region map">
-        <header class="page-header">
-          <h1 class="page-title" data-type="char">interactive</h1>
-          <!-- Two versions of the same instructions, as spans so the mode
-               button stays inline after either. The keys the laptop one names
-               don't exist on a phone, and region.js generates neither — this
-               is the only place the walk controls are described. The button
-               itself is shared: region.js writes its label, so there must
-               only ever be one of it. -->
-          <p class="page-sub">
-            <span class="desk-only">click a town, or walk there with esc + arrow keys / wasd / hjkl. press `i` then type `toggle` to switch interactive mode, or press:</span>
-            <span class="touch-only">tap a tile to walk there, or use the d-pad.</span>
-            <button id="map-mode-toggle" class="status-link map-mode-btn" type="button"
-                    aria-label="switch map renderer" aria-pressed="true"><span class="map-mode-label">ascii</span></button>
-          </p>
-        </header>
-
-        <!-- map plus, in whatever width is left over, the umbreon —
-             region.js clones that art from the blog section and sizes both.
-             The canvas and the <pre> are the two renderer roots; .region
-             carries mode-tiles / mode-ascii and only one is ever shown. -->
-        <div class="region-stage" id="region-stage" data-no-type>
-          <div class="region" id="region">
-            <canvas class="region-canvas" id="region-canvas" aria-hidden="true"></canvas>
-            <pre class="region-grid" id="region-grid" aria-hidden="true"></pre>
-            <div class="region-sprite" id="region-sprite" aria-hidden="true"></div>
-            <div class="region-critter" id="region-critter" aria-hidden="true"></div>
-            <nav class="region-towns" id="region-towns" aria-label="towns"></nav>
-            <div class="region-readout" id="region-readout" aria-hidden="true"></div>
-            <div class="region-flash" id="region-flash" aria-hidden="true"></div>
-          </div>
-        </div>
-
-        <!-- Game boy console: a d-pad and nothing else. Shown only under
-             .is-touch, where there are no arrow keys; it duplicates the
-             keydown handler in region.js and the two coexist happily on a
-             tablet with a keyboard attached. There are no A/B/START/SELECT
-             keys because nothing needs them — walking onto a town opens its
-             panel, the panel's own × closes it, and the renderer swap is the
-             button in the header. data-no-type keeps the typing engine off
-             it — it splits text nodes into shown/hidden span pairs, which
-             would tear the glyphs out of their flex centring mid-reveal. -->
-        <div class="gb-console" id="gb-console" data-no-type>
-          <div class="gb-dpad" role="group" aria-label="move">
-            <button type="button" class="gb-key gb-up"    data-move="0,-1" aria-label="walk up"></button>
-            <button type="button" class="gb-key gb-left"  data-move="-1,0" aria-label="walk left"></button>
-            <span   class="gb-hub" aria-hidden="true"></span>
-            <button type="button" class="gb-key gb-right" data-move="1,0"  aria-label="walk right"></button>
-            <button type="button" class="gb-key gb-down"  data-move="0,1"  aria-label="walk down"></button>
-          </div>
-        </div>
-
-        <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
-          <header class="drawer-head">
-            <h2 class="drawer-title" id="drawer-title">&mdash;</h2>
-            <button class="drawer-close" id="drawer-close" type="button" aria-label="close panel">&times;</button>
-          </header>
-          <div class="drawer-body" id="drawer-body"></div>
-        </aside>
       </section>
 
     </div><!-- /.term-main -->
@@ -618,9 +507,6 @@
   </div>
 
   <script defer src="fractals.js"></script>
-  <script defer src="region-tiles.js"></script>
-  <script defer src="region.js"></script>
-  <script defer src="notes-graph.js"></script>
   <script defer src="script.js"></script>
 </body>
 </html>

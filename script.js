@@ -1,7 +1,7 @@
 /* ===========================================================
    script.js — the shell
    Router, typing engine, vim cursor, command line, theme,
-   and the education module list.
+   and the academics module list.
    Loaded as a plain script (no modules) so index.html still
    works when opened over file://.
    =========================================================== */
@@ -34,9 +34,8 @@ window.KX = window.KX || {};
 
   var ROUTES = [
     { id: 'home',        path: '~',             label: 'home' },
-    { id: 'interactive', path: '~/interactive', label: 'interactive' },
-    { id: 'education',   path: '~/education',   label: 'education' },
     { id: 'projects',    path: '~/projects',    label: 'projects' },
+    { id: 'academics',   path: '~/academics',   label: 'academics' },
     { id: 'blog',        path: '~/blog',        label: 'blog' }
   ];
 
@@ -46,155 +45,118 @@ window.KX = window.KX || {};
   }
 
   /* =====================================================
-     EDUCATION
+     ACADEMICS
      ===================================================== */
 
-  // Point this at the Quartz deploy once the vault is published.
-  // Modules with a `notes` slug link to NOTES_BASE + '/' + slug;
-  // modules without one render as "no such file (yet)".
-  var NOTES_BASE = 'https://kxnar.github.io/notes';
-  var NOTES_LIVE = false; // flip to true once NOTES_BASE actually resolves
-
-  // Prelims papers, computer science & philosophy.
-  // Shape: { code, name, term, notes?, desc }
-  //   code  — short handle shown on the left. A readable convention, not an
-  //           official Oxford code — Oxford papers are named, not numbered.
-  //   term  — grouping header; groups render in first-seen order
-  //   notes — Quartz slug; omit entirely if there will be no notes
+  // Grouped by term in first-seen order.
   var MODULES = [
     {
       code: 'cs.prob',
       name: 'probability',
       term: "michaelmas '25",
-      notes: 'probability',
       desc: 'discrete probability spaces, random variables, expectation and variance, independence, standard distributions.'
     },
     {
       code: 'cs.dm',
       name: 'discrete maths',
       term: "michaelmas '25",
-      notes: 'discrete-maths',
       desc: 'sets, relations and functions, proof by induction, counting, graphs, modular arithmetic.'
     },
     {
       code: 'cs.fp',
       name: 'functional programming',
       term: "michaelmas '25",
-      notes: 'functional-programming',
       desc: 'haskell — algebraic data types, recursion and structural induction, higher-order functions, laziness.'
     },
     {
       code: 'phil.gen',
       name: 'general philosophy',
       term: "michaelmas '25",
-      notes: 'general-philosophy',
       desc: 'knowledge and scepticism, induction, mind and body, personal identity, free will, god and evil.'
     },
     {
       code: 'phil.logic',
       name: 'intro to logic',
       term: "michaelmas '25",
-      notes: 'intro-to-logic',
       desc: 'propositional and first-order logic — formalisation, truth tables, natural deduction, validity and soundness.'
     },
     {
       code: 'cs.daa',
       name: 'design & analysis of algorithms',
       term: "hilary '26",
-      notes: 'algorithms',
       desc: 'asymptotics and recurrences, divide and conquer, sorting and searching, greedy methods, graph algorithms.'
     },
     {
       code: 'cs.ip',
       name: 'imperative programming',
       term: "hilary '26",
-      notes: 'imperative-programming',
       desc: 'state, arrays and loops, invariants and program correctness, data structures, reasoning about imperative code.'
     },
     {
       code: 'phil.ptlp',
       name: 'philosophical topics in logic and probability',
       term: "hilary '26",
-      notes: 'logic-and-probability',
       desc: 'what the formal machinery actually means — interpretations of probability, conditionals, and the paradoxes of confirmation.'
     },
-
-
     {
       code: 'cs.ips',
       name: 'intro to proof systems',
       term: "trinity '26",
-      notes: 'proof-systems',
       desc: 'formal proof calculi — natural deduction and sequent calculus, soundness and completeness, decidability.'
     },
-
     {
       code: 'phil.turing',
       name: 'alan turing on computability and intelligence',
       term: "trinity '26",
-      notes: 'alan-turing-philosophy',
       desc: "alan turing's 1936 and 1950 papers and various discussions around those topics"
     },
-
     {
       code: 'cs.mc',
       name: 'models of computation',
       term: "michaelmas '26",
-      notes: 'models-of-computation',
       desc: 'idk i havent done it yet it seems very familiar to alan turing on computability'
     },
-
-
-
     {
       code: 'cs.la',
       name: 'linear algebra',
       term: "michaelmas '26",
-      notes: 'linear-algebra',
       desc: 'eigenvectors n shi'
     },
- {
+    {
       code: 'phil.kr',
       name: 'knowledge & reality',
       term: "michaelmas '26",
-      notes: 'knowledge-reality',
       desc: "idk i haven't done it yet"
+    },
+    {
+      code: 'A8',
+      name: 'probability',
+      term: "michaelmas '26",
+      desc: 'continuous random variables, convergence, limit theorems, and discrete-time markov chains.'
     },
     {
       code: 'cs.ads',
       name: 'algorithms & data structures',
       term: "hilary '27",
-      notes: 'algos-datastructs',
       desc: "idk i haven't done it yet"
     },
-
     {
-          code: 'cs.cm',
-          name: 'continuous maths',
-          term: "hilary '27",
-          notes: 'continuous-maths',
-          desc: "idk i haven't done it yet"
+      code: 'cs.cm',
+      name: 'continuous maths',
+      term: "hilary '27",
+      desc: "idk i haven't done it yet"
     },
-
     {
       code: 'cs.gds',
       name: 'group design practical',
       term: "trinity '27",
-      notes: 'group-practical',
       desc: 'real programming'
     }
   ];
 
   function renderModules() {
     var wrap = document.getElementById('module-list');
-    var status = document.getElementById('notes-status');
     if (!wrap) return;
-
-    if (status) {
-      status.textContent = NOTES_LIVE
-        ? 'notes published with quartz'
-        : 'notes vault not published yet';
-    }
 
     if (!MODULES.length) {
       wrap.innerHTML = '<p class="page-sub">nothing here yet.</p>';
@@ -216,16 +178,6 @@ window.KX = window.KX || {};
       html += '<p class="term-group-title">' + esc(term) + '</p>';
 
       groups[term].forEach(function (m) {
-        var link;
-        if (m.notes && NOTES_LIVE) {
-          link = '<a class="notes-link" target="_blank" rel="noopener" href="' +
-                 esc(NOTES_BASE + '/' + m.notes) + '">$ cat notes/' + esc(m.notes) + ' &#8599;</a>';
-        } else {
-          var slug = m.notes || slugify(m.name);
-          link = '<span class="notes-missing">$ cat notes/' + esc(slug) +
-                 ' &rarr; no such file (yet)</span>';
-        }
-
         html +=
           '<details class="module">' +
             '<summary>' +
@@ -235,8 +187,7 @@ window.KX = window.KX || {};
               '</span>' +
             '</summary>' +
             '<div class="module-detail">' +
-              (m.desc ? '<p>' + esc(m.desc) + '</p>' : '') +
-              link +
+              '<p>' + esc(m.desc) + '</p>' +
             '</div>' +
           '</details>';
       });
@@ -245,10 +196,6 @@ window.KX = window.KX || {};
     });
 
     wrap.innerHTML = html;
-  }
-
-  function slugify(s) {
-    return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
   function esc(s) {
@@ -426,6 +373,8 @@ window.KX = window.KX || {};
 
   function currentId() {
     var id = (location.hash || '').replace(/^#/, '');
+    // Older links to the education section still open Academics.
+    if (id === 'education') return 'academics';
     return routeById(id) ? id : 'home';
   }
 
@@ -462,18 +411,9 @@ window.KX = window.KX || {};
     document.title = route.id === 'home' ? 'kxnar' : route.label + ' · kxnar';
 
     var main = document.getElementById('term-main');
-    if (main) {
-      main.scrollTop = 0;
-      // the map page fills its pane instead of scrolling
-      main.classList.toggle('map-mode', route.id === 'interactive');
-    }
+    if (main) main.scrollTop = 0;
 
-    // sections that carry live widgets need a nudge once they're measurable
     if (route.id === 'home' && KX.fractals) KX.fractals.refresh();
-    if (route.id === 'interactive' && KX.region) {
-      KX.region.boot();
-      KX.region.refresh();
-    }
 
     if (activeType) activeType.skip();
     activeType = typeIn(document.getElementById(route.id));
@@ -583,9 +523,7 @@ window.KX = window.KX || {};
     github: 'https://github.com/kxnar',
     linkedin: 'https://linkedin.com/in/narayaka',
     cv: 'cv.pdf',
-    notes: NOTES_BASE,
-    fracta: 'https://youtu.be/foJNU14CKbQ',
-    shotlab: 'https://github.com/Kxnar/ShotLab'
+    fracta: 'https://youtu.be/foJNU14CKbQ'
   };
 
   var COMMANDS = {
@@ -593,14 +531,13 @@ window.KX = window.KX || {};
     help: function () {
       // kept short — the transcript is only a few lines tall
       print([
-        'ls  cd  cat  open  fractal  map  toggle  graph  theme  whoami  pwd  fastfetch  clear',
+        'ls  cd  cat  open  fractal  theme  whoami  pwd  fastfetch  clear',
         'cd &lt;section&gt',
         'cat about|contact|cv',
-        'open github|linkedin|cv|notes',
-        'fractal [next|prev|list|&lt;name&gt;] · map [town] · toggle [ascii|graphics]',
-        'graph — obsidian vault graph · theme [dark|light]',
-        'esc → normal mode: 1-5 switch section, arrows/hjkl drive the carousel',
-        'and the map, i or : returns to the prompt terminal.'
+        'open github|linkedin|cv|fracta',
+        'fractal [next|prev|list|&lt;name&gt;] · theme [dark|light]',
+        'esc → normal mode: 1-4 switch section, arrows/hjkl drive the carousel',
+        'i or : returns to the prompt.'
       ].join('\n'), 'dim');
     },
 
@@ -618,7 +555,7 @@ window.KX = window.KX || {};
         }).join('   '), null);
         return;
       }
-      if (dir === 'education') {
+      if (dir === 'academics') {
         print(MODULES.length
           ? MODULES.map(function (m) { return m.code; }).join('   ')
           : '(empty)', null);
@@ -661,10 +598,6 @@ window.KX = window.KX || {};
     open: function (args) {
       var t = (args[0] || '').toLowerCase();
       if (!t) { print('open: missing target — try `open github`', null); return; }
-      if (t === 'notes' && !NOTES_LIVE) {
-        print('open: notes vault is not published yet.', 'dim');
-        return;
-      }
       if (t === 'resume') {
          window.open('cv.pdf', '_blank', 'noopener');
       }
@@ -688,64 +621,6 @@ window.KX = window.KX || {};
         return;
       }
       print(KX.fractals.current().name, 'ok');
-    },
-
-    map: function (args) {
-      navigate('interactive');
-      var town = (args[0] || '').toLowerCase();
-      if (town && KX.region && !KX.region.visit(town)) {
-        print('map: no town for `' + esc(town) + '` — try: ' +
-          KX.region.towns().map(function (t) { return t.id; }).join(', '), null);
-      }
-    },
-
-    /* Draws the obsidian vault as a graph in the side pane.
-       Deliberately NOT in INLINE_CMDS: runCommand only sets outTarget to
-       'side' for non-inline commands, and that is the only thing that makes
-       print() open the side terminal. */
-    graph: function () {
-      if (!KX.notesGraph) { print('graph: renderer unavailable', null); return; }
-      if (!NOTES_LIVE) {
-        print('graph: notes vault not published yet &mdash; nothing to draw.', 'dim');
-        return;
-      }
-
-      // print() hands back the .log-line it made; the graph mounts inside it.
-      // `instant` throughout, so the typing engine never rewrites the subtree.
-      var line = print('<div class="notes-graph" data-no-type></div>', null, true);
-      if (!line) return;
-
-      KX.notesGraph.mount(line.firstChild, {
-        base: NOTES_BASE,
-        onReady: function (n, e) {
-          print(n + ' notes &middot; ' + e + ' links', 'ok', true);
-        },
-        onError: function (msg) { print('graph: ' + esc(msg), null, true); }
-      });
-    },
-
-    // switches which renderer draws the region map. `KX.region.setMode` is
-    // the region's own mode, not the local setMode() that drives the vim
-    // statusline — same name, different thing.
-    toggle: function (args) {
-      navigate('interactive');
-      if (!KX.region) { print('toggle: map unavailable', null); return; }
-
-      var want = (args[0] || '').toLowerCase();
-      var next;
-      if (want === 'ascii' || want === 'a') next = 'ascii';
-      else if (want === 'graphics' || want === 'g' || want === 'tiles') next = 'tiles';
-      else if (want) {
-        print('toggle: expected ascii or graphics', null);
-        return;
-      } else {
-        next = KX.region.mode() === 'tiles' ? 'ascii' : 'tiles';
-      }
-
-      KX.region.setMode(next);
-      // report what actually happened: setMode falls back to ascii when the
-      // pixel renderer didn't load
-      print('map → ' + (KX.region.mode() === 'tiles' ? 'graphics' : 'ascii'), 'ok');
     },
 
     theme: function (args) {
@@ -808,13 +683,11 @@ window.KX = window.KX || {};
     cat: ['about', 'contact', 'cv'],
     open: Object.keys(LINKS),
     theme: ['dark', 'light'],
-    map: ['home', 'education', 'projects', 'blog', 'cv'],
-    toggle: ['ascii', 'graphics'],
     fractal: ['next', 'prev', 'list']
   };
 
   // these stay in the bottom strip rather than spawning a side terminal
-  var INLINE_CMDS = { cd: true, clear: true, toggle: true };
+  var INLINE_CMDS = { cd: true, clear: true };
 
   function runCommand(raw) {
     var line = raw.trim();
@@ -997,8 +870,8 @@ window.KX = window.KX || {};
         return;
       }
 
-      // 1-5 switch section
-      if (/^[1-5]$/.test(e.key)) {
+      // 1-4 switch section
+      if (/^[1-4]$/.test(e.key)) {
         var r = ROUTES[parseInt(e.key, 10) - 1];
         if (r) {
           e.preventDefault();
@@ -1008,7 +881,7 @@ window.KX = window.KX || {};
         return;
       }
 
-      // hjkl mirrors the arrow keys for the carousel and the map
+      // hjkl mirrors the arrow keys for the carousel
       var map = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
       if (map[e.key]) {
         var synth = new KeyboardEvent('keydown', { key: map[e.key], bubbles: true, cancelable: true });
@@ -1139,33 +1012,12 @@ window.KX = window.KX || {};
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('theme', next); } catch (e) { /* private mode */ }
     updateThemeLabel();
-    // the map's --px-* palette is theme-independent, but the graph is drawn
-    // from the terminal tokens, so it has to follow
-    if (KX.notesGraph) KX.notesGraph.repaint();
-    // the eevee column beside the map swaps art with the theme, and the two
-    // aren't the same shape — re-size it (a no-op away from #interactive)
-    if (KX.region) KX.region.fit();
   }
 
   function updateThemeLabel() {
     var label = document.querySelector('#theme-toggle .theme-label');
     if (!label) return;
     label.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  }
-
-  /**
-   * The graph button is a shortcut for two real commands, which is both the
-   * site's conceit and the only sane order: `clear` runs sideClose(), which
-   * wipes the side pane — so it has to happen *before* the graph mounts.
-   * (The `clear` echo is itself cleared, so the transcript shows just `graph`.)
-   */
-  function initNotesGraph() {
-    var btn = document.getElementById('notes-graph-btn');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      runCommand('clear');
-      runCommand('graph');
-    });
   }
 
   function initTheme() {
@@ -1233,10 +1085,6 @@ window.KX = window.KX || {};
   function reflowWidgets() {
     updateSize();
     if (KX.fractals) KX.fractals.refresh();
-    if (KX.region) KX.region.fit();
-    // the graph lives *in* the side pane, so opening or closing it changes
-    // the canvas's own box, not just the main column's
-    if (KX.notesGraph) KX.notesGraph.fit();
   }
 
   function sideOpen() {
@@ -1265,8 +1113,7 @@ window.KX = window.KX || {};
 
   /**
    * The umbreon/espeon pair is written once, in the blog section — the home
-   * page borrows it rather than repeating 46 lines of braille in the markup
-   * (region.js borrows the same pair for the map stage). The clone carries
+   * page borrows it rather than repeating 46 lines of braille. The clone carries
    * [aria-hidden] and [data-no-type] with it, so it stays out of both the
    * accessibility tree and the typing engine; that is also why this has to
    * run before show() types the home section.
@@ -1282,7 +1129,6 @@ window.KX = window.KX || {};
     initTabs();
     renderModules();
     initEevee();
-    initNotesGraph();
     initTheme();
     initSide();
     initSize();
