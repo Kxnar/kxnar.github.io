@@ -36,7 +36,8 @@ window.KX = window.KX || {};
     { id: 'home',        path: '~',             label: 'home' },
     { id: 'projects',    path: '~/projects',    label: 'projects' },
     { id: 'academics',   path: '~/academics',   label: 'academics' },
-    { id: 'blog',        path: '~/blog',        label: 'blog' }
+    { id: 'blog',        path: '~/blog',        label: 'blog' },
+    { id: 'interactive', path: '~/interactive', label: 'map' }
   ];
 
   function routeById(id) {
@@ -216,16 +217,8 @@ window.KX = window.KX || {};
    */
   var NOOP_RUN = { skip: function () {}, finished: true };
 
-  // Deliberately NOT gated on prefers-reduced-motion: this reveal moves
-  // nothing — no reflow, no transform, characters simply become visible —
-  // and it is the whole point of the site. Genuine motion (cursor blink,
-  // drawer slide, scanlines, CSS transitions) still respects the setting.
-  //
-  // document.hidden is a correctness guard, not a preference: rAF is paused
-  // in a background tab, so a run started there would strand text behind
-  // visibility:hidden.
   function typeIn(root, done) {
-    if (!root || document.hidden) {
+    if (!root || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (done) done();
       return NOOP_RUN;
     }
@@ -393,7 +386,10 @@ window.KX = window.KX || {};
       Array.prototype.forEach.call(tabs.children, function (a) {
         var here = a.dataset.route === route.id;
         a.classList.toggle('here', here);
-        if (here) active = a;
+        if (here) {
+          active = a;
+          a.setAttribute('aria-current', 'page');
+        } else a.removeAttribute('aria-current');
       });
       // The strip hides its scrollbar, so on a narrow screen the active tab
       // can sit off the end with nothing to say so. Pull it to the left edge
@@ -411,7 +407,13 @@ window.KX = window.KX || {};
     document.title = route.id === 'home' ? 'kxnar' : route.label + ' · kxnar';
 
     var main = document.getElementById('term-main');
-    if (main) main.scrollTop = 0;
+    main.scrollTop = 0;
+    main.classList.toggle('map-mode', route.id === 'interactive');
+    if (route.id === 'interactive') {
+      sideClose();
+      KX.region.boot();
+      KX.region.fit();
+    } else KX.region.leave();
 
     if (route.id === 'home' && KX.fractals) KX.fractals.refresh();
 
@@ -450,7 +452,7 @@ window.KX = window.KX || {};
     tabs.innerHTML = ROUTES.map(function (r, i) {
       return '<a class="tab" href="#' + r.id + '" data-route="' + r.id + '">' +
                '<span class="tab-num">' + (i + 1) + '</span>' +
-               '<span class="tab-path">' + r.path + '</span>' +
+               '<span class="tab-path">' + r.label + '</span>' +
              '</a>';
     }).join('');
 
@@ -528,15 +530,17 @@ window.KX = window.KX || {};
 
   var COMMANDS = {
 
+    map: function () { navigate('interactive'); },
+
     help: function () {
       // kept short — the transcript is only a few lines tall
       print([
-        'ls  cd  cat  open  fractal  theme  whoami  pwd  fastfetch  clear',
+        'ls  cd  cat  open  fractal  theme  whoami  pwd  fastfetch  map  clear',
         'cd &lt;section&gt',
         'cat about|contact|cv',
         'open github|linkedin|cv|fracta',
         'fractal [next|prev|list|&lt;name&gt;] · theme [dark|light]',
-        'esc → normal mode: 1-4 switch section, arrows/hjkl drive the carousel',
+        'esc → normal mode: 1-5 switch section, arrows/hjkl drive the carousel',
         'i or : returns to the prompt.'
       ].join('\n'), 'dim');
     },
@@ -870,8 +874,8 @@ window.KX = window.KX || {};
         return;
       }
 
-      // 1-4 switch section
-      if (/^[1-4]$/.test(e.key)) {
+      // 1-5 switch section
+      if (/^[1-5]$/.test(e.key)) {
         var r = ROUTES[parseInt(e.key, 10) - 1];
         if (r) {
           e.preventDefault();
@@ -1012,6 +1016,7 @@ window.KX = window.KX || {};
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('theme', next); } catch (e) { /* private mode */ }
     updateThemeLabel();
+    KX.region.repaint();
   }
 
   function updateThemeLabel() {
@@ -1125,8 +1130,38 @@ window.KX = window.KX || {};
     slot.appendChild(source.cloneNode(true));
   }
 
+  function initFilters() {
+    var filters = document.getElementById('filters');
+    var cards = Array.from(document.querySelectorAll('.project-card'));
+    ['all', 'rust', 'python', 'javascript', 'typescript', 'java'].forEach(function (lang) {
+      var matches = cards.filter(function (card) {
+        return lang === 'all' || Array.from(card.querySelectorAll('.tag')).some(function (tag) {
+          return tag.textContent === lang;
+        });
+      });
+      if (!matches.length) return;
+      var button = document.createElement('button');
+      button.textContent = lang + ' ' + matches.length;
+      button.setAttribute('aria-pressed', lang === 'all');
+      button.onclick = function () {
+        filters.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', 'true');
+        cards.forEach(function (card) { card.hidden = !matches.includes(card); });
+      };
+      filters.appendChild(button);
+    });
+  }
+
   function boot() {
     initTabs();
+    initFilters();
+    function clock() {
+      document.getElementById('clock').textContent = new Date().toLocaleString('en-GB', {
+        weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+      });
+    }
+    clock();
+    setInterval(clock, 10000);
     renderModules();
     initEevee();
     initTheme();

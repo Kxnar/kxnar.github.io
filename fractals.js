@@ -332,7 +332,7 @@ window.KX = window.KX || {};
   var art, caption, formulaEl, countEl, detail;
   var index = 0;
   var pending = false;
-  var retrying = false;
+
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -342,17 +342,8 @@ window.KX = window.KX || {};
 
     var w = art.clientWidth;
     var h = art.clientHeight;
-    // Section is still hidden (display:none) or layout hasn't settled.
-    // Retry next frame rather than silently leaving the frame blank.
-    if (w === 0 || h === 0) {
-      if (!retrying) {
-        retrying = true;
-        // setTimeout, not rAF — rAF is paused in a background tab and the
-        // carousel would stay blank until the tab was focused.
-        setTimeout(function () { retrying = false; paint(); }, 24);
-      }
-      return;
-    }
+    // The router refreshes the viewer on return to home.
+    if (!w || !h) return;
 
     var scale = 18 - parseFloat(detail.value); // slider is inverted: higher = finer
     art.style.fontSize = scale + 'px';
@@ -421,12 +412,7 @@ window.KX = window.KX || {};
       else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     });
 
-    // the frame is fluid, so re-fit on resize
-    var resizeTimer = null;
-    window.addEventListener('resize', function () {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(paint, 120);
-    });
+    new ResizeObserver(schedule).observe(art);
 
     // the web font changes glyph metrics, so re-fit once it lands
     if (document.fonts && document.fonts.ready) {

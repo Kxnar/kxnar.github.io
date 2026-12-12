@@ -1,0 +1,633 @@
+:root {
+  /* pixel-map palette — the only colours in the site that aren't terminal
+     tokens, because region-tiles.js paints raster art and reads these off
+     :root at draw time.
+
+     Unlike every other colour here this set is deliberately *theme-
+     independent* — it lives only in :root and is not overridden under
+     [data-theme="light"]. These are pokémon overworld colours: grass is
+     green and ash's cap is red whichever terminal theme is on. Every key
+     below must also appear in PX_KEYS in region-tiles.js, or the tile
+     paints magenta. */
+
+  /* terrain */
+  --px-grass:      #88d060;
+  --px-grass-lit:  #a8e078;
+  --px-grass-dk:   #58a038;
+  --px-bloom:      #ffffff;
+  --px-bloom-alt:  #f890b8;
+  --px-tall:       #58a840;
+  --px-tall-lit:   #78c858;
+  --px-tall-dk:    #38782c;
+  --px-tree:       #38903c;
+  --px-tree-lit:   #68c060;
+  --px-tree-dk:    #1c5828;
+  --px-trunk:      #8a5a30;
+  --px-sea:        #3888d8;
+  --px-sea-lit:    #68b8f0;
+  --px-foam:       #ffffff;
+  --px-sand:       #f0dca0;
+  --px-sand-lit:   #fff0c8;
+  --px-rock:       #9890a0;
+  --px-rock-lit:   #c8c0c8;
+  --px-rock-dk:    #605868;
+  --px-path:       #e0c088;
+  --px-path-lit:   #f8e0b0;
+  --px-cave:       #201828;
+
+  /* buildings — pokémon-centre red, league-gate blue */
+  --px-roof:         #f05038;
+  --px-roof-lit:     #f88860;
+  --px-roof-dk:      #b02818;
+  --px-roof-alt:     #3868c8;
+  --px-roof-alt-lit: #6898e8;
+  --px-roof-alt-dk:  #24408c;
+  --px-wall:         #f8f0e0;
+  --px-wall-dk:      #d0c0a8;
+  --px-glass:        #58b8e0;
+  --px-door:         #3868c8;
+  --px-emblem:       #ffffff;
+
+  /* the trainer */
+  --px-cap:        #e8382c;
+  --px-cap-dk:     #b02018;
+  --px-cap-white:  #ffffff;
+  --px-cap-logo:   #38b058;
+  --px-hair:       #181820;
+  --px-eye:        #202028;
+  --px-skin:       #f8c898;
+  --px-skin-dk:    #d8986a;
+  --px-jacket:     #3060d0;
+  --px-jacket-dk:  #1c3c90;
+  --px-sleeve:     #f0f0f8;
+  --px-glove:      #58b058;
+  --px-denim:      #3050a0;
+  --px-shoe:       #202028;
+
+  /* wild sprites — one pair per name in WILD (region.js), same order */
+  --px-mon-umbreon:     #2c2c3c;
+  --px-mon-umbreon-lit: #7eb8b0;
+  --px-mon-zubat:       #6858c0;
+  --px-mon-zubat-lit:   #a890e8;
+  --px-mon-oddish:      #4868c8;
+  --px-mon-oddish-lit:  #58b048;
+  --px-mon-rattata:     #a858a8;
+  --px-mon-rattata-lit: #d890d8;
+  --px-mon-ponyta:      #f8f8f8;
+  --px-mon-ponyta-lit:  #f88030;
+  --px-mon-gastly:      #382848;
+  --px-mon-gastly-lit:  #7858a8;
+}
+.term-main.map-mode {
+  padding: var(--sp-4);
+  /* clip rather than hidden for the same reason as .region — hidden makes
+     this a scroll container that an off-screen .town button can be scrolled
+     into. The hidden line is the pre-16 Safari fallback. */
+  overflow: hidden;
+  overflow: clip;
+}
+.map-page.active {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.map-page .page-header {
+  flex: 0 0 auto;
+  margin-bottom: var(--sp-3);
+}
+.map-page .region-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ===========================
+   REGION MAP
+   =========================== */
+
+.region-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-6);
+  width: 100%;
+}
+
+.region {
+  position: relative;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  padding: var(--sp-4);
+  /* hug the grid so the absolutely-positioned overlays stay anchored to the
+     padding edge (= the grid origin) */
+  width: max-content;
+  max-width: 100%;
+  flex: 0 0 auto;
+  /* The camera offset, in px, written by region.js's setCamera(). Zero here
+     and only ever non-zero on touch, which is what lets the layer transforms
+     below subtract it unconditionally. */
+  --cam-x: 0px;
+  --cam-y: 0px;
+}
+
+/* --- the game boy screen (touch only) ---
+   .region becomes a fixed 20x18-tile window and the world scrolls under it.
+   region.js sizes the box from the cell geometry it just handed out; see the
+   camera block in region.js for why the renderers need no camera of their own. */
+.is-touch .region {
+  box-sizing: content-box;
+  width: var(--cam-w, 320px);
+  height: var(--cam-h, 288px);
+  max-width: none;
+  /* clip, not hidden: hidden makes this a scroll container, and the .town
+     buttons are focusable <button>s sitting up to 1500px outside the window.
+     closeDrawer() restores focus to one, the browser scrolls it into view,
+     and that scroll offset then composes with the camera transform and
+     displaces the map for good. `clip` has no scroll position to set.
+     The hidden line is the fallback for pre-16 Safari. */
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* The world layers. The three that already carry a translate3d only lose the
+   camera offset; the canvas and the grid get one, and only on touch — adding
+   a transform to the <pre> on desktop would promote it to its own layer and
+   flip the ascii text to grayscale antialiasing for nothing. */
+.is-touch .region-canvas,
+.is-touch .region-grid {
+  transform: translate3d(calc(-1 * var(--cam-x)), calc(-1 * var(--cam-y)), 0);
+}
+
+/* Mid-map the sprite holds still while the world moves, so the world has to
+   ease exactly as the sprite does (.region-sprite, below) or it hard-snaps a
+   whole tile every STEP_MS. At a clamped map edge it is the other way round.
+   Transitioning --cam-x itself would need @property, which Safari only got
+   in 16.4 — and its failure mode there is the silent hard jump this avoids. */
+.is-touch .region-canvas,
+.is-touch .region-grid,
+.is-touch .town { transition: color 0s, transform 0.06s linear; }
+
+/* the window is a fixed box now, so centre it in the height fit() leaves
+   rather than pinning it to the top with dead space underneath */
+.is-touch .region-stage { align-items: center; }
+
+/* the two renderer roots — .region carries mode-tiles / mode-ascii and only
+   one of them is ever visible; region.js keeps --cell-w/--cell-h pointing at
+   whichever is live, so the sprite and town overlays don't care which it is */
+.region.mode-tiles .region-grid,
+.region.mode-ascii .region-canvas { display: none; }
+
+.region-canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.region-grid {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  white-space: pre;
+  font-size: 11px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  color: var(--text-dim);
+  user-select: none;
+  cursor: crosshair;
+  margin: 0;
+  display: block;
+  width: max-content;
+}
+
+/* terrain classes — every colour comes from the existing palette */
+.region-grid .t-sea   { color: var(--accent); opacity: 0.45; }
+.region-grid .t-sand  { color: var(--text-dim); opacity: 0.85; }
+.region-grid .t-grass { color: var(--text-dim); opacity: 0.55; }
+.region-grid .t-tall  { color: var(--accent); opacity: 0.6; }
+.region-grid .t-tree  { color: var(--accent); opacity: 0.8; }
+.region-grid .t-peak  { color: var(--text-bright); opacity: 0.7; }
+.region-grid .t-route { color: var(--text); opacity: 0.75; }
+.region-grid .t-town  { color: var(--accent); }
+.region-grid .t-cave  { color: var(--text-bright); opacity: 0.6; }
+
+.region-sprite {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-4);
+  font-size: 11px;
+  line-height: 1.05;
+  color: var(--text-bright);
+  pointer-events: none;
+  z-index: 5;
+  width: var(--cell-w, 7px);
+  height: var(--cell-h, 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate3d(
+    calc(var(--sx, 0) * var(--cell-w, 7px) - var(--cam-x, 0px)),
+    calc(var(--sy, 0) * var(--cell-h, 12px) - var(--cam-y, 0px)),
+    0
+  );
+  transition: transform 0.06s linear;
+  text-shadow: 0 0 4px var(--bg), 0 0 2px var(--bg);
+}
+
+/* In tiles mode the sprite is a generated 10x14 walk sheet (3 frames wide,
+   4 directions tall) instead of a glyph. On an 8px tile that's 1.25 cells
+   wide and 1.75 tall: the overhang is split either side, and the whole
+   thing hangs 0.75 of a tile up so the trainer stands *on* his cell.
+   background-size must stay in step with SPRITE_W/SPRITE_H and the
+   backgroundPosition maths in region-tiles.js sprite(). */
+.mode-tiles .region-sprite {
+  width: calc(var(--cell-w, 7px) * 1.25);
+  height: calc(var(--cell-h, 12px) * 1.75);
+  margin-left: calc(var(--cell-w, 7px) * -0.125);
+  margin-top: calc(var(--cell-h, 12px) * -0.75);
+  background-repeat: no-repeat;
+  background-size: 300% 400%;
+  image-rendering: pixelated;
+  text-shadow: none;
+}
+
+/* the encounter sprite shares the grid-positioning contract with the trainer;
+   ascii mode gets the text flash only */
+.region-critter {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-4);
+  z-index: 3;
+  width: var(--cell-w, 7px);
+  height: var(--cell-h, 12px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+  transform: translate3d(
+    calc(var(--sx, 0) * var(--cell-w, 7px) - var(--cam-x, 0px)),
+    calc(var(--sy, 0) * var(--cell-h, 12px) - var(--cam-y, 0px)),
+    0
+  );
+}
+.region-critter.on { opacity: 1; }
+.mode-ascii .region-critter { display: none; }
+
+/* a wild <thing> appeared — flavour only, never blocks input */
+.region-flash {
+  position: absolute;
+  left: 50%;
+  top: var(--sp-4);
+  transform: translateX(-50%);
+  z-index: 6;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  padding: 2px var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-bright);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s linear;
+}
+.region-flash.on { opacity: 1; }
+.region-flash .fl-key { color: var(--accent); }
+
+.region-towns {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-4);
+  z-index: 4;
+}
+
+.town {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* centre the marker on its tile, then shift left by half the plate width */
+  transform: translate3d(
+    calc(var(--x) * var(--cell-w, 7px) + var(--cell-w, 7px) / 2 - var(--cam-x, 0px)),
+    calc(var(--y) * var(--cell-h, 12px) - var(--cam-y, 0px)),
+    0
+  ) translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  white-space: nowrap;
+  transition: color 0s;
+}
+
+.town-marker {
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 4px var(--bg);
+}
+
+.town-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  transform: translateY(2px);
+}
+.town-name {
+  font-size: var(--fs-xs);
+  color: var(--text-bright);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.town-role {
+  font-size: 0.62rem;
+  color: var(--text-dim);
+  line-height: 1.3;
+}
+
+/* the buildings are drawn in tiles mode, so the ◈ marker is redundant — but
+   the plate stays: it's the accessible nav, and it has to read over colour */
+.mode-tiles .town-marker { display: none; }
+.mode-tiles .town-plate { border-color: var(--border); box-shadow: 0 0 0 1px var(--bg); }
+
+.town:hover .town-plate,
+.town:focus-visible .town-plate { border-color: var(--accent); }
+.town:hover .town-name,
+.town:focus-visible .town-name { color: var(--accent); }
+.town.here .town-plate { border-color: var(--accent); }
+
+.region-readout {
+  position: absolute;
+  left: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 5;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 2px var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.region-readout .ro-key { color: var(--accent); }
+
+/* ===========================
+   GAME BOY CONSOLE  (touch only)
+
+   A d-pad on its own — no A/B, no START/SELECT. Everything they did is
+   reachable without them, and four keys centred under the map is a smaller
+   thing to explain than a full console.
+
+   Drawn from the terminal tokens, not --px-*. Those exist because
+   region-tiles.js paints to a canvas and can't read a class, so it has to
+   read colours off :root, and they're theme-independent on purpose — grass
+   is green in both themes. This is site chrome, not map art: sourced from
+   --px-* it would be a bright plastic slab sitting under the --card-bg map
+   box and clashing with the light theme. Square, as the rest of the site is.
+   =========================== */
+
+.gb-console { display: none; }
+
+.is-touch .gb-console {
+  display: flex;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-top: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  /* one number sizes the whole console */
+  --gb-key: clamp(38px, 12vw, 52px);
+}
+
+/* The gesture is ours, not the scroller's — without touch-action: none
+   Safari holds pointer events back ~300ms while it decides whether you meant
+   to scroll, then fires pointercancel mid-hold. Same reasoning as
+   .notes-graph-canvas. The rest stops the long-press callout and selection
+   magnifier; the tap highlight goes because .is-down replaces it. */
+.gb-console,
+.gb-console button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.gb-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, var(--gb-key));
+  grid-template-rows: repeat(3, var(--gb-key));
+}
+.gb-up { grid-area: 1 / 2; }
+.gb-left { grid-area: 2 / 1; }
+.gb-hub { grid-area: 2 / 2; }
+.gb-right { grid-area: 2 / 3; }
+.gb-down { grid-area: 3 / 2; }
+
+.gb-hub {
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.gb-key {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: var(--fs-md);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0s, border-color 0s, background 0s;
+}
+/* the same four glyphs the ascii renderer gives the sprite */
+.gb-up::after { content: '\25B2'; }
+.gb-down::after { content: '\25BC'; }
+.gb-left::after { content: '\25C0'; }
+.gb-right::after { content: '\25B6'; }
+
+/* Applied by region.js rather than using :active, which is unreliable on
+   iOS. Without a pressed state the console feels dead, since the native tap
+   highlight is off. */
+.gb-console .is-down {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+  transform: translateY(1px);
+}
+
+/* --- drawer --- */
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 82%);
+  z-index: 50;
+  background: var(--bg);
+  border-left: 1px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.16s ease-out;
+}
+.drawer[hidden] { display: none; }
+.drawer.open { transform: translateX(0); }
+
+/* On touch a full-height side panel covers the whole map, which reads as a
+   page transition rather than a dialogue box. Drop it in from the top
+   instead: it lands over the page header and the top of the map, leaving the
+   d-pad and the thumb that drives it clear, where a bottom sheet sat right
+   on them. Kept short so most of the game boy screen stays visible under it. */
+.is-touch .drawer {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: auto;
+  width: 100%;
+  max-height: 45%;
+  border-left: none;
+  border-bottom: 1px solid var(--accent);
+  transform: translateY(-100%);
+}
+.is-touch .drawer.open { transform: translateY(0); }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  flex: 0 0 auto;
+}
+.drawer-title {
+  font-size: var(--fs-md);
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: var(--track);
+}
+.drawer-close {
+  color: var(--text-dim);
+  font-size: var(--fs-xl);
+  line-height: 1;
+  padding: 0 var(--sp-1);
+}
+.drawer-close:hover { color: var(--accent); }
+
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-5);
+  scrollbar-width: thin;
+}
+.drawer-body p {
+  font-size: var(--fs-sm);
+  line-height: 1.85;
+  margin-bottom: var(--sp-4);
+}
+.drawer-intro {
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.drawer-go {
+  display: inline-block;
+  margin-top: var(--sp-2);
+  border: 1px solid var(--border);
+  padding: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--accent);
+  transition: border-color 0s;
+}
+.drawer-go:hover { border-color: var(--accent); }
+
+@media (max-width: 680px) {
+  /* fallback until region.js fit() sets an inline size */
+  .region-grid { font-size: 5px; }
+  .region { padding: var(--sp-2); }
+  /* .region-critter shares the grid-positioning contract with the trainer,
+     so it has to be re-anchored with him or the encounter sprite sits a
+     third of a tile off */
+  .region-sprite,
+  .region-critter,
+  .region-towns { top: var(--sp-2); left: var(--sp-2); }
+  .region-readout { left: var(--sp-2); bottom: var(--sp-2); }
+  .town-plate { display: none; }
+  .drawer { width: 100%; }
+}
+
+/* Travel journal */
+.map-page { position: relative; }
+.map-heading, .guide, #sightings, #badges { display: flex; align-items: center; gap: .6rem; }
+.map-heading, .guide { justify-content: space-between; }
+.map-mode-btn, #badges button { padding: .35rem .8rem; border: 1px solid var(--text-dim); }
+.map-tip { margin: .5rem 0 .8rem; }
+#badges b, #progress, .drawer-intro { color: var(--accent); }
+#badges .earned, #badges button:hover, .map-mode-btn:hover { border-color: var(--accent); background: var(--card-bg); }
+#badges .earned::after { content: ' ✓'; color: var(--accent); }
+#badges button { min-width: 9em; }
+.region-stage { align-items: center; }
+.guide { padding: .6rem 1rem; background: var(--card-bg); border: 1px solid var(--border); }
+#sightings button { display: grid; justify-items: center; width: 8ch; font-size: var(--fs-sm); }
+#sightings i { width: 32px !important; height: 32px !important; }
+.unknown i { filter: grayscale(1); opacity: .35; }
+.drawer-close { padding: .6rem; }
+@media (max-width: 800px) {
+  .term-main.map-mode { padding: 8px; overflow-y: auto; }
+  .map-page.active { min-height: 515px; }
+  .map-page .region-stage { min-height: 180px; }
+  .guide { flex-direction: column; gap: .2rem; padding: .25rem; }
+  #sightings, #badges { width: 100%; gap: .2rem; }
+  #sightings button, #badges button { min-width: 0; flex: 1; font-size: clamp(10px, 2.7vw, 12px); padding: 0; }
+  #badges b { display: block; font-size: 16px; }
+  #badges .earned::after { content: none; }
+  #badges .earned { color: var(--accent); }
+  .map-tip { font-size: var(--fs-sm); margin: .3rem 0; }
+  .is-touch .gb-console { margin-top: .3rem; padding: .3rem; }
+  .map-heading .page-title { font-size: 1rem; }
+  .map-mode-btn { font-size: .8rem; }
+}
+@media (max-height: 540px) {
+  .term-main.map-mode { overflow-y: auto; }
+  .map-page.active { min-height: 510px; }
+}
+
+.mode-tiles .town-plate { transform: translateY(calc(-100% - 1.6 * var(--cell-h))); }
+.town-role { color: var(--accent); }
+.is-touch .town-plate { display: none; }
+.is-touch .town { width: var(--cell-w); height: var(--cell-h); }
+.is-touch .gb-key { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .region *, .drawer { transition: none !important; }
+}
+.guide-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+#search-grass { padding: .4rem .65rem; background: var(--accent); color: var(--bg); }
+#sightings button { border-bottom: 2px solid transparent; }
+#sightings button:disabled { cursor: default; }
+#sightings button[aria-pressed=true], #sightings button:enabled:hover {
+  color: var(--accent); border-color: var(--accent);
+}
+#partner {
+  width: var(--cell-w) !important; height: var(--cell-h) !important;
+  transition: transform .06s linear;
+}
+.mode-ascii #partner.on {
+  display: block; background-image: none !important; color: var(--accent);
+  font-size: var(--cell-w); text-align: center;
+}
+.mode-ascii #partner.on::before { content: '◆'; }
+@media (max-width: 800px) {
+  .guide-actions { font-size: clamp(11px, 3vw, 13px); justify-content: center; }
+  .map-page.active { min-height: 550px; }
+}

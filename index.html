@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap">
 
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="region.css">
   <noscript>
     <style>.term { display: none; }</style>
   </noscript>
@@ -68,14 +69,12 @@
   <div class="term" id="term">
 
     <div class="term-bar">
-      <span class="term-bar-dots" aria-hidden="true">
-        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-      </span>
+      <nav class="term-tabs" id="term-tabs" aria-label="sections"></nav>
       <span class="term-bar-title" id="term-title">guest@kenar: ~/home</span>
+      <time id="clock"></time>
       <span class="term-bar-meta" id="term-size" aria-hidden="true">96&times;32</span>
     </div>
 
-    <nav class="term-tabs" id="term-tabs" aria-label="sections"></nav>
 
     <main class="term-body" id="term-body">
 
@@ -88,64 +87,17 @@
         <div class="landing">
 
           <div class="bio">
-            <h1 class="name" data-type="char">kenar narayaka</h1>
-            <p class="location">&#9906; loughborough / oxford / jakarta</p>
-
-            <!--<div class="bio-lines">
-              <p>- comp sci &and; phil @ christ church, university of oxford</p>
-              <p>- reach me at <span class="highlight">kenar.narayaka [at] cs.ox.ac.uk</span></p>
-            </div>-->
-
-            <p class="about-intro">
-                hi! currently studying computer science and philosophy at Christ Church, University of Oxford.
-            </p>
-            <!-- Two versions of the same welcome. The command line doesn't
-                 exist without a keyboard, so telling a phone to press `i`
-                 would be pointing at a key it hasn't got. -->
-            <p class="about-intro desk-only">
-                welcome to my website. press `i` to use the command line then type `help` to see what you can do. press `esc` to enter normal mode.
-            </p>
-            <p class="about-intro desk-only">
-                check out the mobile version of the website too!
-            </p>
-            <p class="about-intro touch-only">
-                welcome to my website.
-            </p>
-            <p class="about-intro touch-only">
-                check out the desktop version of the website too!
-            </p>
-<!--
-            <p>
-              i was born in jakarta, and moved to loughborough at the age of 5, and have lived there ever since.
-              since uni started, i have since been based inbetween silver and oxford.
-              i grew up mainly on pokemon, videogames, and anime.
-              recently, ive been trying to improve at guitar and basketball, and trying to read more.
-              my favourite player is de'aaron fox; i did not hop on the spurs bandwagon because of wemby.
-            </p>
-
-            <p>
-              i love learning new programming languages. exploring features of different paradigms and their tradeoffs and uses
-              is something i used to do a lot; and also how said features are implemented in the compiler / interpreter.
-              particularly, functional programming in haskell/ocaml has been very eye-opening.
-            </p>
--->
-            <!--<p>
-              fractals are things i keep coming back to. in fact, i did my whole a-level cs project on them!
-              since then i have abandoned said project but it is something i want to work on more when i have time.
-            </p>-->
-<!--
-            <p>
-              i used to be a massive disbeliever in generative ai, but as time passes and it gets better and better it's hard to ignore.
-              the capabilities of ai seem endless and frankly quite terrifying,
-              and i am currently learning as much as possible on the topic.
-            </p>
--->
-
-            <!-- filled by script.js with a clone of the blog section's pair -->
             <div class="eevee-slot" id="home-eevee" data-no-type></div>
+            <h1 class="name" data-type="char">kenar narayaka</h1>
+            <p class="location">loughborough · oxford · jakarta</p>
+            <p class="about-intro">hi! i study computer science and philosophy at Christ Church, Oxford. i’m into fractals, logic and AI interpretability.</p>
+            <div class="launch" data-no-type>
+              <a href="#interactive">▶ explore the map</a>
+              <a href="#projects">view projects ↗</a>
+            </div>
           </div>
 
-          <aside class="rail">
+          <aside class="rail" aria-label="fractal viewer">
 
             <!-- ascii fractal carousel -->
             <figure class="frac-frame" data-no-type>
@@ -180,7 +132,8 @@
           <h1 class="page-title" data-type="char">projects</h1>
         </header>
 
-        <div class="project-list">
+        <div class="filters" id="filters" aria-label="filter projects by language" role="group" data-no-type></div>
+        <div class="project-list" data-no-type>
 
           <div class="project-card">
             <div class="project-header">
@@ -470,6 +423,53 @@
         </div>
       </section>
 
+      <section class="page map-page" id="interactive" aria-label="interactive region map">
+        <header class="page-header" data-no-type>
+          <div class="map-heading">
+            <h1 class="page-title">moonrise region</h1>
+            <button id="map-mode-toggle" class="map-mode-btn" type="button"><span class="map-mode-label">ascii</span></button>
+          </div>
+          <p class="map-tip">Choose a town to earn its badge. Search tall grass, then choose a companion below. <span class="desk-only">Move with WASD or arrows.</span></p>
+          <div id="badges" aria-label="town badges" role="group"></div>
+        </header>
+        <div class="region-stage" id="region-stage" data-no-type>
+          <div class="region" id="region">
+            <canvas class="region-canvas" id="region-canvas" aria-hidden="true"></canvas>
+            <pre class="region-grid" id="region-grid" aria-hidden="true"></pre>
+            <div class="region-sprite" id="region-sprite" aria-hidden="true"></div>
+            <div class="region-critter" id="partner" aria-hidden="true"></div>
+            <div class="region-critter" id="region-critter" aria-hidden="true"></div>
+            <nav class="region-towns" id="region-towns" aria-label="towns"></nav>
+            <div class="region-readout" id="region-readout" aria-hidden="true"></div>
+            <div class="region-flash" id="region-flash" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="guide" data-no-type>
+          <div class="guide-actions">
+            <button id="search-grass" type="button">search grass</button>
+            <span id="progress" role="status"></span>
+          </div>
+          <div id="sightings"></div>
+        </div>
+        <div class="gb-console" id="gb-console" data-no-type>
+          <div class="gb-dpad" role="group" aria-label="move">
+            <button type="button" class="gb-key gb-up"    data-move="0,-1" aria-label="walk up"></button>
+            <button type="button" class="gb-key gb-left"  data-move="-1,0" aria-label="walk left"></button>
+            <span   class="gb-hub" aria-hidden="true"></span>
+            <button type="button" class="gb-key gb-right" data-move="1,0"  aria-label="walk right"></button>
+            <button type="button" class="gb-key gb-down"  data-move="0,1"  aria-label="walk down"></button>
+          </div>
+        </div>
+
+        <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
+          <header class="drawer-head">
+            <h2 class="drawer-title" id="drawer-title">&mdash;</h2>
+            <button class="drawer-close" id="drawer-close" type="button" aria-label="close panel">&times;</button>
+          </header>
+          <div class="drawer-body" id="drawer-body"></div>
+        </aside>
+      </section>
+
     </div><!-- /.term-main -->
 
       <aside class="term-side" id="term-side" hidden>
@@ -488,7 +488,7 @@
       <label class="sr-only" for="cmd">terminal command</label>
       <span class="ps1" id="ps1">guest@kenar:~/home$</span>
       <input id="cmd" name="cmd" type="text" autocomplete="off" autocorrect="off"
-             autocapitalize="off" spellcheck="false" aria-describedby="ps1">
+             autocapitalize="off" spellcheck="false" placeholder="press i to type · help for commands · esc to exit" aria-describedby="ps1">
     </form>
 
     <div class="term-status" id="term-status">
@@ -507,6 +507,8 @@
   </div>
 
   <script defer src="fractals.js"></script>
+  <script defer src="region-tiles.js"></script>
+  <script defer src="region.js"></script>
   <script defer src="script.js"></script>
 </body>
 </html>
