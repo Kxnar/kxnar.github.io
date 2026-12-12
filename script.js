@@ -112,6 +112,7 @@
     terminal: 'M3 5l6 7-6 7m9-1h9',
     lock:'M5 10h14v11H5zM8 10V7a4 4 0 018 0v3m-4 5v2',
     folder:'M2 5h8l2 3h10v12H2z',
+    controller:'M8 6h8q4 0 5 5l1 6q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-6q1-5 5-5zM6 11h4m-2-2v4m7-1h.1M18 10h.1',
     school:'M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6m3-1v7',
     building:'M2 8l10-5 10 5zM5 11v7m5-7v7m4-7v7m5-7v7M2 21h20',
     pin:'M12 22S4 14 4 9a8 8 0 1116 0c0 5-8 13-8 13M9 9a3 3 0 106 0 3 3 0 10-6 0',
@@ -349,7 +350,7 @@
     }
   };
   document.addEventListener('keydown',e=>{
-    if(e.target.matches('input,textarea')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+    if(e.target.matches('input,textarea,select,dialog *')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
     if(e.key==='i'||e.key===':'){e.preventDefault();cmd.focus();}
     else if(e.key==='?') $('#help').click();
     else if(shortcuts[e.key])go(shortcuts[e.key]);
