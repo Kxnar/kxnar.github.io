@@ -2,16 +2,13 @@
 (() => {
   const root = document.querySelector('#games');
   const games = {
-    binary: ['Binairo+', '☀☾☀', 'Equal numbers of both symbols per row and column. No triples. = same, × opposite. Dotted cells are fixed.'],
-    crowns: ['Crowns', '·♛·', '1 crown per row, column and colour. No touching, diagonals included. Click cycles × / ♛ / empty. Right-click toggles ♛.'],
-    circuit: ['Circuit', '①─②', '1 → 2 → … in order. Use every cell once. No diagonals or crossing walls. Backtrack to erase.'],
-    patches: ['Patchwork', '▥▤▥', 'One clue per rectangle. Number = area. > wide, ^ tall, = square. Tap opposite corners. Tap a box to erase.'],
+    binary: ['Tango', '☀☾☀', 'Equal numbers of both symbols per row and column. No triples. = same, × opposite. Dotted cells are fixed.'],
+    crowns: ['Queens', '·♛·', '1 crown per row, column and colour. No touching, diagonals included. Click cycles × / ♛ / empty. Right-click toggles ♛.'],
+    circuit: ['Zip', '①─②', '1 → 2 → … in order. Use every cell once. No diagonals or crossing walls. Backtrack to erase.'],
+    patches: ['Patches', '▥▤▥', 'One clue per rectangle. The number gives the area. The outline shows the shape. Tap opposite corners. Tap a box to erase.'],
     sudoku: ['Mini Sudoku', '1·6', '1–{n} once per row, column and box. Dotted cells are fixed.'],
-    fusion: ['Fusion', '2+2', 'Equal neighbours merge into the second cell. ×2 doubles a neighbour. Finish with one tile.'],
-    trails: ['Word Trails', 'A↳Z', '{n} words × {n} letters. Use every tile once. No diagonals.'],
-    ladder: ['Ladder', '╞═╡', 'Four letters per clue. Solve the middle, swap rows to change one letter per step, then solve the ends.'],
-    link: ['Link', '○─○', 'Name the category in {n} guesses. Blank guess skips a clue.'],
-    five: ['Five', 'A?E', '{n} letters, {attempts} guesses. Green = exact. Amber = wrong spot. Grey = absent or extra.'],
+    fusion: ['Sumbreak', '2+2', 'Equal neighbours merge into the second cell. ×2 doubles a neighbour. Finish with one tile.'],
+    five: ['Wordle', 'A?E', '{n} letters, {attempts} guesses. Green = exact. Amber = wrong spot. Grey = absent or extra.'],
   };
   let kind, puzzle, n, state, history, note, loading;
   const $ = selector => root.querySelector(selector);
@@ -19,8 +16,8 @@
   const row = i => Math.floor(i/n);
   const col = i => i%n;
   const near = (i,j) => Math.abs(row(i)-row(j))+Math.abs(col(i)-col(j))===1;
-  const tracing = () => kind==='circuit'||kind==='trails';
-  const words = () => ['five','link','ladder'].includes(kind);
+  const tracing = () => kind==='circuit';
+  const words = () => kind==='five';
   const profileKeys=['size','difficulty','attempts'];
   const paintable=()=>['binary','crowns','sudoku'].includes(kind);
   const hard=()=>options.difficulty==='Hard';
@@ -28,7 +25,13 @@
   const data=KX.gameData={};
   let options, config, started, elapsed, pointer, held;
   const profile = opts => profileKeys.map(key=>opts[key]).filter(Boolean).join('-');
-  let currentSeed;
+  let currentSeed, cursor, menuAction;
+  const sessions=new Map();
+  const sessionKey=()=> 'boredom-last-'+kind;
+  function saveSession() {
+    if (!kind || !state || !$('#puzzle')) return;
+    sessions.set(kind,{route:url(currentSeed),state,history,cursor,elapsed,entry:$('#guess')?.value});
+  }
   const seedPattern=/^[a-z0-9][a-z0-9_-]{0,23}$/;
   function url(seed) {
     const suffix=profile(options)===profile(config.defaults)?'':'/'+profile(options);
@@ -80,12 +83,14 @@
   }
 
   function show() {
-    const [,id,seed,variant] = location.hash.split('/');
+    saveSession();
+    let [,id,seed,variant] = location.hash.split('/');
     kind = Object.hasOwn(games,id) ? id : null;
     pointer=held=null;
     root.querySelector('dialog')?.close();
     if (!kind) {
-      root.innerHTML = `<h1>games/</h1><p class="dim">10 games from <a href="https://github.com/Kxnar/boredom">boredom ↗</a></p>
+      root.innerHTML = `<h1>games/</h1><p class="dim"><a href="https://github.com/Kxnar/boredom">boredom ↗</a></p>
+        <p id="menu-help" hidden>hjkl move · Enter play · 1–7 open · n new · d daily · s seed · t theme · q back</p>
         <div class="arcade">${Object.entries(games).map(([key,[title,icon]]) =>
           `<a href="#games/${key}"><span aria-hidden="true">${icon}</span><strong>${title}</strong></a>`).join('')}</div>`;
       return;
@@ -109,6 +114,11 @@
       document.head.append(script);
       return;
     }
+    if (!seed) {
+      let route=sessions.get(kind)?.route;
+      try { route??=sessionStorage.getItem(sessionKey()); } catch {}
+      if (route) [, ,seed,variant]=route.split('/');
+    }
     config=data[kind];
     if (typeof config.dictionary==='string') config.dictionary=new Set(config.dictionary.split(' '));
     options={...config.defaults};
@@ -121,17 +131,23 @@
         options[key]=choices.find(v=>String(v)===value)??options[key];
       } else if (choices.includes(saved?.[key])) options[key]=saved[key];
     }
-    start(seed);
+    start(seed,true);
+    if (menuAction) {
+      const key=menuAction;
+      menuAction=null;
+      gameKey(key);
+    }
   }
 
-  function start(seed) {
+  function start(seed,resume=false) {
     n=options.size;
-    const pack=config.packs[kind==='link'?'5Easy':n+(kind==='five'?'Easy':options.difficulty)];
+    const pack=config.packs[n+(kind==='five'?'Easy':options.difficulty)];
     const requested=seed?.toLowerCase();
     currentSeed=requested && seedPattern.test(requested)?requested:String(randomBoard(pack,puzzle).seed);
     puzzle=seededBoard(pack,currentSeed);
     const next=randomBoard(pack,puzzle);
     window.history.replaceState(null,'',url(currentSeed));
+    try { sessionStorage.setItem(sessionKey(),url(currentSeed)); } catch {}
     root.innerHTML = `<div class="game-head"><a href="#games">← games/</a><strong>${games[kind][0]}</strong>
       <form id="seed-form"><label for="seed">#</label><input id="seed" aria-label="Seed" placeholder="seed"
         autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
@@ -141,7 +157,9 @@
       <div class="actions"><button id="undo">undo</button><button id="reset">restart</button>
       <button id="rules-toggle" aria-label="Rules" aria-expanded="false" aria-controls="rules">?</button>
       <a href="${url(next.seed)}">next →</a></div>
-      <p id="rules" hidden>${games[kind][2].replaceAll('{n}',n).replace('{attempts}',options.attempts)}</p></div></div>
+      <div id="rules" hidden>${games[kind][2].replaceAll('{n}',n).replace('{attempts}',options.attempts)}
+        <p>${words()?'Lowercase to type · HJKL keyboard · U undo · I hint · P style · Q back · N new · R restart · S seed · T theme · D daily':'hjkl / arrows move · Enter / Space select · Backspace clear · u undo · i hint · p style · q back · n new · r restart · s seed · t theme · d daily'}</p>
+        <p>${paintable()?'c check · 0 clear · hold Space or a digit to paint · ':''}${kind==='sudoku'?'m pencil · ':''}&#96; settings · # seed</p></div></div></div>
       <dialog aria-label="${games[kind][0]} settings"><form>
         <h2>${games[kind][0]} / settings</h2><div class="fields"></div>
         <div class="buttons"><button type="button" id="defaults">defaults</button>
@@ -156,7 +174,14 @@
     };
     $('#reset').onclick = reset;
     $('#undo').onclick = undo;
-    reset();
+    const saved=sessions.get(kind);
+    if (resume && saved?.route===url(currentSeed)) {
+      ({state,history,cursor,elapsed}=saved);
+      started=Date.now()-elapsed*1000;
+      note='';
+      render();
+      if (saved.entry && $('#guess')) $('#guess').value=saved.entry;
+    } else reset();
   }
 
   function saveOptions() {
@@ -215,6 +240,7 @@
     };
     populate();
     dialog.showModal();
+    $('.fields select').focus({preventScroll:true});
     $('.fields').scrollTop=0;
   }
 
@@ -224,15 +250,20 @@
     $('time').textContent=options.timer?Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0'):'';
   }
   setInterval(tick,1000);
+  function initialCell() {
+    if (tracing()) return state.path.at(-1);
+    if (kind==='fusion') return state.board.findIndex(Boolean);
+    if (paintable()) return state.board.indexOf(0);
+    return 0;
+  }
   function reset() {
     started=Date.now();
     elapsed=0;
     pointer=held=null;
     state = {pencil:{}, checked:[], board:puzzle.board?.slice() || Array(n*n).fill(0), pick:null, path:[], boxes:[],
-      guesses:[], order:puzzle.order?.slice(), solved:[], stage:'solve', done:''};
+      guesses:[], done:''};
     if (kind==='circuit') state.path.push(range(n*n).find(i=>puzzle.labels[i]===1));
-    if (kind==='ladder') state.pick=state.order[0];
-    if (kind==='sudoku') state.pick=state.board.indexOf(0);
+    cursor=initialCell();
     history = [];
     note = '';
     render();
@@ -244,6 +275,7 @@
   function undo() {
     if (!history.length) return;
     state=history.pop();
+    if (tracing()) cursor=state.path.at(-1);
     note='';
     render();
   }
@@ -261,7 +293,7 @@
 
   // Rasterise at a fixed low resolution and keep the text available to screen readers.
   function pixelLabels() {
-    const labels=root.querySelectorAll('.tile:not(.pencil) span, .five span, .ladder button, .link p, .game-keys button');
+    const labels=root.querySelectorAll('.tile:not(.pencil) span, .five span, .game-keys button');
     for (const label of labels) {
       const text=label.textContent;
       if (!text.trim()) continue;
@@ -286,8 +318,7 @@
   }
 
   function trace(i) {
-    const {path,boxes,board}=state;
-    if (boxes.some(box=>box.includes(i))) return;
+    const {path}=state;
     if (path.includes(i)) {
       if (!options.trim || path.at(-1)===i) return;
       remember();
@@ -295,23 +326,14 @@
       return;
     }
     const prev=path.at(-1);
-    if (path.length && !near(prev,i)) return 'Choose a neighbour';
-    if (kind==='circuit') {
-      if (puzzle.walls.some(edge=>edge.includes(i)&&edge.includes(prev))) return 'Wall';
-      const need=1+path.filter(j=>puzzle.labels[j]).length;
-      if (puzzle.labels[i] && puzzle.labels[i]!==need) return 'Visit '+need+' first';
-      if (puzzle.labels[i]===Object.keys(puzzle.labels).length && path.length<n*n-1) return 'Save the last number for the end';
-    }
+    if (!near(prev,i)) return 'Choose a neighbour';
+    if (puzzle.walls.some(edge=>edge.includes(i)&&edge.includes(prev))) return 'Wall';
+    const need=1+path.filter(j=>puzzle.labels[j]).length;
+    if (puzzle.labels[i] && puzzle.labels[i]!==need) return 'Visit '+need+' first';
+    if (puzzle.labels[i]===Object.keys(puzzle.labels).length && path.length<n*n-1) return 'Save the last number for the end';
     remember();
     path.push(i);
     if (path.length===n*n) state.done='Connected!';
-    if (kind==='trails' && path.length===n) {
-      const word=path.map(j=>board[j]).join('');
-      state.path=[];
-      if (!puzzle.words.includes(word)) return word+' is not a target';
-      boxes.push(path);
-      if (boxes.length===n) state.done='All words found!';
-    }
   }
 
   function patch(i) {
@@ -417,7 +439,6 @@
     if (!stroke?.recorded) remember();
     if (stroke) stroke.recorded=true;
     state.checked=[];
-    if (kind==='sudoku') state.pick=i;
     if (writing) {
       const digits=pencil[i]??=[];
       const erase=stroke?.erase??digits.includes(value);
@@ -437,7 +458,11 @@
   function cell(i,value,stroke) {
     if (state.done) return;
     note='';
-    if (tracing()) note=trace(i);
+    cursor=i;
+    if (tracing()) {
+      note=trace(i);
+      cursor=state.path.at(-1);
+    }
     else if (kind==='patches') note=patch(i);
     else if (kind==='fusion') note=merge(i);
     else paint(i,value??cycle(i),stroke);
@@ -459,8 +484,8 @@
     if (kind==='sudoku') {
       if (col(i) && col(i)%(n/boxHeight())===0) tile.classList.add('left');
       if (row(i) && row(i)%boxHeight()===0) tile.classList.add('top');
-      if (options.peers && peers(i,pick)) tile.classList.add('peer');
-      if (options.matches && value && value===board[pick]) tile.classList.add('match');
+      if (options.peers && peers(i,cursor)) tile.classList.add('peer');
+      if (options.matches && value && value===board[cursor]) tile.classList.add('match');
       if (pencil[i]?.length) {
         tile.classList.add('pencil');
         tile.firstChild.textContent=range(n).map(j=>pencil[i].includes(j+1)?j+1:' ').join('');
@@ -484,6 +509,19 @@
           (value===board[pick]||value===-1||board[pick]===-1)) tile.classList.add('target');
     }
   }
+  // Draw against the board coordinate system so walls never shift the path.
+  function drawPath(grid,path) {
+    const ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox',`0 0 ${n} ${n}`);
+    svg.setAttribute('aria-hidden','true');
+    const line=document.createElementNS(ns,'polyline');
+    line.setAttribute('points',path.map(i=>`${col(i)+.5},${row(i)+.5}`).join(' '));
+    svg.append(line);
+    grid.append(svg);
+  }
+
+  const shapes={'>':'wide','^':'tall','=':'square'};
   function renderGrid() {
     const {board,path,boxes,pick}=state;
     const grid=$('#puzzle');
@@ -496,7 +534,7 @@
     const bad=paintable()?conflicts():new Set();
     const next=kind==='circuit'?1+path.filter(i=>puzzle.labels[i]).length:0;
     grid.style.setProperty('--n',n);
-    const focus = document.activeElement.closest('#puzzle .tile')?.dataset.index;
+    const focused=grid.contains(document.activeElement);
     grid.replaceChildren();
     board.forEach((value,i)=>{
       const tile=document.createElement('button');
@@ -507,7 +545,7 @@
       if (kind==='crowns') label=['','×',symbols[2]][value];
       if (options.exclude && !value && board.some((v,j)=>v===2 && peers(i,j))) label='·';
       if (kind==='fusion' && value===-1) label='×2';
-      if (kind==='patches') label=puzzle.labels[i]?.join('')||'';
+      if (kind==='patches') label=puzzle.labels[i]?.[0]||'';
       if (kind==='circuit') {
         label=puzzle.labels[i]||(!path.includes(i)&&options.dots?'·':'');
         if (options.next && label===next) tile.classList.add('target');
@@ -515,6 +553,14 @@
       const text=document.createElement('span');
       text.textContent=label;
       tile.append(text);
+      if (kind==='patches' && label) {
+        const shape=shapes[puzzle.labels[i][1]];
+        if (shape) {
+          text.className='shape '+shape;
+          tile.title=label+' cells · '+shape;
+          label=tile.title;
+        }
+      }
       tile.setAttribute('aria-label',`Row ${row(i)+1}, column ${col(i)+1}, ${label||'empty'}`);
       if (['binary','sudoku'].includes(kind) && puzzle.board[i]) tile.classList.add('fixed');
       decorate(tile,i,value,bad);
@@ -532,18 +578,9 @@
       }
       if (path.includes(i)) {
         tile.classList.add('traced');
-        if (kind==='circuit') {
-          const at=path.indexOf(i);
-          for (const j of [path[at-1],path[at+1]]) {
-            if (j===undefined) continue;
-            const line=document.createElement('i');
-            line.className=j===i+1?'east':j===i-1?'west':j>i?'south':'north';
-            tile.append(line);
-          }
-          if (label) text.className='checkpoint';
-        }
+        if (label) text.className='checkpoint';
       }
-      if (i===pick||i===path.at(-1)) tile.classList.add('picked');
+      if (i===pick) tile.classList.add('picked');
       for (const [a,b,same] of puzzle.links||[]) {
         if (a!==i) continue;
         const sign=document.createElement('small');
@@ -558,10 +595,15 @@
       tile.onclick=e=>{
         if (!e.detail || !usesPointer()) cell(i);
       };
-      if (paintable()) tile.oncontextmenu=e=>{ e.preventDefault(); cell(i,cycle(i,true)); };
+      tile.oncontextmenu=e=>{
+        e.preventDefault();
+        if (paintable()) cell(i,cycle(i,true));
+        else gameKey('Backspace');
+      };
       grid.append(tile);
     });
-    if (focus!==undefined) grid.children[focus].focus({preventScroll:true});
+    if (tracing() && path.length>1) drawPath(grid,path);
+    if (focused && !pointer) grid.children[cursor].focus({preventScroll:true});
     gridTools();
   }
 
@@ -573,7 +615,7 @@
         const key=document.createElement('button');
         key.dataset.digit=v;
         key.textContent=v||'⌫';
-        key.onclick=()=>cell(state.pick,v);
+        key.onclick=()=>cell(cursor,v);
         tools.append(key);
       }
       const pencil=document.createElement('button');
@@ -589,20 +631,17 @@
       check.onclick=()=>{ validate(true); render(); };
       tools.append(check);
     }
-    if (kind==='trails') {
-      const found=state.boxes.map(box=>box.map(i=>state.board[i]).join(''));
-      const targets=puzzle.words.map(word=>found.includes(word)?word:(options.starts?word[0]:'·')+'·'.repeat(n-1));
-      tools.textContent=targets.join(' ');
-      if (options.trace) tools.textContent+=' '+state.path.map(i=>state.board[i]).join('');
-    }
     if (kind==='circuit') tools.textContent=state.path.length+' / '+n*n+' squares';
-    if (kind==='patches' && state.pick!==null) preview(state.pick);
+    if (kind==='patches') {
+      tools.innerHTML='<div class="shape-key"><span class="wide"></span> wide <span class="tall"></span> tall <span class="square"></span> square</div><output></output>';
+      if (state.pick!==null) preview(cursor);
+    }
   }
   function preview(i) {
     const start=state.pick;
     if (start===null) return;
     const width=Math.abs(col(i)-col(start))+1, height=Math.abs(row(i)-row(start))+1;
-    if (options.area) $('#tools').textContent=width+' × '+height+' = '+width*height;
+    if (options.area) $('#tools output').textContent=width+' × '+height+' = '+width*height;
     if (options.preview) {
       for (const tile of $('#puzzle').children) {
         const j=+tile.dataset.index;
@@ -659,31 +698,6 @@
       return marks[i];
     });
   }
-  function matches(word) {
-    const normal=s=>s.replace(/[^A-Z0-9]+/g,' ').trim().replace(/^(A |AN |THE |TYPES OF |KINDS OF )/,'');
-    const guess=normal(word);
-    return puzzle.names.some(name=>{
-      const key=normal(name);
-      return guess===key||guess===key+'S'||guess+'S'===key||guess===key.replace(/IES$/,'Y');
-    });
-  }
-
-  function selectRung(i) {
-    if (state.stage==='sort' && state.pick!==null) {
-      const {order,pick}=state;
-      state.pick=null;
-      remember();
-      const a=order.indexOf(i), b=order.indexOf(pick);
-      [order[a],order[b]]=[order[b],order[a]];
-      if (order.every((v,j)=>v===j+1)||order.every((v,j)=>v===n-2-j)) {
-        state.stage='ends';
-        state.pick=order[0]===1?0:n-1;
-      }
-    } else state.pick=i;
-    note='';
-    render();
-    if (!options.keyboard || !matchMedia('(pointer:coarse)').matches) $('#guess')?.focus();
-  }
   function hardGuess(word) {
     for (const guess of state.guesses) {
       const marks=feedback(guess);
@@ -710,7 +724,7 @@
         });
       }
     }
-    for (const letters of ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'+(kind==='link'?'␣':'')+'⌫']) {
+    for (const letters of ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM⌫']) {
       const line=document.createElement('div');
       for (const letter of letters) {
         const key=document.createElement('button');
@@ -719,7 +733,7 @@
         key.onclick=()=>{
           const input=$('#guess');
           if (letter==='⌫') input.value=input.value.slice(0,-1);
-          else if (input.value.length<input.maxLength) input.value+=letter==='␣'?' ':letter;
+          else if (input.value.length<input.maxLength) input.value+=letter;
         };
         line.append(key);
       }
@@ -730,127 +744,252 @@
 
   function submit(word) {
     note='';
-    if (kind==='five') {
-      if (word.length!==n) note='Enter '+n+' letters';
-      else if (!config.dictionary.has(word)) note='Unknown word';
-      else if (!options.repeat && state.guesses.includes(word)) note='Already guessed';
-      else if (hard()) note=hardGuess(word);
-      if (!note) {
-        remember();
-        state.guesses.push(word);
-        if (word===puzzle.answer) state.done='Solved!';
-        else if (state.guesses.length===options.attempts) state.done='Answer · '+puzzle.answer;
-      }
-    } else if (kind==='link') {
+    if (word.length!==n) note='Enter '+n+' letters';
+    else if (!config.dictionary.has(word)) note='Unknown word';
+    else if (!options.repeat && state.guesses.includes(word)) note='Already guessed';
+    else if (hard()) note=hardGuess(word);
+    if (!note) {
       remember();
-      state.guesses.push(word||'—');
-      if (matches(word)) state.done='Linked · '+puzzle.names[0];
-      else if (state.guesses.length===n) state.done='Answer · '+puzzle.names[0];
-    } else if (word!==puzzle.rungs[state.pick][0]) note='Try again';
-    else {
-      remember();
-      state.solved.push(state.pick);
-      if (state.solved.length===n) state.done='Complete!';
-      else if (state.solved.length===n-2) {
-        state.stage='sort';
-        state.pick=null;
-      } else state.pick=(state.stage==='ends'?[0,n-1]:state.order).find(i=>!state.solved.includes(i));
+      state.guesses.push(word);
+      if (word===puzzle.answer) state.done='Solved!';
+      else if (state.guesses.length===options.attempts) state.done='Answer · '+puzzle.answer;
     }
     render();
     if (!options.keyboard || !matchMedia('(pointer:coarse)').matches) $('#guess')?.focus();
   }
 
   function renderWords() {
-    const {guesses,order,solved,stage,pick,done}=state;
+    const {guesses,done}=state;
     const area=$('#puzzle');
     area.className='words '+kind;
     area.style.setProperty('--n',n);
     area.style.setProperty('--attempts',options.attempts||6);
-    if (kind==='five') {
-      area.innerHTML=range(options.attempts).map(i=>{
-        const guess=guesses[i];
-        const marks=guess?feedback(guess):[];
-        return `<div>${range(n).map(j=>`<span class="${marks[j]||''}">${options.brackets&&marks[j]==='misplaced'?'['+guess[j]+']':guess?.[j]||''}</span>`).join('')}</div>`;
-      }).join('');
-    } else if (kind==='link') {
-      area.innerHTML=hard()?'':`<p class="dim">${puzzle.names[0].replace(/ /g,'').length} letters</p>`;
-      puzzle.examples.slice(0,n).forEach((example,i)=>{
-        const line=document.createElement('p');
-        line.textContent=(i+1)+'. '+(i<=guesses.length?example:'···')+(guesses[i]?'   /   '+guesses[i]:'');
-        area.append(line);
-      });
-    } else {
-      const reverse=order[0]===n-2;
-      area.replaceChildren();
-      for (const i of [reverse?n-1:0,...order,reverse?0:n-1]) {
-        const [answer,clue]=puzzle.rungs[i];
-        const end=i===0||i===n-1;
-        const rung=document.createElement('button');
-        rung.disabled=end?stage!=='ends'||solved.includes(i):stage!=='sort'&&solved.includes(i);
-        rung.classList.toggle('picked',i===pick&&!done);
-        const locked=end&&stage!=='ends';
-        const hint=options.initial&&!locked?answer[0]+'···':'····';
-        const previous=order[order.indexOf(i)-1];
-        const mark=options.edges && stage==='sort' && previous ? (Math.abs(i-previous)===1?'✓ ':'× '):'';
-        const text=end && hard()?clue.replace(/[aeiou]/ig,'·'):clue;
-        rung.textContent=mark+(solved.includes(i)?answer:hint)+'  '+(locked?'locked':text);
-        rung.onclick=()=>selectRung(i);
-        area.append(rung);
-      }
-    }
+    area.innerHTML=range(options.attempts).map(i=>{
+      const guess=guesses[i];
+      const marks=guess?feedback(guess):[];
+      return `<div>${range(n).map(j=>`<span class="${marks[j]||''}">${options.brackets&&marks[j]==='misplaced'?'['+guess[j]+']':guess?.[j]||''}</span>`).join('')}</div>`;
+    }).join('');
     const tools=$('#tools');
     tools.replaceChildren();
     if (done) return;
-    if (stage==='sort') {
-      tools.textContent='Select two rows to swap.';
-      return;
-    }
-    tools.innerHTML=`<form><input id="guess" aria-label="Guess" autocomplete="off" autocapitalize="characters"
-      spellcheck="false" placeholder="guess" maxlength="${kind==='link'?24:kind==='five'?n:4}"><button>enter ↵</button></form>`;
+    tools.innerHTML=`<form><input id="guess" aria-label="Guess" autocomplete="off" autocapitalize="off"
+      spellcheck="false" placeholder="guess" maxlength="${n}"><button>enter ↵</button></form>`;
     if (options.keyboard) keyboard();
     tools.firstChild.onsubmit=e=>{
       e.preventDefault();
       submit($('#guess').value.trim().toUpperCase());
     };
-    $('#guess').onkeydown=e=>{ if (e.key==='Escape') e.target.blur(); };
   }
+
+  function hint() {
+    const {solution}=puzzle;
+    const {board,path,boxes,guesses}=state;
+    const coord=i=>String.fromCharCode(65+col(i))+(row(i)+1);
+    if (words()) {
+      const i=range(n).find(j=>!guesses.some(g=>g[j]===puzzle.answer[j]));
+      return i===undefined?'Combine the green letters.':`Letter ${i+1} is ${puzzle.answer[i]}`;
+    }
+    if (tracing()) {
+      const off=path.findIndex((v,i)=>v!==solution[i]);
+      return off<0?'Next step: '+coord(solution[path.length]):'Try another route from '+coord(path[off-1]);
+    }
+    if (kind==='patches') {
+      for (const [a,b] of solution) {
+        const box=range(n*n).filter(i=>row(i)>=row(a)&&row(i)<=row(b)&&col(i)>=col(a)&&col(i)<=col(b));
+        if (!boxes.some(piece=>piece.some(i=>box.includes(i)))) return coord(a)+' → '+coord(b);
+      }
+      return 'Try undoing a rectangle.';
+    }
+    if (kind==='fusion') {
+      const replay=puzzle.board.slice();
+      for (const [from,to] of solution) {
+        if (replay.every((v,i)=>v===board[i])) return coord(from)+' → '+coord(to);
+        replay[to]=2*Math.max(replay[from],replay[to]);
+        replay[from]=0;
+      }
+      const source=board.findIndex((v,i)=>v&&board.some((w,j)=>near(i,j)&&w&&(w===v||w===-1||v===-1)));
+      return source<0?'Undo the last merge.':'Check the neighbours of '+coord(source);
+    }
+    if (kind==='crowns') {
+      const misplaced=board.findIndex((v,i)=>v===2&&!solution.includes(i));
+      if (misplaced>=0) return 'Check '+coord(misplaced);
+      const free=solution.find(i=>board[i]!==2);
+      return free===undefined?'Check the board.':'Queen at '+coord(free);
+    }
+    const wrong=board.findIndex((v,i)=>v && v!==solution[i]);
+    if (wrong>=0) return 'Check '+coord(wrong);
+    const i=board.indexOf(0);
+    if (i<0) return 'Check the board.';
+    const symbols=config.symbols?.[options.pieces]||config.symbols?.Sky;
+    return coord(i)+' → '+(symbols?symbols[solution[i]-1]:solution[i]);
+  }
+
+  const directions={ArrowLeft:'h',ArrowDown:'j',ArrowUp:'k',ArrowRight:'l'};
+  const theme=()=>document.querySelector('#theme-toggle').click();
+  function move(key) {
+    const dx=key==='h'?-1:key==='l'?1:0;
+    const dy=key==='k'?-1:key==='j'?1:0;
+    if (words()) {
+      const rows=[...root.querySelectorAll('.game-keys div')];
+      if (!rows.length) return;
+      const active=document.activeElement;
+      const y=rows.indexOf(active.parentElement);
+      const x=y<0?0:[...rows[y].children].indexOf(active);
+      const line=rows[Math.min(rows.length-1,Math.max(0,y+dy))];
+      line.children[Math.min(line.children.length-1,Math.max(0,x+dx))].focus();
+      return;
+    }
+    const j=cursor+dy*n+dx;
+    if (j<0||j>=n*n||!near(cursor,j)) return;
+    if (tracing()) cell(j);
+    else if (held) cell(j,held.value,held);
+    else {
+      cursor=j;
+      if (kind==='sudoku' && (options.peers||options.matches)) render();
+      if (kind==='patches') preview(cursor);
+    }
+    $('#puzzle').children[cursor].focus({preventScroll:true});
+  }
+
+  function menuKey(key) {
+    const links=[...root.querySelectorAll('.arcade a')];
+    const i=Math.max(0,links.indexOf(document.activeElement));
+    if (['h','j','k','l'].includes(key)) {
+      const step=key==='k'||key==='h'?-1:1;
+      links[(i+step+links.length)%links.length].focus();
+    } else if (/^[1-7]$/.test(key)) links[+key-1].click();
+    else if (key==='Enter'||key===' ') links[i].click();
+    else if (key==='q'||key==='Escape') location.hash='home';
+    else if (key==='t') theme();
+    else if (key==='?'||key==='!') $('#menu-help').hidden=!$('#menu-help').hidden;
+    else if (['s','#','n','d'].includes(key)) {
+      menuAction=key;
+      links[i].click();
+    } else return false;
+    return true;
+  }
+
+  function settingsKey(key) {
+    const controls=[...root.querySelectorAll('.fields input,.fields select')];
+    const i=controls.indexOf(document.activeElement);
+    if (key==='j'||key==='k') controls[(i+(key==='j'?1:-1)+controls.length)%controls.length].focus();
+    else if (i>=0 && ['h','l','Enter',' '].includes(key)) {
+      const field=controls[i];
+      if (field.type==='checkbox') field.checked=!field.checked;
+      else field.selectedIndex=(field.selectedIndex+(key==='h'?-1:1)+field.length)%field.length;
+      field.onchange();
+    } else if (key==='x') $('#defaults').click();
+    else if (key==='d') $('#cancel').click();
+    else if (key==='a'||key==='`') $('#apply').click();
+    else if (key==='q') { $('#apply').click(); location.hash='games'; }
+    else if (key==='t') theme();
+    else if (key==='?'||key==='r') {
+      $('dialog').close();
+      $(key==='?'?'#rules-toggle':'#reset').click();
+    } else return false;
+    return true;
+  }
+
+  function gameKey(key,repeat) {
+    const typing=words()&&!state.done;
+    if (key==='Escape' && !$('#rules').hidden) $('#rules-toggle').click();
+    else if (key==='Escape'||key==='q') location.hash='games';
+    else if (key==='?'||key==='!') $('#rules-toggle').click();
+    else if (key==='`') openSettings();
+    else if (key==='t') theme();
+    else if (key==='s'||key==='#') { $('#seed').focus(); $('#seed').select(); }
+    else if (key==='n'||(state.done&&key==='Enter')) $('.actions a').click();
+    else if (key==='d') {
+      const today=new Date();
+      location.hash=url([today.getFullYear(),today.getMonth()+1,today.getDate()].map(v=>String(v).padStart(2,'0')).join('-'));
+    }
+    else if (key==='r') reset();
+    else if (key==='u') { held=null; undo(); }
+    else if (key==='i'&&!state.done) $('[role=status]').textContent=hint();
+    else if (key==='p') {
+      options.style=options.style==='Pixel art'?'Text':'Pixel art';
+      saveOptions();
+      const entry=$('#guess')?.value;
+      render();
+      if (entry) $('#guess').value=entry;
+    }
+    else if (state.done) return false;
+    else if (['h','j','k','l'].includes(key)) move(key);
+    else if (typing) {
+      if (key==='Enter') $('#tools form').requestSubmit();
+      else if (key==='Backspace') $('#guess').value=$('#guess').value.slice(0,-1);
+      else return false;
+    }
+    else if (paintable() && key==='c') $('#check').click();
+    else if (kind==='sudoku' && key==='m') $('#pencil').click();
+    else if (paintable() && (key===' '||key==='Backspace'||/^[0-9]$/.test(key))) {
+      const value=key===' '?puzzle.board?.[cursor]||cycle(cursor):key==='Backspace'?0:+key;
+      if (!repeat && value<=(kind==='sudoku'?n:2)) {
+        held=options.hold?{...stroke(cursor,value),key}:null;
+        cell(cursor,value,held);
+        $('#puzzle').children[cursor].focus({preventScroll:true});
+      }
+    }
+    else if (key==='Backspace') {
+      if (state.pick!==null) {state.pick=null;render();}
+      else if (tracing() && state.path.length>1) {
+        remember();
+        state.path.pop();
+        cursor=state.path.at(-1);
+        note='';
+        render();
+      } else undo();
+    }
+    else if (key==='Enter'||key===' ') cell(cursor);
+    else return false;
+    return true;
+  }
+
+  root.addEventListener('focusin',e=>{
+    if (!tracing() && e.target.matches('.tile')) cursor=+e.target.dataset.index;
+  });
   document.addEventListener('keydown',e=>{
-    if (root.hidden||!kind||!$('#puzzle')||$('dialog').open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea')) return;
-    if (e.key==='Escape') location.hash='games';
-    else if (e.key==='?') $('#rules-toggle').click();
-    else if (!words() && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
-      const index=e.target.closest('.tile')?.dataset.index;
-      const i=index===undefined ? state.pick??state.path.at(-1)??0 : Number(index);
-      const j=i+({ArrowUp:-n,ArrowDown:n,ArrowLeft:-1,ArrowRight:1})[e.key];
-      if (j>=0 && j<n*n && near(i,j)) {
-        if (kind==='circuit') cell(j);
-        else if (held) {
-          cell(j,held.value,held);
-          if (kind==='trails' && !state.path.length) held=null;
+    if (root.hidden||e.altKey||e.metaKey||e.isComposing||e.target.matches('#cmd,textarea')) return;
+    const ctrl={z:'u',n:'n',r:'r',t:'t',s:'#',d:'q',c:'q'};
+    let key=e.ctrlKey?ctrl[e.key]:directions[e.key]||e.key;
+    if (!key) return;
+    if (e.ctrlKey && (e.target.matches('input')||window.getSelection()?.toString()) && ['c','z'].includes(e.key)) return;
+    if (!kind) {
+      if (['Enter',' '].includes(key) && e.target.matches('button,a')) return;
+      if (menuKey(key)) e.preventDefault();
+      return;
+    }
+    if (!$('#puzzle')) return;
+    if ($('dialog').open) {
+      if (settingsKey(key)) e.preventDefault();
+      return;
+    }
+    if (e.target.id==='seed') {
+      if (e.ctrlKey && key==='n') { e.preventDefault(); gameKey('n'); }
+      if (key==='#') {
+        e.preventDefault();
+        navigator.clipboard?.writeText(location.href).then(()=>{ $('[role=status]').textContent='Link copied'; }).catch(()=>$('#seed').select());
+      }
+      return;
+    }
+    if (['Enter',' '].includes(key) && e.target.matches('button:not(.tile),a')) return;
+    if (words() && !e.ctrlKey) {
+      if (e.target.id==='guess' && ['Enter','Backspace','ArrowLeft','ArrowRight'].includes(e.key)) return;
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        if ('HJKLUIPQSTRND'.includes(e.shiftKey?e.key.toUpperCase():e.key)) key=e.key.toLowerCase();
+        else if (!state.done) {
+          if (e.target.id!=='guess') {
+            const input=$('#guess');
+            input.focus();
+            if (input.value.length<n) input.value+=e.key;
+            e.preventDefault();
+          }
+          return;
         }
-        else if (kind==='patches') preview(j);
-        $('#puzzle').children[kind==='circuit'?state.path.at(-1):j].focus();
       }
     }
-    else if (paintable() && e.key==='c') $('#check').click();
-    else if (kind==='sudoku' && e.key==='m') $('#pencil').click();
-    else if ((paintable() || kind==='trails') && e.target.closest('.tile') &&
-             (e.key===' ' || (paintable() && (e.key==='Backspace'||/^[0-9]$/.test(e.key))))) {
-      const i=+e.target.closest('.tile').dataset.index;
-      const v=e.key===' '?puzzle.board?.[i]||cycle(i):e.key==='Backspace'?0:+e.key;
-      if (!e.repeat && (kind==='trails'||v<=(kind==='sudoku'?n:2))) {
-        held=options.hold?{...stroke(i,v),key:e.key}:null;
-        cell(i,v,held);
-        if (kind==='trails' && !state.path.length) held=null;
-      }
-    }
-    else if (kind==='sudoku' && /^[0-9]$/.test(e.key) && +e.key<=n) cell(state.pick,+e.key);
-    else if ($('#guess') && /^[a-z]$/i.test(e.key)) {
-      $('#guess').focus();
-      $('#guess').value+=e.key;
-    } else if (e.key==='Backspace') undo();
-    else return;
-    e.preventDefault();
+    if (e.repeat && !['h','j','k','l','Backspace','u'].includes(key)) {e.preventDefault();return;}
+    if (gameKey(key,e.repeat)) e.preventDefault();
   });
   document.addEventListener('keyup',e=>{ if (held?.key===e.key) held=null; });
   window.addEventListener('blur',()=>{ held=null; });

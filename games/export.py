@@ -10,7 +10,7 @@ from boredom.screen import SYMBOLS
 fields = {
     'binary': 'board links', 'crowns': 'regions', 'circuit': 'labels walls',
     'patches': 'labels', 'sudoku': 'board', 'fusion': 'board',
-    'trails': 'board words', 'ladder': 'rungs order', 'link': 'names examples', 'five': 'answer',
+    'five': 'answer',
 }
 out = Path(__file__).parent / 'data'
 
@@ -19,6 +19,10 @@ def generate(args):
     kind, size, level, seed = args
     game = Game(kind, seed, dict(size=size, difficulty=level))
     data = {key: getattr(game, key) for key in fields[kind].split()}
+    if kind == 'patches':
+        data['solution'] = [(min(box), max(box)) for box in game.solution]
+    elif kind != 'five':
+        data['solution'] = game.solution
     if kind == 'binary':
         data['links'] = [[a, b, same] for (a, b), same in game.links.items()]
     if kind == 'circuit':
@@ -32,13 +36,7 @@ def pack(pool, kind, size, level):
     for start in range(1, 501, 100):
         jobs = [(kind, size, level, seed) for seed in range(start, start+100)]
         for game in pool.map(generate, jobs):
-            identity = game['seed']
-            if kind == 'link':
-                identity = game['names'][0]
-            elif kind == 'five':
-                identity = game['answer']
-            elif kind == 'ladder':
-                identity = tuple(map(tuple, game['rungs']))
+            identity = game.get('answer', game['seed'])
             if identity in seen:
                 continue
             seen.add(identity)
@@ -58,9 +56,9 @@ if __name__ == '__main__':
                 data['symbols'] = SYMBOLS
             if kind == 'five':
                 data['dictionary'] = ' '.join(sorted(p.dictionary(5) | p.dictionary(4)))
-            # Link and Five apply difficulty and guess limits during play.
-            sizes = [5] if kind == 'link' else settings.SIZES[kind]
-            levels = ['Easy'] if kind in ('link', 'five') else settings.LEVELS
+            # Five applies difficulty and guess limits during play.
+            sizes = settings.SIZES[kind]
+            levels = ['Easy'] if kind == 'five' else settings.LEVELS
             for size in sizes:
                 for level in levels:
                     data['packs'][f'{size}{level}'] = pack(pool, kind, size, level)
