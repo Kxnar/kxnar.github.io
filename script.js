@@ -131,8 +131,8 @@
 
   const cmd = $('#cmd'), scroll = $('#scroll'), log = $('#transcript');
   $('#shell').onclick = () => cmd.focus();
-  const dirs = ['home','projects','academics','blog','fractals'];
-  const shortcuts = {1:'home',2:'projects',3:'academics',4:'blog',6:'fractals'};
+  const dirs = ['home','projects','academics','blog','games','fractals'];
+  const shortcuts = {1:'home',2:'projects',3:'academics',4:'blog',5:'games',6:'fractals'};
   const links = {cv:'cv.pdf', github:'https://github.com/kxnar', linkedin:'https://linkedin.com/in/narayaka',
     email:'mailto:kenar.narayaka@cs.ox.ac.uk', fracta:'https://youtu.be/foJNU14CKbQ'};
   const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -205,7 +205,7 @@
 
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
-    const id=alias(location.hash.slice(1));
+    const id=location.hash.startsWith('#games/')?'games':alias(location.hash.slice(1));
     $('#home').classList.toggle('login',!current && !location.hash);
     current=dirs.includes(id)?id:'home';
     path=current==='home'?'~':'~/'+current;
@@ -218,6 +218,7 @@
     log.replaceChildren();
     scroll.scrollTop=0;
     cmd.blur();
+    if(current==='games') KX.games.show();
     if(current==='fractals') KX.fractals.refresh();
   }
   function go(id){
@@ -236,12 +237,12 @@
     scroll.scrollTop=scroll.scrollHeight;
   }
   const help=[
-    'cd <folder>   projects · academics · blog · fractals · home',
+    'cd <folder>   projects · academics · blog · games · fractals · home',
     'fastfetch     profile',
     'cat           about · contact · cv      |   open   github · linkedin · cv · fracta',
     'fractal       list · next · prev · <name>',
     'theme         dark · light              |   ls · pwd · whoami · date · echo · clear',
-    'keys          1 home   2 projects   3 academics   4 blog   6 fractals',
+    'keys          1 home   2 projects   3 academics   4 blog   5 games   6 fractals',
     '              i insert   esc normal   ↑↓ history   tab complete'
   ].join('\n');
   const commands={
@@ -268,8 +269,9 @@
       dir=alias(dir.replace(/^~\/?/,'').replace(/\/$/,''));
       if(dir==='projects') print(all('.project-name').map(n=>n.textContent).join('   '));
       else if(dir==='academics') print(MODULES.map(m=>m.code).join('   '));
+      else if(dir==='games') print(KX.games.list().join('   '));
       else if(dir==='fractals') commands.fractal(['list']);
-      else print('projects/   academics/   blog/   fractals/   cv.pdf   about.txt   contact.txt');
+      else print('projects/   academics/   blog/   games/   fractals/   cv.pdf   about.txt   contact.txt');
     },
     cat:([name=''])=>{
       name=name.replace(/\.(txt|md|pdf)$/,'');

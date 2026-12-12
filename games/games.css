@@ -1,0 +1,73 @@
+.arcade {display:grid;grid-template-columns:repeat(2,1fr);gap:0 5%;margin-top:1.3em;}
+.arcade a {display:flex;gap:1.3em;align-items:center;border-top:1px dashed var(--line);padding:.85em .55em;}
+.arcade a:hover {background:var(--panel);text-decoration:none;}
+.arcade span {font-size:1.45em;min-width:3.6ch;text-align:center;}
+.arcade strong,.game-head strong {color:var(--bright);font-size:1.12em;}
+.arcade p {color:var(--dim);font-size:.94em;}
+.game-head,.actions,#tools,#tools form {display:flex;align-items:center;gap:1em;flex-wrap:wrap;}
+.game-head {margin-bottom:1em;}
+.play {display:grid;grid-template-columns:minmax(0,min(46%,44dvh,420px)) 1fr;align-items:center;gap:6%;}
+.guide {max-width:45ch;min-width:0;}
+#rules {margin-top:1em;color:var(--dim);}
+#rules-toggle {min-width:2em;}
+#tools:empty,#games [role=status]:empty {display:none;}
+.actions button,#tools button {color:var(--accent);}
+.actions a {margin-left:auto;}
+#games button:disabled {color:var(--dim);cursor:default;}
+#games button:enabled:hover {color:var(--hover);text-decoration:underline;}
+#games [role=status] {min-height:2.4em;color:var(--bright);}
+#tools {margin:.8em 0;color:var(--accent);gap:.3em;}
+#tools button,#guess {padding:.38em .65em;border:1px solid var(--line);}
+#guess {min-width:0;flex:1;width:10ch;font-size:16px;color:var(--bright);text-transform:uppercase;}
+#tools form {width:100%;flex-wrap:nowrap;}
+.grid {display:grid;grid-template:repeat(var(--n),1fr)/repeat(var(--n),1fr);aspect-ratio:1;container-type:inline-size;user-select:none;}
+.grid.circuit,.grid.trails {touch-action:none;}
+.grid .tile {position:relative;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);
+  color:var(--accent);font-size:6cqw;font-weight:bold;line-height:1;touch-action:manipulation;}
+#games .tile:hover {text-decoration:none;}
+.tile:hover,.tile:focus-visible,#games .picked {outline:2px solid var(--accent);outline-offset:-3px;}
+.grid .fixed {color:var(--bright);}
+.fixed::after {content:'';position:absolute;top:10%;right:10%;width:4px;height:4px;background:currentColor;border-radius:50%;}
+.grid .empty {background:var(--bg);}
+.grid .region {background:color-mix(in srgb,hsl(var(--hue) 68% 54%) 44%,var(--bg));color:var(--bright);}
+.grid .traced {background:color-mix(in srgb,var(--accent) 23%,var(--panel));}
+.grid .top {border-top:3px solid var(--dim);}
+.grid .bottom {border-bottom:3px solid var(--dim);}
+.grid .right {border-right:3px solid var(--dim);}
+.grid .left {border-left:3px solid var(--dim);}
+.patches .tile {font-size:4.8cqw;}
+.tile small {position:absolute;z-index:2;background:var(--bg);color:var(--bright);font-size:4.4cqw;
+  width:1em;text-align:center;pointer-events:none;}
+.across {right:0;transform:translateX(55%);}
+.down {bottom:0;transform:translateY(55%);}
+.tile i {position:absolute;background:var(--accent);width:12%;height:12%;pointer-events:none;}
+.tile .east,.tile .west {width:58%;}
+.tile .south,.tile .north {height:58%;}
+.east {left:44%;}
+.west {right:44%;}
+.south {top:44%;}
+.north {bottom:44%;}
+.checkpoint {position:relative;z-index:1;background:var(--accent);color:var(--bg);padding:.17em;border-radius:50%;min-width:1.34em;}
+.words {overflow-wrap:anywhere;}
+.link p,.ladder button {display:block;width:100%;border-bottom:1px solid var(--line);padding:.58em;text-align:left;}
+.ladder button {white-space:pre-wrap;color:var(--accent);}
+.five {width:85%;justify-self:center;container-type:inline-size;}
+.five div {display:grid;grid-template-columns:repeat(5,1fr);gap:1.5%;margin-bottom:1.5%;}
+.five span {border:1px solid var(--line);display:grid;place-items:center;aspect-ratio:1;font-size:9cqw;font-weight:bold;}
+.five .correct {background:#8ac8a1;color:#10241b;}
+.five .misplaced {background:#e6bb70;color:#301e09;}
+.five .absent {background:#454b50;color:white;}
+@media(max-width:760px) {
+  .arcade,.play {grid-template-columns:1fr;gap:0;}
+  .arcade a {padding:.55em;}
+  .play {gap:1em;}
+  #puzzle {width:min(100%,39dvh,360px);justify-self:center;}
+  #puzzle.ladder,#puzzle.link {width:100%;}
+  #puzzle.five {width:min(90%,34dvh);}
+  .guide {margin:auto;width:100%;}
+  .actions {padding-top:.5em;}
+  .actions>* {padding:.35em;}
+  #tools button {min-height:36px;}
+
+  [data-page=games] .parent {margin-bottom:.55em;}
+}
