@@ -153,10 +153,9 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
 }
 #portrait .umbreon {position:relative;color:#54807f;}
 .markings {position:absolute;inset:0;pointer-events:none;user-select:none;color:#99e7ff;text-shadow:0 0 .45em #64d6eb80;}
-#portrait::before,#portrait::after {
+#portrait .stars {
   white-space:pre;position:absolute;line-height:4.5;color:var(--accent);font-size:3.6cqw;
 }
 #portrait {position:relative;}
-#portrait::before {content:'✧     ·\A    +\A ·';left:1%;top:10%;}
-#portrait::after {content:'  ☾\A     ·\A✦';right:3%;top:1%;}
-[data-theme=light] #portrait::after {content:'  ☼\A     ·\A✦';}
+#portrait .stars.left {left:1%;top:10%;}
+#portrait .stars.right {right:3%;top:1%;}
