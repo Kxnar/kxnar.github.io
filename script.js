@@ -319,7 +319,7 @@
     run(raw);
   };
   $('#help').onclick=()=>{run('help');cmd.focus()};
-  cmd.onfocus=()=>{ $('#mode').textContent='INSERT'; scroll.scrollTop=scroll.scrollHeight; };
+  cmd.onfocus=()=>{ $('#mode').textContent='INSERT'; };
   cmd.onblur=()=>{ $('#mode').textContent='NORMAL'; };
   const completions={cd:dirs,ls:dirs,cat:['about','contact','cv'],open:Object.keys(links),theme:['dark','light'],
     fractal:['next','prev','list',...KX.fractals.list().map(f=>f.id)]};

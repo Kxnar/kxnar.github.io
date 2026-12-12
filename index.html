@@ -5,7 +5,7 @@
   <!-- viewport-fit=cover is what makes env(safe-area-inset-*) resolve to
        anything but 0px on a notched phone. Deliberately no user-scalable=no
        or maximum-scale — pinch-zoom stays available. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 
   <title>kxnar</title>
   <meta name="description" content="kenar narayaka — comp sci &amp; philosophy at christ church, oxford. fractals, logic, ai interpretability.">
@@ -363,6 +363,9 @@
             </div>
 
       </section>
+      <div id="transcript" role="log"></div>
+    </div>
+    <div id="controls">
       <div id="files">
         <div class="command"><b>guest@kxnar</b><span>:~$</span> ls</div>
         <nav aria-label="Files">
@@ -373,7 +376,6 @@
           <a href="#fractals" data-icon="fractal">fractals/</a>
         </nav>
       </div>
-      <div id="transcript" role="log"></div>
       <form id="shell" autocomplete="off">
         <label for="cmd"><b>guest@kxnar</b><span id="ps1">:~$</span></label>
         <input id="cmd" placeholder=" " aria-label="Terminal command" autocapitalize="off" spellcheck="false" autocomplete="off" enterkeyhint="go">

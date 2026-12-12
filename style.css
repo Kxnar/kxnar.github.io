@@ -28,6 +28,7 @@ a:hover,.keys button:hover { text-decoration:underline; text-underline-offset:4p
 svg { width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none; }
 [data-icon],#theme-toggle { display:inline-flex; align-items:center; gap:.58em; }
 .terminal {
+  --inset:clamp(24px,4vw,60px);
   width:min(92vw,1180px); background:var(--bg); border:1px solid var(--line);
   box-shadow:0 20px 64px var(--shadow); display:flex; flex-direction:column;
   height:min(91dvh,870px);
@@ -41,7 +42,7 @@ svg { width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;
 .session svg {width:1em;}
 #theme-toggle { color:var(--accent); }
 #scroll { min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;
-  padding:clamp(20px,2.55vh,44px) clamp(24px,4vw,60px);flex:1;display:flex;flex-direction:column; }
+  padding:clamp(20px,2.55vh,44px) var(--inset);flex:1;display:flex;flex-direction:column; }
 #scroll>* { flex:none; }
 .dim,.echo,#welcome,.page-sub { color:var(--dim); }
 .command { color:var(--bright); }
@@ -60,19 +61,17 @@ dt svg { width:1.04em; }
 .links { flex-wrap:wrap; gap:.8em 1.65em; margin-top:1.25em; }
 .links a { color:var(--fg);gap:.5em; }
 .links svg {color:var(--accent);}
-#files { margin:.75em 0 1em; }
+#controls { flex:none; padding:.75em var(--inset) 1em; border-top:1px solid var(--line); }
+#files { margin-bottom:1em; }
 nav { gap:.6em clamp(24px,4.3vw,64px); flex-wrap:wrap; margin-top:.5em; }
 nav a { font-weight:600; }
 #transcript { white-space:pre-wrap; overflow-wrap:anywhere; }
-#transcript:not(:empty) {margin-bottom:1em;}
-#shell { display:flex; position:relative; align-items:center; gap:1ch; }
+#shell { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:1ch; cursor:text; }
 #shell label { white-space:nowrap; }
-#cmd { flex:1; min-width:0; outline:0; caret-color:var(--accent); color:var(--bright); }
+#cmd,.cursor { grid-area:1 / 2; }
+#cmd { min-width:0; outline:0; caret-color:var(--accent); color:var(--bright); }
 .cursor { width:.65em;height:1.25em;background:var(--accent);pointer-events:none; }
-#cmd:not(:focus):placeholder-shown { flex:none;width:0; }
 #cmd:focus+.cursor,#cmd:not(:placeholder-shown)+.cursor { display:none; }
-#cmd:placeholder-shown+.cursor { margin-left:-1ch; }
-#shell {cursor:text;}
 .parent {align-self:flex-start;margin-bottom:1em;}
 [data-page=home] .parent {display:none;}
 footer { gap:1.4em; border-top:1px solid var(--line); color:var(--dim); padding-right:1.4em; }
@@ -112,16 +111,15 @@ details p {padding:.6em 1.3em;}
 .frac-controls {justify-content:center;}
 input[type=range] {accent-color:var(--accent);max-width:34vw;}
 @media(max-width:960px) {
-  .terminal {width:97vw;height:96dvh;}
+  .terminal {--inset:1.75em;width:97vw;height:96dvh;}
   .fetch {grid-template-columns:39% 1fr; gap:3%;}
   .links {gap:.8em 1em;}
-  #scroll {padding:1.75em;}
+  #scroll {padding:var(--inset);}
 }
 @media(max-width:760px) {
-  .terminal {width:100%; min-width:0; height:100dvh; border:0;}
+  .terminal {--inset:1.25em;width:100%; min-width:0; height:100dvh; border:0;}
   body {grid-template-columns:100%;font-size:13px;}
   .bar {padding:1em 1.25em;padding-top:max(1em,env(safe-area-inset-top));}
-  #scroll {padding:1.25em;}
   .session,#hint {display:none;}
   .fetch {display:flex;flex-direction:column;gap:.5em;}
   #portrait {max-width:300px;width:min(78vw,32dvh);}
@@ -131,20 +129,28 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   dl {padding:.5em 0;}
   .links,nav {gap:.3em 1.15em;}
   .links {margin-top:.6em;}
-  #files {margin:.4em 0 .6em;}
+  #controls {padding-block:.5em;}
+  #files {margin-bottom:.5em;}
+  #cmd {font-size:16px;}
   footer {gap:.9em;padding-right:1em;padding-bottom:env(safe-area-inset-bottom);}
   nav a,.links a {min-height:32px;}
   .frac-arrow {padding:.15em;}
 }
 @media(max-width:380px) {
   body {font-size:12px;}
-  #scroll {padding:1em;}
+  .terminal {--inset:1em;}
   #connect {font-size:.93em;}
+}
+@media(max-height:480px) {
+  #files .command {display:none;}
+  nav {margin-top:0;}
+  #controls {padding-block:.25em;}
+  #files {margin-bottom:.25em;}
 }
 @media(prefers-reduced-motion:no-preference){
   .cursor {animation:blink 1.1s step-end infinite;}
   @keyframes blink {50%{opacity:.1;}}
-  #home.login .fetch,#home.login ~ #files,#home.login ~ #shell {animation:reveal .14s .48s both;}
+  #home.login .fetch {animation:reveal .14s .48s both;}
   #home.login #connect>div:first-child {animation:login .35s steps(30) both; width:max-content;max-width:100%;}
   #home.login #welcome {animation:reveal .1s .32s both;}
   #home.login>.command {animation:reveal .1s .42s both;}
