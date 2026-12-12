@@ -1,1258 +1,162 @@
-/* ===========================================================
-   kxnar.github.io — terminal
-   Font is loaded via <link> in index.html; an @import here
-   would block rendering.
-   =========================================================== */
-
-/* ===========================
-   THEME VARIABLES
-   Two eeveelutions: dark is umbreon (black fur, phosphor glow), light is
-   espeon (lilac fur, violet shading, the red forehead gem). Same token
-   names in both, so nothing downstream has to know which is on.
-   =========================== */
-
 :root {
-  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
-
-  --bg: #0a0a0a;
-  --bg-secondary: #111111;
-  --text: #d4d0c8;
-  --text-dim: #555;
-  --text-bright: #f0ede6;
-  --accent: #7eb8b0;
-  --border: #1e1e1e;
-  --card-bg: #111;
-  --card-border: #1e1e1e;
-  --nav-bg: rgba(10, 10, 10, 0.92);
-  --link: #7eb8b0;
-  --link-hover: #b0d8d4;
-  --ascii-accent: var(--accent);
-  --scanline: rgba(126, 184, 176, 0.025);
-
-  /* spacing scale — replaces the hardcoded rem literals */
-  --sp-1: 0.25rem;
-  --sp-2: 0.4rem;
-  --sp-3: 0.6rem;
-  --sp-4: 0.85rem;
-  --sp-5: 1.1rem;
-  --sp-6: 1.5rem;
-  --sp-7: 2rem;
-  --sp-8: 2.5rem;
-
-  /* type scale */
-  --fs-xs: 0.70rem;
-  --fs-sm: 0.74rem;
-  --fs-md: 0.78rem;
-  --fs-base: 0.82rem;
-  --fs-lg: 0.88rem;
-  --fs-xl: 1.2rem;
-  --fs-2xl: 1.3rem;
-
-  --track: 0.04em;
-  --lh: 1.65;
-
   color-scheme: dark;
+  --bg:#0a0a0a; --panel:#111; --fg:#d4d0c8; --bright:#f0ede6; --accent:#7eb8b0;
+  --hover:#b0d8d4; --line:#283434; --dim:#929d99; --outer:#070909; --shadow:#0008;
+  --mono:'JetBrains Mono','DejaVu Sans Mono',monospace;
 }
-
-/* espeon — pulled off the sprite rather than derived from the dark theme,
-   which is what the old light mode was: the same warm grey scheme inverted,
-   with --text-dim landing at #888 on near-white. That token carries most of
-   the secondary copy on the site (status bar, the location line,
-   fractal formulae, tab paths) at 2.9:1, which is what made light mode hard
-   to read. Every value here clears 4.5:1 against the surface it sits on. */
-[data-theme="light"] {
-  --bg: #f7f0f7;            /* the lightest fur highlight */
-  --bg-secondary: #eee2ee;  /* fur in shadow — title bar, tabs, status bar */
-  --text: #2e2135;          /* the deep violet inside the ears */
-  --text-dim: #6a557a;      /* mid fur shading — 5.9:1 on --bg, was 2.9:1 */
-  --text-bright: #1a1020;
-  --accent: #7b3f9d;        /* the eyes */
-  --border: #d0b3d4;
-  --card-bg: #f2e8f2;
-  --card-border: #dcc2dd;
-  --nav-bg: rgba(247, 240, 247, 0.92);
-  --link: #a52a55;          /* the forehead gem */
-  --link-hover: #6f1638;
-  --scanline: rgba(123, 63, 157, 0.05);
-
-  /* no --px-* here on purpose: the pixel map keeps one bright daytime
-     palette in both themes (see the block in :root) */
-
-  color-scheme: light;
+[data-theme=light] {
+  color-scheme:light;
+  --bg:#f7f0f7; --panel:#eee2ee; --fg:#2e2135; --bright:#1a1020; --accent:#7b3f9d;
+  --hover:#a52a55; --line:#d0b3d4; --dim:#6a557a; --outer:#e9ddea; --shadow:#55287a22;
 }
-
-/* ===========================
-   RESET & BASE
-   =========================== */
-
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html { scroll-behavior: smooth; }
-
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body,h1,h2,h3,p,dl,dd,pre,figure,ul { margin:0; }
 body {
-  font-family: var(--font-mono);
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--fs-base);
-  line-height: var(--lh);
-  min-height: 100vh;
-  padding: var(--sp-6);
-  display: flex;
-}
-
-.no-script-message {
-  margin: auto;
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
-}
-
-a {
-  color: var(--link);
-  text-decoration: none;
-  transition: color 0.15s;
-}
-a:hover { color: var(--link-hover); }
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-ul { list-style: none; }
-
-:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px; height: 1px;
-  padding: 0; margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* ===========================
-   TERMINAL WINDOW
-   =========================== */
-
-.term {
-  /* Viewport-relative so the terminal keeps the same share of the screen at
-     every zoom level — a fixed px cap made it shrink into an island as you
-     zoomed out. The ceiling is a safety valve for very large monitors. */
-  width: min(94vw, 2200px);
-  margin: 0 auto;
-  height: calc(100vh - var(--sp-6) * 2);
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  position: relative;
-  overflow: hidden;
-}
-
-/* faint scanlines — add class `no-crt` to <body> to disable */
-.term::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-  background: repeating-linear-gradient(
-    to bottom,
-    var(--scanline) 0px,
-    var(--scanline) 1px,
-    transparent 1px,
-    transparent 3px
-  );
-}
-body.no-crt .term::after { display: none; }
-
-/* --- title bar --- */
-
-.term-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  letter-spacing: var(--track);
-  flex: 0 0 auto;
-}
-
-.term-bar-title {
-  flex: 1;
-  text-align: center;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.term-bar-meta { flex: 0 0 auto; }
-
-/* --- device-specific copy --- */
-
-/* Paired variants of the same line, one per device. `revert` rather than a
-   literal display so these work on whatever element they're put on.
-   Both variants stay in the DOM and both are walked by the typing engine —
-   it only skips <pre> and [data-no-type], not display:none — which costs a
-   little wasted budget and nothing else. */
-.touch-only { display: none; }
-.is-touch .desk-only { display: none; }
-.is-touch .touch-only { display: revert; }
-
-/* --- touch targets ---
-
-   These are all sized for a mouse cursor: a few of them are under 20px
-   square. Grow the hit area with padding and a min size rather than with
-   font-size, so nothing about the terminal look changes — inline-flex is
-   what makes min-height actually apply to the inline ones. 44px is the
-   usual floor for a fingertip. */
-.is-touch .frac-arrow,
-.is-touch .side-close,
-.is-touch .status-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* the status bar is a fixed-height strip; let its links fill it rather than
-   force it taller than the map can spare */
-.is-touch .status-link {
-  min-height: 32px;
-  padding: 0 var(--sp-2);
-}
-
-/* --- tab bar (the nav) --- */
-
-.term-tabs {
-  display: flex;
-  align-items: stretch;
-  background: var(--nav-bg);
-  border-bottom: 1px solid var(--border);
-  flex: 0 0 auto;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* The strip is wider than a phone and is meant to be swiped. Left to
-     itself a drag with any vertical component chains out to .term-main and
-     then to the document, so the whole page slews around under the thumb —
-     pin the gesture to this axis and stop it escaping. */
-  touch-action: pan-x;
-  overscroll-behavior-x: contain;
-}
-.term-tabs::-webkit-scrollbar { display: none; }
-
-.tab {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-5);
-  font-size: var(--fs-md);
-  color: var(--text-dim);
-  letter-spacing: var(--track);
-  border-right: 1px solid var(--border);
-  white-space: nowrap;
-  position: relative;
-  /* instant, like a real tab strip — no fade */
-  transition: color 0s, background 0s;
-  /* these are anchors: without this a long-press pops the iOS link preview
-     or drops selection handles, either of which then drags the page */
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.tab-num {
-  font-size: var(--fs-xs);
-  color: var(--border);
-}
-
-.tab:hover { color: var(--text); background: var(--card-bg); }
-.tab:hover .tab-num { color: var(--text-dim); }
-
-.tab.here {
-  color: var(--accent);
-  background: var(--bg);
-}
-.tab.here .tab-num { color: var(--accent); }
-
-.tab.here::after {
-  content: '';
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 1px;
-  background: var(--accent);
-}
-
-/* --- scrolling content region --- */
-
-/* row: the sections, plus the side terminal when it's open */
-.term-body {
-  flex: 1 1 auto;
-  display: flex;
-  min-height: 0;
-}
-
-/* There are six nested scroll containers in here. overscroll-behavior stops
-   a flick that runs off the end of one from handing the rest of the gesture
-   to its parent and, eventually, to the document — which on a phone reads as
-   the page sliding around for no reason. */
-.term-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  /* Under 980px .term-body stacks into a column, and a column flex item's
-     automatic minimum size lets this grow past its parent instead of
-     shrinking. That is invisible while the content scrolls, but the map page
-     is a fixed-height box in a clipped container: it overflowed .term and
-     pushed the game boy console off the bottom of a 667px phone. */
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  padding: var(--sp-8);
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
-}
-.term-main::-webkit-scrollbar { width: 8px; }
-.term-main::-webkit-scrollbar-track { background: transparent; }
-.term-main::-webkit-scrollbar-thumb { background: var(--border); }
-.term-main::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
-
-/* --- side terminal --- */
-
-.term-side {
-  flex: 0 0 clamp(280px, 30%, 460px);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--bg);
-}
-.term-side[hidden] { display: none; }
-
-.side-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border);
-}
-.side-title {
-  font-size: var(--fs-xs);
-  color: var(--accent);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.side-close {
-  color: var(--text-dim);
-  font-size: var(--fs-lg);
-  line-height: 1;
-  padding: 0 var(--sp-1);
-}
-.side-close:hover { color: var(--accent); }
-
-.side-log {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--sp-4);
-  font-size: var(--fs-md);
-  line-height: 1.65;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
-}
-.side-log::-webkit-scrollbar { width: 8px; }
-.side-log::-webkit-scrollbar-thumb { background: var(--border); }
-
-.page { display: none; }
-.page.active { display: block; }
-
-/* --- transcript --- */
-
-.term-log {
-  flex: 0 0 auto;
-  /* 2 lines; it auto-scrolls, so the newest output is the visible output.
-     Everything except `cd` prints into the side pane instead. */
-  max-height: 3.9rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 var(--sp-8);
-  font-size: var(--fs-md);
-  line-height: 1.65;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
-}
-.term-log:not(:empty) {
-  padding-top: var(--sp-4);
-  padding-bottom: var(--sp-2);
-  border-top: 1px solid var(--border);
-}
-.term-log::-webkit-scrollbar { width: 8px; }
-.term-log::-webkit-scrollbar-thumb { background: var(--border); }
-
-.log-line { white-space: pre-wrap; word-break: break-word; }
-.log-line.echo { color: var(--text-dim); }
-.log-line.echo .ps1-echo { color: var(--accent); }
-.log-line.dim { color: var(--text-dim); }
-.log-line.ok { color: var(--accent); }
-.log-line a { text-decoration: underline; text-underline-offset: 2px; }
-
-/* --- prompt --- */
-
-/* The command line is the site's navigation on a laptop and nothing at all
-   without a keyboard, so it goes on touch — along with the transcript it
-   prints into and the mode indicator, which only ever changes on the input's
-   focus/blur and would otherwise sit frozen on -- NORMAL --.
-   This has to be display:none, not visibility or an off-screen box: normal
-   mode and the click-to-focus handler both call input.focus(), and a
-   focusable-but-invisible input still throws up the soft keyboard. */
-.is-touch .term-prompt,
-.is-touch .term-log,
-.is-touch .status-mode { display: none; }
-
-.term-prompt {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-8);
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.ps1 {
-  color: var(--accent);
-  font-size: var(--fs-md);
-  white-space: nowrap;
-  flex: 0 0 auto;
-  user-select: none;
-}
-
-#cmd {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: var(--fs-md);
-  color: var(--text);
-  background: none;
-  border: none;
-  outline: none;
-  caret-color: var(--accent);
-  padding: 0;
-}
-#cmd::placeholder { color: var(--border); }
-
-/* --- vim statusline --- */
-
-.term-status {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border);
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  letter-spacing: var(--track);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.term-status::-webkit-scrollbar { display: none; }
-
-.status-mode {
-  color: var(--accent);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.status-path { color: var(--text); white-space: nowrap; }
-.status-spacer { flex: 1; }
-.status-link {
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition: color 0.15s;
-}
-.status-link:hover { color: var(--accent); }
-.status-pos { white-space: nowrap; }
-
-/* ===========================
-   TYPING ENGINE
-   =========================== */
-
-/* the not-yet-typed remainder still occupies its box, so nothing reflows */
-.t-hidden { visibility: hidden; }
-
-/* Zero-width so the caret glyph cannot occupy layout space — otherwise it
-   adds a character to the line being typed and can push a wrap, which is
-   exactly the reflow the shown/hidden split exists to prevent. */
-.type-caret {
-  color: var(--accent);
-  display: inline-block;
-  width: 0;
-  overflow: visible;
-  white-space: pre;
-  animation: caret-blink 0.9s step-end infinite;
-}
-@keyframes caret-blink {
-  0%, 55% { opacity: 1; }
-  55.01%, 100% { opacity: 0; }
-}
-
-/* ===========================
-   VIM CURSOR
-   =========================== */
-
-#vim-cursor {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 8px;
-  height: 15px;
-  background: var(--accent);
-  mix-blend-mode: difference;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0;
-  transform: translate3d(-50px, -50px, 0);
-  will-change: transform, width, height;
-}
-#vim-cursor.on { opacity: 1; }
-#vim-cursor.blink { animation: vim-blink 1.06s step-end infinite; }
-
-@keyframes vim-blink {
-  0%, 50% { opacity: 1; }
-  50.01%, 100% { opacity: 0; }
-}
-
-/* on touch devices it would just sit stranded mid-screen */
-@media (hover: none), (pointer: coarse) {
-  #vim-cursor { display: none; }
-}
-
-/* ===========================
-   PAGE HEADER
-   =========================== */
-
-.page-header { margin-bottom: var(--sp-7); }
-
-.page-title {
-  font-size: var(--fs-2xl);
-  font-weight: 600;
-  color: var(--text-bright);
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-.page-title::before,
-.name::before {
-  content: '>_ ';
-  color: var(--accent);
-  font-weight: 400;
-}
-
-.page-sub {
-  color: var(--text-dim);
-  font-size: var(--fs-base);
-  margin-top: var(--sp-1);
-}
-
-.section-title {
-  font-size: var(--fs-base);
-  font-weight: 600;
-  color: var(--accent);
-  letter-spacing: var(--track);
-  margin-bottom: var(--sp-3);
-}
-
-.divider {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: var(--sp-6) 0;
-}
-
-/* ===========================
-   HOME
-   =========================== */
-
-.landing {
-  display: grid;
-  /* near-equal columns, as on amhw460 (561 / 520 with a 72px gap).
-     minmax(0, …) is required — grid items default to min-width:auto and the
-     fractal <pre> would otherwise blow the column out. */
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  gap: 4.5rem;
-  align-items: start;
-}
-
-/* the terminal can get very wide now — keep the prose to a readable measure
-   and let the rail absorb the rest, which is what centres the  art */
-.bio {
-  min-width: 0;
-  max-width: 78ch;
-}
-
-.name {
-  font-size: var(--fs-2xl);
-  font-weight: 600;
-  color: var(--text-bright);
-  letter-spacing: -0.01em;
-  line-height: 1.35;
-}
-
-.location {
-  color: var(--text-dim);
-  font-size: var(--fs-md);
-  margin-bottom: var(--sp-5);
-}
-
-.bio-lines p,
-.interests-inline p {
-  font-size: var(--fs-base);
-  line-height: 1.75;
-}
-.interests-inline { margin-top: var(--sp-5); }
-.interests-inline strong {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.highlight { color: var(--text-bright); }
-
-.about-intro,
-.bio > p {
-  font-size: var(--fs-lg);
-  line-height: 1.7;
-  margin-top: var(--sp-5);
-}
-
-.now-list li,
-.topic-queue li {
-  font-size: var(--fs-base);
-  line-height: 1.75;
-  color: var(--text);
-}
-
-.ext-link {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--border);
-}
-.ext-link:hover { text-decoration-color: var(--accent); }
-
-/* --- right rail --- */
-
-/* centred, so the fractal sits in the middle of the gap between the
-   left-aligned prose and the right edge of the terminal */
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-6);
-  min-width: 0;
-}
-
-/* ===========================
-   ASCII ART
-   =========================== */
-
-.ascii-art {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  color: var(--ascii-accent);
-  white-space: pre;
-  overflow: hidden;
-  opacity: 0.85;
-  user-select: text;
-  cursor: text;
-  line-height: 1;
-  font-size: 10px;
-  letter-spacing: 0;
-}
-
-/* The two eeveelutions, one per theme — umbreon under dark, espeon under
-   light, matching the palette each theme is drawn from. Both stay in the DOM
-   and CSS displays the one that matches the active theme. */
-.ascii-art.umbreon,
-.ascii-art.espeon {
-  font-size: 13px;
-  line-height: 1.05;
-  opacity: 0.75;
-  margin-top: var(--sp-5);
-}
-
-.ascii-art.espeon { display: none; }
-[data-theme="light"] .ascii-art.umbreon { display: none; }
-[data-theme="light"] .ascii-art.espeon { display: block; }
-
-/* ===========================
-   FRACTAL CAROUSEL
-   =========================== */
-
-.frac-frame {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: var(--sp-1);
-  border: 1px solid var(--card-border);
-  background: var(--card-bg);
-  padding: var(--sp-2);
-  width: 100%;
-  max-width: 520px;
-}
-
-#frac-art {
-  width: 100%;
-  height: 320px;
-  display: block;
-  white-space: pre;
-  overflow: hidden;
-  /* must match the charH constant in fractals.js so the art fills the box */
-  line-height: 1.08;
-  font-size: 8px;
-  color: var(--ascii-accent);
-  opacity: 0.9;
-  cursor: pointer;
-  text-align: center;
-}
-
-.frac-arrow {
-  color: var(--text-dim);
-  font-size: var(--fs-xl);
-  line-height: 1;
-  padding: var(--sp-3) var(--sp-2);
-  user-select: none;
-  transition: color 0s;
-}
-.frac-arrow:hover { color: var(--accent); }
-
-.frac-meta {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin-top: calc(var(--sp-4) * -1);
-  width: 100%;
-  max-width: 520px;
-  text-align: center;
-}
-
-.frac-caption {
-  font-size: var(--fs-sm);
-  color: var(--text);
-  letter-spacing: var(--track);
-  line-height: 1.5;
-}
-
-.frac-formula {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  line-height: 1.5;
-}
-
-.frac-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-2);
-}
-
-.frac-count {
-  font-size: var(--fs-xs);
-  color: var(--accent);
-  flex: 0 0 auto;
-}
-
-.frac-detail-label {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  flex: 0 0 auto;
-  cursor: pointer;
-}
-
-/* A 10px track with a 10px thumb is about a quarter of a usable touch
-   target, and dragging it vertically drifts into .term-main's scroll.
-   fractals.js picks a coarser detail on touch to stand in for it. */
-.is-touch .frac-detail-label,
-.is-touch #frac-detail { display: none; }
-
-/* paint() floors the render at 18 rows, so at the coarser touch detail the
-   art needs ~190px however short the frame is — 170px clips it. */
-.is-touch #frac-art { height: 200px; }
-
-/* --- range input --- */
-
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1;
-  min-width: 0;
-  height: 10px;
-  background: none;
-  cursor: pointer;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--border);
-}
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 0;
-  background: var(--accent);
-  border: 1px solid var(--border);
-  margin-top: -4px;
-}
-input[type="range"]::-moz-range-track {
-  height: 2px;
-  background: var(--border);
-}
-input[type="range"]::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border-radius: 0;
-  background: var(--accent);
-  border: 1px solid var(--border);
-}
-
-/* ===========================
-   PROFILE
-   =========================== */
-
-.profile-img-wrap {
-  border: 1px solid var(--border);
-  line-height: 0;
-  /* the rail is ~565px now; an unconstrained photo would dominate it */
-  max-width: 240px;
-}
-.profile-img {
-  width: 100%;
-  display: block;
-  filter: grayscale(20%);
-  transition: filter 0.3s;
-}
-.profile-img:hover { filter: grayscale(0%); }
-
-/* ===========================
-   ACADEMICS
-   =========================== */
-
-.institution {
-  border: 1px solid var(--card-border);
-  background: var(--card-bg);
-  padding: var(--sp-4) var(--sp-5);
-  margin-bottom: var(--sp-6);
-}
-
-.inst-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-}
-.inst-name {
-  color: var(--text-bright);
-  font-weight: 600;
-  font-size: var(--fs-lg);
-}
-.inst-name:hover { color: var(--accent); }
-.inst-meta { color: var(--text-dim); font-size: var(--fs-sm); }
-.inst-role { color: var(--text-dim); font-size: var(--fs-base); }
-
-.institution-group {
-  margin-bottom: var(--sp-6);
-}
-.institution-group summary {
-  color: var(--text-bright);
-  font-weight: 600;
-  font-size: var(--fs-lg);
-  cursor: pointer;
-  user-select: none;
-  padding: var(--sp-4) 0;
-  list-style: none;
-}
-.institution-group summary::marker {
-  content: '';
-}
-.institution-group summary::before {
-  content: '>_ ';
-  color: var(--accent);
-  margin-right: var(--sp-2);
-}
-.institution-group summary:hover {
-  color: var(--accent);
-}
-
-.subject-list {
-  list-style: none;
-  padding: 0;
-  margin: var(--sp-4) 0;
-  color: var(--text-dim);
-  font-size: var(--fs-base);
-}
-.subject-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-3);
-}
-.subject-subject,
-.subject-grade {
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  font-size: var(--fs-base);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: 2px;
-}
-.subject-subject {
-  flex: 1;
-  min-width: 0;
-}
-.subject-grade {
-  width: 4rem;
-  text-align: center;
-}
-
-.activities-title {
-  margin-top: var(--sp-4);
-  margin-bottom: var(--sp-2);
-}
-
-.activity-list {
-  padding-left: 1.5em;
-  list-style: disc;
-  font-size: var(--fs-base);
-}
-.activity-list li + li { margin-top: var(--sp-1); }
-.activity-list li::marker { color: var(--accent); }
-.activity-date {
-  display: inline-block;
-  color: var(--text-dim);
-  font-style: italic;
-  font-size: var(--fs-sm);
-}
-
-.modules-title {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: var(--sp-2);
-  margin-bottom: var(--sp-4);
-}
-
-.term-group { margin-bottom: var(--sp-6); }
-.term-group-title {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin-bottom: var(--sp-2);
-}
-
-.module { border-bottom: 1px solid var(--border); }
-.module:last-child { border-bottom: none; }
-
-.module > summary {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding: var(--sp-2) 0;
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--fs-base);
-  transition: color 0s;
-}
-.module > summary::-webkit-details-marker { display: none; }
-.module > summary::marker { content: ''; }
-.module > summary:hover { color: var(--text-bright); }
-
-.module > summary::before {
-  content: '\25B8';                                   /* ▸ */
-  color: var(--accent);
-  flex: 0 0 auto;
-  font-size: var(--fs-sm);
-}
-.module[open] > summary::before { content: '\25BE'; } /* ▾ */
-
-.mod-code {
-  color: var(--accent);
-  flex: 0 0 auto;
-  min-width: 6.5em;
-}
-.mod-name { color: var(--text); }
-.mod-name em {
-  color: var(--text-dim);
-  font-style: italic;
-  font-weight: 300;
-}
-
-.module-detail { padding: 0 0 var(--sp-4) calc(var(--sp-3) + 1em); }
-.module-detail p {
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-  line-height: 1.8;
-  margin-bottom: var(--sp-2);
-}
-
-/* ===========================
-   PROJECTS
-   =========================== */
-
-.project-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-
-.project-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  padding: var(--sp-5) var(--sp-6);
-}
-
-.project-header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
-}
-.project-prompt {
-  color: var(--accent);
-  font-weight: 600;
-  user-select: none;
-}
-.project-name {
-  color: var(--text-bright);
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: var(--track);
-}
-
-.project-desc {
-  font-size: var(--fs-base);
-  line-height: 1.85;
-  color: var(--text);
-  margin-bottom: var(--sp-4);
-}
-
-.project-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-}
-.project-tags { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.tag {
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  padding: 0.1rem 0.45rem;
-}
-.project-link { font-size: var(--fs-sm); color: var(--link); }
-
-/* ===========================
-   BLOG
-   =========================== */
-
-.blog-coming-soon p { font-size: var(--fs-base); margin-top: var(--sp-5); }
-
-/* ===========================
-   RESPONSIVE
-   =========================== */
-
-@media (max-width: 980px) {
-  /* not enough width to sit a pane alongside — drop it under the content */
-  .term-body { flex-direction: column; }
-  .term-side {
-    flex: 0 0 auto;
-    max-height: 40%;
-    border-left: none;
-    border-top: 1px solid var(--border);
-  }
-}
-
-@media (max-width: 680px) {
-  body { padding: 0; }
-
-  /* The type scale was fixed at every width, which put body text at ~13px on
-     a phone — readable at desk distance, not at arm's length. Nudge the whole
-     scale rather than individual rules, so every relative size moves with it.
-     Heading sizes stay the same. */
-  :root {
-    --fs-xs: 0.74rem;
-    --fs-sm: 0.80rem;
-    --fs-md: 0.84rem;
-    --fs-base: 0.90rem;
-    --fs-lg: 0.96rem;
-  }
-
-  .term {
-    height: 100vh;
-    height: 100dvh;
-    width: 100vw;
-    border: none;
-  }
-
-  .term-main { padding: var(--sp-6) var(--sp-5); }
-  .term-log,
-  .term-prompt {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
-
-  .term-bar-meta { display: none; }
-  .tab { padding: var(--sp-3) var(--sp-4); }
-
-  .status-path,
-  .status-pos { display: none; }
-
-  /* .term-status is the last element in .term, so the home-indicator inset
-     belongs here and nowhere else. Needs viewport-fit=cover on the meta tag
-     or env() is 0px and this is a no-op. */
-  .term-status {
-    padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px));
-  }
-
-  #frac-art { height: 170px; }
-
-}
-
-/* ===========================
-   REDUCED MOTION
-   =========================== */
-
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-  }
-
-  #vim-cursor.blink { animation: none; }
-  /* The typing reveal deliberately ignores this preference (it moves
-     nothing), so its caret has to keep blinking — a frozen caret reads
-     as a stuck page. */
-  .type-caret {
-    animation-duration: 0.9s !important;
-    animation-iteration-count: infinite !important;
-  }
-}
-
-/* Workspace bar and terminal */
-body { padding: 10px; font-family: caelusevka, var(--font-mono); }
-.term { width: 100%; height: calc(100dvh - 20px); }
-.term-bar { padding: 0; font-size: var(--fs-md); }
-.term-tabs { border: 0; }
-.tab, .status-link, .tag, .frac-formula, .frac-detail-label, .term-bar-meta,
-.page-sub, #cmd::placeholder { color: var(--text); }
-.tab-num, .tab:hover .tab-num, #clock, .frac-arrow, .location { color: var(--accent); }
-.tab.here, .tab.here .tab-num, .status-mode, .filters [aria-pressed=true],
-.launch a:first-child { color: var(--bg); background: var(--accent); font-weight: 600; }
-.tab.here::after { display: none; }
-.term-bar-meta { padding: 0 1rem; border-left: 1px solid var(--border); }
-#clock { white-space: nowrap; }
-.term-status { padding-left: 0; padding-block: 0; font-size: var(--fs-md); }
-.status-mode { padding: .4rem 1rem; }
-.term-prompt { padding-inline: 1rem; }
-.term-prompt:focus-within { border-color: var(--accent); }
-#cmd:focus::placeholder { color: transparent; }
-.term-main { padding: clamp(12px, 2vw, 36px); }
-.term-main:has(#home.active) { padding: 12px; container-type: inline-size; }
-
-/* Two tiled windows */
-#home { height: 100%; }
-.landing { min-height: 100%; gap: 12px; align-items: stretch; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
-.bio, .rail {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  border: 1px solid var(--border); padding: clamp(16px, 2vw, 40px);
-  text-align: center; max-width: none;
-}
-.bio { border-color: var(--accent); }
-.bio .location { margin: .35rem 0 0; font-size: var(--fs-md); }
-.bio .about-intro { max-width: 47ch; text-wrap: balance; }
-.name { font-size: clamp(1.55rem, 2.5vw, 2.6rem); letter-spacing: -.045em; }
-.name::before { content: none; }
-.eevee-slot { position: relative; width: 100%; margin-bottom: 1.5rem; }
-.eevee-slot .ascii-art {
-  margin: 0 auto; width: max-content; max-width: 100%;
-  font-size: min(1.65vh, 1.65vw, 17px); opacity: 1;
-}
-.eevee-slot .espeon { font-size: min(1.65vh, 1.12vw, 17px); }
-.eevee-slot::before, .eevee-slot::after {
-  position: absolute; color: var(--accent); font: 1.1rem var(--font-mono);
-  white-space: pre; line-height: 3.4;
-}
-.eevee-slot::before { content: '✦     ·\A   +    \A     ✧'; left: 6%; top: 10%; }
-.eevee-slot::after { content: '   ✧  \A·     ✦\A  +   '; right: 6%; bottom: 10%; }
-.launch, .filters { display: flex; gap: .65rem; flex-wrap: wrap; }
-.launch { justify-content: center; margin-top: 1.6rem; }
-.launch a, .filters button { border: 1px solid var(--accent); padding: .55rem 1rem; }
-.launch a:hover, .filters button:hover { outline: 1px solid var(--accent); outline-offset: 3px; }
-.rail { background: var(--card-bg); gap: 1.75rem; }
-.frac-frame, .frac-meta { max-width: 740px; border: none; }
-#frac-art { height: clamp(245px, 46vh, 540px); }
-.frac-arrow { font-size: 2rem; padding: .8rem; }
-.frac-arrow:hover { background: var(--bg); }
-.frac-caption { font-size: var(--fs-xl); color: var(--text-bright); }
-.frac-formula { font-size: var(--fs-lg); }
-.frac-controls { max-width: 360px; width: 100%; margin: 1.2rem auto 0; }
-.filters { margin-bottom: 1.25rem; }
-.filters button { border-color: var(--border); }
-.project-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 370px),1fr)); gap: 12px; }
-.project-card:not([hidden]) { display: flex; flex-direction: column; }
-.project-card:focus-within, .project-card:hover { border-color: var(--accent); }
-.project-footer { margin-top: auto; }
-.project-desc, .project-link { font-size: var(--fs-lg); }
-.project-link:hover, .status-link:hover { text-decoration: underline; }
-
-@container (max-width: 840px) {
-  .landing { grid-template-columns: minmax(0, 1fr); }
-  .eevee-slot .ascii-art { font-size: min(2.5cqw, 12px); }
-  .eevee-slot .espeon { font-size: min(2.15cqw, 12px); }
-}
-@media (max-width: 980px) {
-  .term-bar-title, .term-bar-meta { display: none; }
-  .term-bar { justify-content: space-between; }
-  #clock { margin-right: 1rem; }
-  .tab { padding-inline: .7rem; }
-}
-@media (max-width: 740px) {
-  body { padding: 0; }
-  .term { height: 100dvh; }
-  #clock, .tab-num { display: none; }
-  .term-tabs { width: 100%; }
-  .tab { flex: 1; justify-content: center; padding: .8rem .15rem; font-size: clamp(11px, 3.15vw, 14px); }
-  .term-status { padding: 0 .6rem env(safe-area-inset-bottom, 0px); gap: .65rem; }
-  .status-link { padding-block: .5rem; }
-  .term-main:has(#home.active) { padding: 8px; }
-  .launch { gap: .5rem; }
-  .launch a { padding: .65rem .48rem; font-size: var(--fs-sm); }
-  .rail { padding: 1rem 0; }
-  .frac-meta { padding: 0 1rem; }
-  .eevee-slot::before, .eevee-slot::after { font-size: .75rem; }
-}
+  font:clamp(13px,1.04vw,16px)/1.65 var(--mono);
+  color:var(--fg); background:radial-gradient(circle,var(--line) .65px,transparent .8px) 0 0/16px 16px,var(--outer);
+  display:grid; min-height:100vh; min-height:100dvh; place-items:center;
+}
+button,input { font:inherit; color:inherit; background:none; border:none; padding:0; }
+button,summary,a { cursor:pointer; }
+a { color:var(--accent); text-decoration:none; }
+b,h2,h3 { color:var(--accent); font-weight:600; }
+button:hover,a:hover { color:var(--hover); }
+a:hover,.keys button:hover { text-decoration:underline; text-underline-offset:4px; }
+:focus-visible { outline:1px solid var(--accent); outline-offset:3px; }
+::selection { background:var(--accent); color:var(--bg); }
+svg { width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none; }
+[data-icon],#theme-toggle { display:inline-flex; align-items:center; gap:.58em; }
+.terminal {
+  width:min(92vw,1180px); background:var(--bg); border:1px solid var(--line);
+  box-shadow:0 20px 64px var(--shadow); display:flex; flex-direction:column;
+  height:min(91dvh,870px);
+}
+.bar, footer { flex:none; display:flex; align-items:center; background:var(--panel); font-size:.94em; }
+.bar { padding:.9em 1.5em; justify-content:space-between; border-bottom:1px solid var(--line); position:relative; }
+.host,.session,.links,.links a,nav { display:flex; align-items:center; }
+.host { color:var(--bright); font-weight:bold; }
+.host svg { margin-right:.8em; color:var(--accent); stroke-width:2.5; }
+.session { position:absolute;left:50%;transform:translateX(-50%);gap:.7em;color:var(--dim); }
+.session svg {width:1em;}
+#theme-toggle { color:var(--accent); }
+#scroll { min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+  padding:clamp(20px,2.55vh,44px) clamp(24px,4vw,60px);flex:1;display:flex;flex-direction:column; }
+#scroll>* { flex:none; }
+.dim,.echo,#welcome,.page-sub { color:var(--dim); }
+.command { color:var(--bright); }
+.command span,#ps1 { color:var(--dim); }
+#connect { margin-bottom:1.2em; }
+#welcome { font-size:.93em; }
+#home { flex:1 0 auto;display:flex;flex-direction:column; }
+.fetch { flex:1; display:grid; grid-template-columns:43% 1fr; gap:5%; align-items:center; padding:.55em 0; }
+#portrait { width:100%; max-width:500px; container-type:inline-size; justify-self:center; }
+h1 { font-size:clamp(26px,3.05vw,46px); line-height:1.15; color:var(--bright); letter-spacing:-.065em; margin-bottom:.55em; }
+.info h1::after { content:'_';color:var(--accent); }
+dl { padding:1em 0;border-block:1px dashed var(--line); }
+dl div { display:grid;grid-template-columns:10.5ch 1fr;column-gap:1em; line-height:2.05; }
+dt { color:var(--accent); }
+dt svg { width:1.04em; }
+.links { flex-wrap:wrap; gap:.8em 1.65em; margin-top:1.25em; }
+.links a { color:var(--fg);gap:.5em; }
+.links svg {color:var(--accent);}
+#files { margin:.75em 0 1em; }
+nav { gap:.6em clamp(24px,4.3vw,64px); flex-wrap:wrap; margin-top:.5em; }
+nav a { font-weight:600; }
+#transcript { white-space:pre-wrap; overflow-wrap:anywhere; }
+#transcript:not(:empty) {margin-bottom:1em;}
+#shell { display:flex; position:relative; align-items:center; gap:1ch; }
+#shell label { white-space:nowrap; }
+#cmd { flex:1; min-width:0; outline:0; caret-color:var(--accent); color:var(--bright); }
+.cursor { width:.65em;height:1.25em;background:var(--accent);pointer-events:none; }
+#cmd:not(:focus):placeholder-shown { flex:none;width:0; }
+#cmd:focus+.cursor,#cmd:not(:placeholder-shown)+.cursor { display:none; }
+#cmd:placeholder-shown+.cursor { margin-left:-1ch; }
+#shell {cursor:text;}
+.parent {align-self:flex-start;margin-bottom:1em;}
+[data-page=home] .parent {display:none;}
+footer { gap:1.4em; border-top:1px solid var(--line); color:var(--dim); padding-right:1.4em; }
+#mode { padding:.4em 1.45em; background:var(--accent); color:var(--bg); font-weight:bold; }
+#help,kbd,#clock {color:var(--fg);}
+#clock { margin-left:auto; }
+.connection::before {content:'●'; color:var(--accent);margin-right:.6em;}
+.page:not(#home) { margin-bottom:1em; }
+.page:not(#home) h1 { font-size:1.8em; }
+.filters { display:flex; gap:.6em;flex-wrap:wrap;margin:1.4em 0; }
+.filters button { padding:.22em .7em; border:1px solid var(--line); }
+.filters [aria-pressed=true] { background:var(--accent); color:var(--bg); }
+.project-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));column-gap:3em;}
+.project-card { border-top:1px dashed var(--line);padding:1.3em 0;display:flex;flex-direction:column; }
+.project-prompt,.inst-meta,.tag,.activity-date {color:var(--dim);}
+.project-name,.inst-name {color:var(--bright); font-weight:bold;font-size:1.14em;}
+.project-desc {margin:.6em 0 1em;}
+.project-footer,.project-tags,.inst-head {display:flex;flex-wrap:wrap;gap:.4em 1em;}
+.project-footer { margin-top:auto; font-size:.91em; }
+.tag::before {content:'#';}
+h2 {font-size:1.16em;margin:1.3em 0 .35em;}
+h3 {font-size:1em;color:var(--dim);margin:1.2em 0 .4em;}
+ul {padding-left:1.5em;}
+details {padding:.5em 0;border-top:1px dashed var(--line);}
+summary b {display:inline-block;width:12ch;}
+details p {padding:.6em 1.3em;}
+#portrait .eevee {margin:0; width:max-content; max-width:100%;}
+#portrait {display:grid;place-items:center;}
+#portrait pre {font-size:min(3.55cqw,1.85dvh);line-height:1.04;}
+#portrait .espeon {font-size:min(2.95cqw,1.85dvh);}
+.eevee {color:var(--accent);font-size:min(14px,2.8vw);line-height:1.1;margin:2em 0;}
+[data-theme=dark] .espeon,[data-theme=light] .umbreon {display:none;}
+.frac-frame,.frac-controls {display:flex; align-items:center; gap:1em; }
+#frac-art {overflow:hidden;line-height:1.08; font-family:var(--mono);color:var(--accent);text-align:center;flex:1;min-width:0;height:min(43dvh,460px);cursor:pointer;}
+.frac-arrow {color:var(--accent);font-size:2em;padding:.4em;}
+.frac-meta {text-align:center;}
+.frac-controls {justify-content:center;}
+input[type=range] {accent-color:var(--accent);max-width:34vw;}
+@media(max-width:960px) {
+  .terminal {width:97vw;height:96dvh;}
+  .fetch {grid-template-columns:39% 1fr; gap:3%;}
+  .links {gap:.8em 1em;}
+  #scroll {padding:1.75em;}
+}
+@media(max-width:760px) {
+  .terminal {width:100%; min-width:0; height:100dvh; border:0;}
+  body {grid-template-columns:100%;font-size:13px;}
+  .bar {padding:1em 1.25em;padding-top:max(1em,env(safe-area-inset-top));}
+  #scroll {padding:1.25em;}
+  .session,#hint {display:none;}
+  .fetch {display:flex;flex-direction:column;gap:.5em;}
+  #portrait {max-width:300px;width:min(78vw,32dvh);}
+  .info {width:100%;max-width:470px;}
+  h1 {font-size:2.15em;}
+  dl div {line-height:1.65;margin:.35em 0;grid-template-columns:9.3ch 1fr;column-gap:.6em;}
+  dl {padding:.5em 0;}
+  .links,nav {gap:.3em 1.15em;}
+  .links {margin-top:.6em;}
+  #files {margin:.4em 0 .6em;}
+  footer {gap:.9em;padding-right:1em;padding-bottom:env(safe-area-inset-bottom);}
+  nav a,.links a {min-height:32px;}
+  .frac-arrow {padding:.15em;}
+}
+@media(max-width:380px) {
+  body {font-size:12px;}
+  #scroll {padding:1em;}
+  #connect {font-size:.93em;}
+}
+@media(prefers-reduced-motion:no-preference){
+  .cursor {animation:blink 1.1s step-end infinite;}
+  @keyframes blink {50%{opacity:.1;}}
+  #home.login .fetch,#home.login ~ #files,#home.login ~ #shell {animation:reveal .14s .48s both;}
+  #home.login #connect>div:first-child {animation:login .35s steps(30) both; width:max-content;max-width:100%;}
+  #home.login #welcome {animation:reveal .1s .32s both;}
+  #home.login>.command {animation:reveal .1s .42s both;}
+  @keyframes reveal {from{opacity:0;}to{opacity:1;}}
+  @keyframes login {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+}
+#portrait .umbreon {position:relative;color:#54807f;}
+.markings {position:absolute;inset:0;pointer-events:none;user-select:none;color:#99e7ff;text-shadow:0 0 .45em #64d6eb80;}
+#portrait::before,#portrait::after {
+  white-space:pre;position:absolute;line-height:4.5;color:var(--accent);font-size:3.6cqw;
+}
+#portrait {position:relative;}
+#portrait::before {content:'✧     ·\A    +\A ·';left:1%;top:10%;}
+#portrait::after {content:'  ☾\A     ·\A✦';right:3%;top:1%;}
+[data-theme=light] #portrait::after {content:'  ☼\A     ·\A✦';}

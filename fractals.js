@@ -342,7 +342,7 @@ window.KX = window.KX || {};
 
     var w = art.clientWidth;
     var h = art.clientHeight;
-    // The router refreshes the viewer on return to home.
+    // The router refreshes the viewer when it becomes visible.
     if (!w || !h) return;
 
     var scale = 18 - parseFloat(detail.value); // slider is inverted: higher = finer
@@ -406,8 +406,8 @@ window.KX = window.KX || {};
     document.addEventListener('keydown', function (e) {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      var home = document.getElementById('home');
-      if (!home || !home.classList.contains('active')) return;
+      var viewer = document.getElementById('fractals');
+      if (!viewer || viewer.hidden) return;
       if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     });
@@ -435,7 +435,7 @@ window.KX = window.KX || {};
       }
       return false;
     },
-    /** Called by the router when #home becomes visible, so a deep link still renders. */
+    /** Called by the router when #fractals becomes visible, so a deep link still renders. */
     refresh: paint
   };
 })();

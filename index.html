@@ -24,114 +24,53 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap">
 
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="region.css">
-  <noscript>
-    <style>.term { display: none; }</style>
-  </noscript>
-
-  <!-- Applied before first paint so a light-mode visitor never sees a dark flash,
-       and so the mobile layout is never briefly the desktop one.
-       This has to stay inline in <head>; deferred scripts run too late. -->
   <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('theme');
-        if (saved !== 'light' && saved !== 'dark') saved = 'dark';
-        document.documentElement.setAttribute('data-theme', saved);
-      } catch (e) { /* private mode — the dark default in the markup stands */ }
-
-      // The single mobile gate: a real touch device, not a narrow window.
-      // Everything mobile-specific keys off .is-touch — CSS directly, JS via
-      // KX.touch — so the two can never disagree.
-      // ?touch / ?touch=0 forces it either way, because a desktop browser
-      // can't be talked into reporting a coarse pointer and the JS side
-      // reads the class once, at boot, so setting it later is too late.
-      var forced = /[?&]touch(=([^&]*))?/.exec(location.search);
-      var on = forced
-        ? forced[2] !== '0' && forced[2] !== 'false'
-        : !!(window.matchMedia &&
-             window.matchMedia('(hover: none) and (pointer: coarse)').matches);
-      if (on) document.documentElement.classList.add('is-touch');
-    })();
+    try {
+      if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
+    } catch {}
   </script>
+  <script defer src="portrait.js"></script>
+  <script defer src="fractals.js"></script>
+  <script defer src="script.js"></script>
 </head>
 <body>
-
-
-<noscript>
-    <p class="no-script-message">please enable javascript!</p>
-  </noscript>
-
-
-  <!-- vim-style block cursor; snaps to the character under the pointer -->
-  <!--<div id="vim-cursor" aria-hidden="true"></div>-->
-
-  <div class="term" id="term">
-
-    <div class="term-bar">
-      <nav class="term-tabs" id="term-tabs" aria-label="sections"></nav>
-      <span class="term-bar-title" id="term-title">guest@kenar: ~/home</span>
-      <time id="clock"></time>
-      <span class="term-bar-meta" id="term-size" aria-hidden="true">96&times;32</span>
-    </div>
-
-
-    <main class="term-body" id="term-body">
-
-    <div class="term-main" id="term-main">
-
-      <!-- =========================================================
-           HOME  (index + about, merged)
-           ========================================================= -->
-      <section class="page" id="home" aria-label="home">
-        <div class="landing">
-
-          <div class="bio">
-            <div class="eevee-slot" id="home-eevee" data-no-type></div>
-            <h1 class="name" data-type="char">kenar narayaka</h1>
-            <p class="location">loughborough · oxford · jakarta</p>
-            <p class="about-intro">hi! i study computer science and philosophy at Christ Church, Oxford. i’m into fractals, logic and AI interpretability.</p>
-            <div class="launch" data-no-type>
-              <a href="#interactive">▶ explore the map</a>
-              <a href="#projects">view projects ↗</a>
+  <noscript>This terminal needs JavaScript. <a href="cv.pdf">Read my CV</a> or <a href="https://github.com/kxnar">visit GitHub</a>.</noscript>
+  <main class="terminal" id="term">
+    <header class="bar">
+      <a href="#home" class="host" aria-label="Return home"><span data-icon="terminal"></span>guest@kxnar<span id="path">:~</span></a>
+      <span class="session"><span data-icon="lock"></span> ssh · kxnar.github.io</span>
+      <button id="theme-toggle" title="Switch theme"></button>
+    </header>
+    <div id="scroll">
+      <a class="parent" href="#home">← cd ~</a>
+      <section id="home" class="page">
+        <div id="connect">
+          <div><b>local</b> <span class="dim">~ $</span> ssh guest@kxnar.github.io</div>
+          <div class="dim" id="welcome">Connected to kxnar.github.io.</div>
+        </div>
+        <div class="command"><b>guest@kxnar</b><span>:~$</span> fastfetch</div>
+        <div class="fetch">
+          <div id="portrait" role="img"></div>
+          <div class="info">
+            <h1>kenar narayaka</h1>
+            <dl>
+              <div><dt data-icon="school">study</dt><dd>computer science &amp; philosophy</dd></div>
+              <div><dt data-icon="building">college</dt><dd>Christ Church, Oxford</dd></div>
+              <div><dt data-icon="pin">places</dt><dd>loughborough / oxford / jakarta</dd></div>
+              <div><dt data-icon="heart">into</dt><dd>fractals, logic, AI interpretability</dd></div>
+              <div><dt data-icon="moon" id="theme-key">theme</dt><dd id="theme-name"></dd></div>
+            </dl>
+            <div class="links">
+              <a href="https://github.com/kxnar" target="_blank" rel="noopener" data-icon="github">github</a>
+              <a href="https://linkedin.com/in/narayaka" target="_blank" rel="noopener" data-icon="linkedin">linkedin</a>
+              <a href="mailto:kenar.narayaka@cs.ox.ac.uk" data-icon="mail">email</a>
+              <a href="cv.pdf" target="_blank" rel="noopener" data-icon="file">cv</a>
             </div>
           </div>
-
-          <aside class="rail" aria-label="fractal viewer">
-
-            <!-- ascii fractal carousel -->
-            <figure class="frac-frame" data-no-type>
-              <button class="frac-arrow prev" type="button" aria-label="previous fractal">&lsaquo;</button>
-              <pre class="ascii-art fractal" id="frac-art" aria-hidden="true"></pre>
-              <button class="frac-arrow next" type="button" aria-label="next fractal">&rsaquo;</button>
-            </figure>
-
-            <div class="frac-meta" data-no-type>
-              <p class="frac-caption" id="frac-caption">&nbsp;</p>
-              <p class="frac-formula" id="frac-formula">&nbsp;</p>
-              <div class="frac-controls">
-                <span class="frac-count" id="frac-count">[00/00]</span>
-                <label class="frac-detail-label" for="frac-detail">detail</label>
-                <input id="frac-detail" type="range" min="6" max="12" step="1" value="10" autocomplete="off">
-              </div>
-            </div>
-
-            <!--<div class="profile-img-wrap">
-              <img src="logo.jpeg" alt="kenar narayaka" class="profile-img" loading="lazy">
-            </div>-->
-
-          </aside>
         </div>
       </section>
-
-      <!-- =========================================================
-           PROJECTS
-           ========================================================= -->
-      <section class="page" id="projects" aria-label="projects">
-        <header class="page-header">
-          <h1 class="page-title" data-type="char">projects</h1>
-        </header>
-
+      <section class="page" id="projects" hidden>
+        <h1>projects/</h1>
         <div class="filters" id="filters" aria-label="filter projects by language" role="group" data-no-type></div>
         <div class="project-list" data-no-type>
 
@@ -318,15 +257,8 @@
 
         </div>
       </section>
-
-      <!-- =========================================================
-           ACADEMICS
-           ========================================================= -->
-      <section class="page" id="academics" aria-label="academics">
-        <header class="page-header">
-          <h1 class="page-title" data-type="char">academics</h1>
-        </header>
-
+      <section class="page" id="academics" hidden>
+        <h1>academics/</h1>
         <div class="institution">
           <div class="inst-head">
             <a href="https://www.chch.ox.ac.uk/" class="inst-name" target="_blank" rel="noopener">Christ Church, University of Oxford</a>
@@ -351,18 +283,9 @@
         <!-- filled from the MODULES array in script.js -->
         <div class="modules" id="module-list"></div>
       </section>
-
-      <!-- =========================================================
-           BLOG
-           ========================================================= -->
-      <section class="page" id="blog" aria-label="blog">
-        <header class="page-header">
-          <h1 class="page-title" data-type="char">blog</h1>
-          <p class="page-sub">coming soon</p>
-        </header>
-
-        <div class="blog-coming-soon">
-          <!-- The home page clones this pair. CSS selects the art for the active theme. -->
+      <section class="page" id="blog" hidden>
+        <h1>blog/</h1>
+        <p>No posts yet. First in the queue is a look back at my first year at Oxford.</p>
           <div class="eevee" aria-hidden="true" data-no-type>
             <pre class="ascii-art umbreon">
 ⢀⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀
@@ -415,100 +338,50 @@
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⠉⠀⠀⠁⠀⠀⠚⠓⠒⠒⠒⠒⠂⠉⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 </pre>
           </div>
-          <p>topics in the queue:</p>
-          <ul class="topic-queue">
-            <li>- oxford first year in summary + first impressions</li>
-            <li>- who knows what else</li>
-          </ul>
-        </div>
       </section>
+      <section class="page" id="fractals" hidden>
+        <h1>fractals/</h1>
+            <figure class="frac-frame" data-no-type>
+              <button class="frac-arrow prev" type="button" aria-label="previous fractal">&lsaquo;</button>
+              <pre class="ascii-art fractal" id="frac-art" aria-hidden="true"></pre>
+              <button class="frac-arrow next" type="button" aria-label="next fractal">&rsaquo;</button>
+            </figure>
 
-      <section class="page map-page" id="interactive" aria-label="interactive region map">
-        <header class="page-header" data-no-type>
-          <div class="map-heading">
-            <h1 class="page-title">moonrise region</h1>
-            <button id="map-mode-toggle" class="map-mode-btn" type="button"><span class="map-mode-label">ascii</span></button>
-          </div>
-          <p class="map-tip">Choose a town to earn its badge. Search tall grass, then choose a companion below. <span class="desk-only">Move with WASD or arrows.</span></p>
-          <div id="badges" aria-label="town badges" role="group"></div>
-        </header>
-        <div class="region-stage" id="region-stage" data-no-type>
-          <div class="region" id="region">
-            <canvas class="region-canvas" id="region-canvas" aria-hidden="true"></canvas>
-            <pre class="region-grid" id="region-grid" aria-hidden="true"></pre>
-            <div class="region-sprite" id="region-sprite" aria-hidden="true"></div>
-            <div class="region-critter" id="partner" aria-hidden="true"></div>
-            <div class="region-critter" id="region-critter" aria-hidden="true"></div>
-            <nav class="region-towns" id="region-towns" aria-label="towns"></nav>
-            <div class="region-readout" id="region-readout" aria-hidden="true"></div>
-            <div class="region-flash" id="region-flash" aria-hidden="true"></div>
-          </div>
-        </div>
-        <div class="guide" data-no-type>
-          <div class="guide-actions">
-            <button id="search-grass" type="button">search grass</button>
-            <span id="progress" role="status"></span>
-          </div>
-          <div id="sightings"></div>
-        </div>
-        <div class="gb-console" id="gb-console" data-no-type>
-          <div class="gb-dpad" role="group" aria-label="move">
-            <button type="button" class="gb-key gb-up"    data-move="0,-1" aria-label="walk up"></button>
-            <button type="button" class="gb-key gb-left"  data-move="-1,0" aria-label="walk left"></button>
-            <span   class="gb-hub" aria-hidden="true"></span>
-            <button type="button" class="gb-key gb-right" data-move="1,0"  aria-label="walk right"></button>
-            <button type="button" class="gb-key gb-down"  data-move="0,1"  aria-label="walk down"></button>
-          </div>
-        </div>
+            <div class="frac-meta" data-no-type>
+              <p class="frac-caption" id="frac-caption">&nbsp;</p>
+              <p class="frac-formula" id="frac-formula">&nbsp;</p>
+              <div class="frac-controls">
+                <span class="frac-count" id="frac-count">[00/00]</span>
+                <label class="frac-detail-label" for="frac-detail">detail</label>
+                <input id="frac-detail" type="range" min="6" max="12" step="1" value="10" autocomplete="off">
+              </div>
+            </div>
 
-        <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" hidden>
-          <header class="drawer-head">
-            <h2 class="drawer-title" id="drawer-title">&mdash;</h2>
-            <button class="drawer-close" id="drawer-close" type="button" aria-label="close panel">&times;</button>
-          </header>
-          <div class="drawer-body" id="drawer-body"></div>
-        </aside>
       </section>
-
-    </div><!-- /.term-main -->
-
-      <aside class="term-side" id="term-side" hidden>
-        <header class="side-head">
-          <span class="side-title">output</span>
-          <button class="side-close" id="side-close" type="button" aria-label="close output pane">&times;</button>
-        </header>
-        <div class="side-log" id="side-log" aria-live="polite"></div>
-      </aside>
-
-    </main>
-
-    <div class="term-log" id="term-log" aria-live="polite" aria-atomic="false"></div>
-
-    <form class="term-prompt" id="term-prompt" autocomplete="off">
-      <label class="sr-only" for="cmd">terminal command</label>
-      <span class="ps1" id="ps1">guest@kenar:~/home$</span>
-      <input id="cmd" name="cmd" type="text" autocomplete="off" autocorrect="off"
-             autocapitalize="off" spellcheck="false" placeholder="press i to type · help for commands · esc to exit" aria-describedby="ps1">
-    </form>
-
-    <div class="term-status" id="term-status">
-      <span class="status-mode" id="status-mode">-- NORMAL --</span>
-      <span class="status-path" id="status-path">~/home</span>
-      <span class="status-spacer"></span>
-      <a href="https://github.com/kxnar" class="status-link" target="_blank" rel="noopener">github</a>
-      <a href="https://linkedin.com/in/narayaka" class="status-link" target="_blank" rel="noopener">linkedin</a>
-      <a href="cv.pdf" class="status-link" target="_blank" rel="noopener">cv</a>
-      <button id="theme-toggle" class="status-link theme-btn" type="button" aria-label="toggle theme">
-        <span class="theme-label">light</span>
-      </button>
-      <span class="status-pos" id="status-pos">utf-8</span>
+      <div id="files">
+        <div class="command"><b>guest@kxnar</b><span>:~$</span> ls</div>
+        <nav aria-label="Files">
+          <a href="#home" data-icon="home">home/</a>
+          <a href="#projects" data-icon="folder">projects/</a>
+          <a href="#academics" data-icon="folder">academics/</a>
+          <a href="#blog" data-icon="folder">blog/</a>
+          <a href="#fractals" data-icon="fractal">fractals/</a>
+        </nav>
+      </div>
+      <div id="transcript" role="log"></div>
+      <form id="shell" autocomplete="off">
+        <label for="cmd"><b>guest@kxnar</b><span id="ps1">:~$</span></label>
+        <input id="cmd" placeholder=" " aria-label="Terminal command" autocapitalize="off" spellcheck="false" autocomplete="off" enterkeyhint="go">
+        <span class="cursor"></span>
+      </form>
     </div>
-
-  </div>
-
-  <script defer src="fractals.js"></script>
-  <script defer src="region-tiles.js"></script>
-  <script defer src="region.js"></script>
-  <script defer src="script.js"></script>
+    <footer>
+      <span id="mode">NORMAL</span>
+      <button id="help" data-icon="keyboard">help</button>
+      <span id="hint">press <kbd>i</kbd> to type</span>
+      <span id="clock"></span>
+      <span class="connection">connected</span>
+    </footer>
+  </main>
 </body>
 </html>
