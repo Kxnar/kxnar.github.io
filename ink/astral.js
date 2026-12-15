@@ -9,9 +9,109 @@ function fieldPalette(id){
   return pigments[id]||pigments.dendrite;
 }
 
+// Only used beyond the original 100,000× ceiling. A 448-bit fraction leaves
+// over 80 guard bits at 10^100×, including Seahorse Valley's narrow span.
+function deepEvaluator(kind,fx,fy,end,radius){
+  const bits=448n,scale=2**448;
+  const mandel=kind===0||kind>=3;
+  const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
+  const ci=mandel?fy:BigInt((kind===1 ? .156 : .6)*scale);
+  function orbit(x,y){
+    const re=new Float64Array(end+1),im=new Float64Array(end+1);
+    for(let n=0;;n++){
+      const u=re[n]=Number(x)/scale,v=im[n]=Number(y)/scale;
+      if(n===end||u*u+v*v>=256)return {re,im,last:n};
+      const next=((x*x-y*y)>>bits)+cr;
+      const product=2n*x*y;
+      const folded=kind===4||(kind===3&&product<0n)?-product:product;
+      y=(folded>>bits)+ci;x=next;
+    }
+  }
+  // This disk maps into the radius-1/2 disk for all three quadratic maps.
+  if(mandel&&Math.hypot(Number(cr)/scale,Number(ci)/scale)+radius<=.25)return ()=>-1;
+  const ref=mandel?orbit(0n,0n):orbit(fx,fy);
+  // Julia pixels start at different z values but share c. Rebase against
+  // the orbit of zero, which is generally different from the camera orbit.
+  const zero=mandel?ref:orbit(0n,0n);
+  const smooth=(n,r)=>n+1-Math.log(.5*Math.log(r))*Math.LOG2E;
+
+  if(kind>=3){
+    // Tricorn conjugates the square. Burning Ship folds its imaginary
+    // component across zero. Subtract before folding to retain tiny deltas.
+    // A real 2x2 derivative also handles reflections. Stop before any
+    // pixel can cross a fold, where a single derivative no longer applies.
+    let start=1,xx=1,xy=0,yx=0,yy=1,error=0;
+    while(start<ref.last-1){
+      const u=ref.re[start],v=ref.im[start],z=Math.hypot(u,v);
+      const delta=Math.hypot(xx,xy,yx,yy)*radius+error;
+      if(delta>z*1e-16||z+delta>=16)break;
+      if(kind===3&&delta>=Math.min(Math.abs(u),Math.abs(v)))break;
+      const sign=kind===4||u*v<0?-1:1;
+      const a=2*(u*xx-v*yx)+1,b=2*(u*xy-v*yy);
+      const c=2*sign*(v*xx+u*yx),d=2*sign*(v*xy+u*yy)+1;
+      error=2*z*error+delta*delta;
+      if(error>1e-11*Math.hypot(a,b,c,d)*radius)break;
+      xx=a;xy=b;yx=c;yy=d;start++;
+    }
+    return function folded(dx,dy){
+      let x=xx*dx+xy*dy,y=yx*dx+yy*dy,m=start;
+      if(ref.last===1){
+        const u=ref.re[1]+x,v=ref.im[1]+y,r=u*u+v*v;
+        if(r>=256)return smooth(1,r);
+        x=u;y=v;m=0;
+      }
+      for(let n=start+1;n<=end;n++){
+        const u=ref.re[m],v=ref.im[m];
+        const next=(2*u+x)*x-(2*v+y)*y+dx;
+        const d=2*(u*y+v*x+x*y),p=2*u*v;
+        const diff=kind===4?-d:p>=0?(p+d>=0?d:-2*p-d):(p+d<=0?-d:2*p+d);
+        x=next;y=diff+dy;m++;
+        const a=ref.re[m]+x,b=ref.im[m]+y,r=a*a+b*b;
+        if(r>=256)return smooth(n,r);
+        if(r<x*x+y*y||m===ref.last){x=a;y=b;m=0}
+      }
+      return -1;
+    };
+  }
+
+  // Skip the common linear prefix. Bound the discarded quadratic terms
+  // over the entire viewport, and never skip a possible escape.
+  let start=mandel?1:0,a=1,b=0,error=0;
+  while(start<ref.last-1){
+    const u=ref.re[start],v=ref.im[start],z=Math.hypot(u,v);
+    const delta=Math.hypot(a,b)*radius+error;
+    if(z+delta>=16||delta>z*1e-16)break;
+    const next=2*(u*a-v*b)+(mandel?1:0),imag=2*(u*b+v*a);
+    const bound=2*z*error+delta*delta;
+    if(bound>1e-11*Math.hypot(next,imag)*radius)break;
+    a=next;b=imag;error=bound;start++;
+  }
+  return function evaluate(dx,dy){
+    let x=a*dx-b*dy,y=a*dy+b*dx,m=start,base=ref;
+    const dcx=mandel?dx:0,dcy=mandel?dy:0;
+    if(m===base.last){
+      const u=base.re[m]+x,v=base.im[m]+y,r=u*u+v*v;
+      if(r>=256)return smooth(m,r);
+      x=u;y=v;m=0;base=zero;
+    }
+    for(let n=start+1;n<=end;n++){
+      // Subtract the reference recurrence: dz' = (2Z + dz) dz + dc.
+      const p=2*base.re[m]+x,q=2*base.im[m]+y;
+      const next=p*x-q*y+dcx;
+      y=p*y+q*x+dcy;x=next;m++;
+      const u=base.re[m]+x,v=base.im[m]+y,r=u*u+v*v;
+      if(r>=256)return smooth(n,r);
+      if(r<x*x+y*y||m===base.last){
+        x=u;y=v;m=0;base=zero;
+      }
+    }
+    return -1;
+  };
+}
+
 // Render a single field. This function also runs in a self-contained worker so
 // that opening the site directly from disk needs neither CORS nor a server.
-function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
+function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
   const pixels=new Uint8ClampedArray(w*h*4);
   if(w<=0||h<=0)return pixels;
   const unit=span/(w<h?w:h);
@@ -82,6 +182,94 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
       pxs[k]+=lutR[ci]*glow;
       pxs[k+1]+=lutG[ci]*glow;
       pxs[k+2]+=lutB[ci]*glow;
+    }
+  }
+
+  // Descend only into visible copies. Keep translations camera-relative in
+  // fixed point until a whole subtree is small enough to sample in pixels.
+  function deepGeometry(hits){
+    const Q=1n<<448n,S=2**448,pixel=S*unit;
+    const fixed=n=>BigInt(n*S),abs=n=>n<0n?-n:n;
+    const W=fixed(w*unit/2),H=fixed(h*unit/2);
+    const px=n=>Number(n)/pixel;
+    function dot(x,y,str){
+      if(x>=0&&x<w&&y>=0&&y<h)hits[(y|0)*w+(x|0)]+=str;
+    }
+    // Clip long branches before conversion, even when their endpoints
+    // are millions of viewport widths away.
+    function segment(x,y,dx,dy){
+      if(abs(x)>W+abs(dx)||abs(y)>H+abs(dy))return;
+      let lo=0n,hi=Q;
+      for(const [p,d,r] of [[x,dx,W],[y,dy,H]]){
+        if(!d)continue;
+        let a=(-r-p)*Q/d,b=(r-p)*Q/d;
+        if(a>b)[a,b]=[b,a];
+        if(a>lo)lo=a;if(b<hi)hi=b;
+      }
+      if(lo>=hi)return;
+      const u=px(x+dx*lo/Q)+w/2,v=px(y+dy*lo/Q)+h/2;
+      const du=px(dx*(hi-lo)/Q),dv=px(dy*(hi-lo)/Q);
+      const steps=Math.ceil(Math.hypot(du,dv)*2);
+      for(let i=0;i<steps;i++)dot(u+du*i/steps,v+dv*i/steps,1.4);
+    }
+    if(id==='tree'){
+      const stack=[[-fx,fixed(1.2)-fy,fixed(.86),0,0]];
+      const cutoff=fixed(span*.0025);
+      let visited=0;
+      while(stack.length&&visited++<60000){
+        const [x,y,len,angle,depth]=stack.pop();
+        if(abs(x)>W+len*4n||abs(y)>H+len*4n)continue;
+        const theta=angle*Math.PI/180;
+        const dx=len*fixed(Math.sin(theta))/Q,dy=-len*fixed(Math.cos(theta))/Q;
+        segment(x,y,dx,dy);
+        if(len<cutoff)continue;
+        // Keep the original first 12 forks, continuing at the last angle.
+        const spread=Math.max(30,52-2*depth);
+        for(const sign of [-1,1])stack.push([x+dx,y+dy,len*685n/1000n,angle+sign*spread,depth+1]);
+      }
+      return;
+    }
+    const fern=id==='fern';
+    // Each map stores the two affine rows (hundredths) and its probability.
+    const maps=fern?[[0,0,0,0,16,0,.01],[85,4,0,-4,85,160,.85],
+      [20,-26,0,23,22,160,.07],[-15,28,0,26,24,44,.07]]:
+      [[50,0,-68,0,50,56,1/3],[50,0,68,0,50,56,1/3],[50,0,0,0,50,-62,1/3]];
+    const transforms=maps.map(row=>row.slice(0,6).map(BigInt));
+    const stack=[fern?[fixed(.245),0n,fixed(-.0392)-fx,0n,fixed(-.245),fixed(1.225)-fy,0]:
+      [Q,0n,-fx,0n,Q,-fy,0]];
+    const leaves=[];
+    let peak=-Infinity,visited=0;
+    const cutoff=fixed(span*(fern ? .22:.65));
+    while(stack.length&&visited++<30000){
+      const [a,b,e,c,d,f,logP]=stack.pop();
+      const rx=fern?3n*abs(a)+5n*abs(b):2n*(abs(a)+abs(b));
+      const ry=fern?3n*abs(c)+5n*abs(d):2n*(abs(c)+abs(d));
+      if(abs(e+(fern?5n*b:0n))>W+rx||abs(f+(fern?5n*d:0n))>H+ry)continue;
+      if(rx<cutoff&&ry<cutoff){
+        leaves.push([px(a),px(b),px(e)+w/2,px(c),px(d),px(f)+h/2,logP]);
+        peak=Math.max(peak,logP);continue;
+      }
+      for(let j=0;j<maps.length;j++){
+        const [u,v,x,r,s,y]=transforms[j];
+        if(fern&&j===0){segment(e,f,b*16n/10n,d*16n/10n);continue}
+        stack.push([(a*u+b*r)/100n,(a*v+b*s)/100n,e+(a*x+b*y)/100n,
+          (c*u+d*r)/100n,(c*v+d*s)/100n,f+(c*x+d*y)/100n,logP+Math.log(maps[j][6])]);
+      }
+    }
+    let total=0;
+    for(const leaf of leaves)total+=Math.exp(leaf[6]-peak);
+    let seed=29173,x=0,y=0;
+    const samples=Math.min(preview?160000:2400000,w*h*3);
+    for(const [a,b,e,c,d,f,p] of leaves){
+      const count=Math.round(samples*Math.exp(p-peak)/total);
+      for(let i=0;i<count;i++){
+        seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+        const t=(seed>>>0)/4294967296;
+        const m=maps[fern?(t<.01?0:t<.86?1:t<.93?2:3):Math.floor(t*3)];
+        const nx=(m[0]*x+m[1]*y+m[2])/100;
+        y=(m[3]*x+m[4]*y+m[5])/100;x=nx;
+        dot(a*x+b*y+e,c*x+d*y+f,fern ? .7:.3);
+      }
     }
   }
 
@@ -276,7 +464,8 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
   if(id==='tree'||id==='sierpinski'||id==='fern'){
     fillBg(pixels,w,h,cx,cy,unit,preview);
     const hits=new Float32Array(w*h);
-    if(id==='tree')renderTree(hits,w,h,cx,cy,unit,invUnit,preview);
+    if(fx!==undefined)deepGeometry(hits);
+    else if(id==='tree')renderTree(hits,w,h,cx,cy,unit,invUnit,preview);
     else if(id==='sierpinski')renderSierpinski(hits,w,h,cx,cy,unit,invUnit,zoom,preview);
     else renderFern(hits,w,h,cx,cy,invUnit,zoom,preview);
     applyHits(pixels,hits,lutR,lutG,lutB);
@@ -296,6 +485,53 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
     return (u>0?0:v>0?40:80)+n;
   }
 
+  // N(z) = (2z + 1/z²)/3. Follow a fixed-point reference until
+  // the pixel separates enough to finish with ordinary complex numbers.
+  function deepNewton(){
+    const Q=1n<<448n,S=2**448,orbit=[];
+    const limit=80+Math.ceil(Math.log2(zoom)*5);
+    let x=fx,y=fy;
+    for(let n=0;n<limit;n++){
+      const u=Number(x)/S,v=Number(y)/S,r=u*u+v*v;
+      orbit.push([u,v]);
+      if(r<1e-24||r>1e24)break;
+      const den=(x*x+y*y)**2n;
+      const nx=(2n*x+(x*x-y*y)*Q**3n/den)/3n;
+      const ny=(2n*y-2n*x*y*Q**3n/den)/3n;
+      if(Math.hypot(Number(nx-x)/S,Number(ny-y)/S)<.0000316228)break;
+      x=nx;y=ny;
+    }
+    function basin(dx,dy){
+      let n=0;
+      for(;n<orbit.length-1;n++){
+        const [a,b]=orbit[n],r=a*a+b*b;
+        if(dx*dx+dy*dy>1e-10*r)break;
+        // Difference of reciprocal squares, factored to avoid cancellation.
+        const u=a+dx,v=b+dy,t=u*u+v*v;
+        const p=(a*u-b*v)/(r*t),q=-(a*v+b*u)/(r*t);
+        const f=(a/r+u/t),g=-(b/r+v/t);
+        const re=(2-p*f+q*g)/3,im=-(p*g+q*f)/3;
+        const next=re*dx-im*dy;
+        dy=re*dy+im*dx;dx=next;
+      }
+      let u=orbit[n][0]+dx,v=orbit[n][1]+dy;
+      for(;n<limit;n++){
+        const mag=Math.max(Math.abs(u),Math.abs(v));
+        if(!mag)break;
+        if(mag>1e10){
+          const skip=Math.ceil(Math.log(mag/1e9)/Math.log(1.5)),scale=(2/3)**skip;
+          u*=scale;v*=scale;n+=skip-1;continue;
+        }
+        const r=u*u+v*v,a=u/r,b=v/r;
+        const du=(a*a-b*b-u)/3,dv=(-2*a*b-v)/3;
+        u+=du;v+=dv;
+        if(du*du+dv*dv<1e-9)break;
+      }
+      return (u>0?0:v>0?40:80)+n%40;
+    }
+    return basin;
+  }
+
   function renderNewton(pxs,w,h,cx,cy,unit,lutR,lutG,lutB,preview){
     const hw=w*0.5,hh=h*0.5;
     const nR=new Float32Array(120),nG=new Float32Array(120),nB=new Float32Array(120);
@@ -309,6 +545,17 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
       nR[80+n]=r;nG[80+n]=g;nB[80+n]=b*1.75;
     }
     let s=14739^0x9e3779b9;
+    if(fx!==undefined){
+      const basin=deepNewton();
+      const wave=preview?0:3*Math.sin(cx*7+Math.sin(cy*8+cx));
+      for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k+=4){
+        const c=basin((x-hw)*unit,(y-hh)*unit);
+        s^=s<<13;s^=s>>>17;s^=s<<5;
+        const base=7+((s&1023)*0.009765625-5)+wave;
+        pxs[k]=base+nR[c];pxs[k+1]=base+3+nG[c];pxs[k+2]=base+10+nB[c];pxs[k+3]=255;
+      }
+      return;
+    }
     if(preview&&w>=8&&h>=8){
       const buf=new Int16Array(w*h);
       buf.fill(-1);
@@ -497,12 +744,12 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
     return {cR,cG,cB,maxIdx:cLen-2};
   }
 
-  function shadeCounts(pxs,counts,w,h,cScale,tbl){
+  function shadeCounts(pxs,counts,w,h,cScale,tbl,wave=0){
     const {cR,cG,cB,maxIdx}=tbl;
     let s=14739^0x9e3779b9;
     for(let i=0,n=w*h;i<n;i++){
       s^=s<<13;s^=s>>>17;s^=s<<5;
-      const base=7+((s&1023)*0.009765625-5),count=counts[i],k=i<<2;
+      const base=7+((s&1023)*0.009765625-5)+wave,count=counts[i],k=i<<2;
       if(count<0){
         pxs[k]=base;pxs[k+1]=base+3;pxs[k+2]=base+10;pxs[k+3]=255;
       }else{
@@ -653,7 +900,17 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false}) {
     tbl=buildColorTable(max,cScale,lutR,lutG,lutB);
     mem.tblId=id;mem.tblMax=max;mem.tblScale=cScale;mem.tbl=tbl;
   }
-  if(preview&&w>=8&&h>=8)renderEscapePreview(pixels,w,h,cx,cy,unit,max,kind,cScale,tbl);
+  if(fx!==undefined){
+    const evaluate=deepEvaluator(kind,fx,fy,max-1,Math.hypot(w,h)*unit/2);
+    const counts=new Float32Array(w*h);
+    for(let y=0;y<h;y++){
+      const dy=(y-h/2)*unit;
+      for(let x=0;x<w;x++)counts[y*w+x]=evaluate((x-w/2)*unit,dy);
+    }
+    // At these spans the decorative wave is constant across the frame.
+    shadeCounts(pixels,counts,w,h,cScale,tbl,preview?0:3*Math.sin(cx*7+Math.sin(cy*8+cx)));
+  }
+  else if(preview&&w>=8&&h>=8)renderEscapePreview(pixels,w,h,cx,cy,unit,max,kind,cScale,tbl);
   else renderEscapeFull(pixels,w,h,cx,cy,unit,max,kind,cScale,tbl);
   return pixels;
 }
@@ -687,8 +944,9 @@ KX.astral=(()=>{
     const r=i%2 ? .14 : i%4 ? .45 : 1,a=tau*i/16;
     starX[i]=r*Math.cos(a);starY[i]=r*Math.sin(a);
   }
-  const cache=document.createElement('canvas');
-  const cacheCtx=cache.getContext('2d');
+  let cache=document.createElement('canvas'),spare=document.createElement('canvas');
+  let cacheCtx=cache.getContext('2d'),sharp;
+  let deepBudget=8000;
   let cached,cachedInField=false,glints=[],moveFrame,moving=false,previewBudget=36000;
 
   // A few bright samples on the fractal itself catch the light in succession.
@@ -702,15 +960,16 @@ KX.astral=(()=>{
     }
   }
 
+  let workerSource;
   function startWorker(){
     if(!window.Worker||workerFailed)return;
-    const source=fieldPalette.toString()+'\n'+renderField.toString()+`
+    workerSource=workerSource||fieldPalette.toString()+'\n'+deepEvaluator.toString()+'\n'+renderField.toString()+`
       onmessage=({data})=>{
         const t0=performance.now();
         const result=renderField(data);
         postMessage({job:data,result,ms:performance.now()-t0},[result.buffer]);
       };`;
-    const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
     try{
       worker=new Worker(url);
       worker.onmessage=({data})=>complete(data.job,data.result,data.ms);
@@ -739,24 +998,51 @@ KX.astral=(()=>{
     }
     ctx.setTransform(wPixels/width,0,0,hPixels/height,0,0);
   }
+  // Retain the last finished frame while a smaller preview fills new edges.
+  // Swap buffers instead of copying a full CPU image on every gesture.
+  function retainSharp(job){
+    if(!job.preview){sharp=null;return}
+    if(!cached||cached.preview||cached.id!==job.id)return;
+    snapshotCache();
+    sharp=cached;
+    [cache,spare]=[spare,cache];
+    cacheCtx=cache.getContext('2d');
+  }
+  function sharperThan(job){
+    if(!sharp||sharp.id!==job.id)return false;
+    const ratio=sharp.span/job.span;
+    return ratio>.25&&ratio<Math.min(sharp.w/job.w,sharp.h/job.h);
+  }
+  function projection(image,job){
+    const scale=Math.min(width,height)/view.span;
+    const w=job.span*scale*image.width/Math.min(image.width,image.height);
+    const h=w*image.height/image.width;
+    const precise=job.fx!==undefined&&view.fx!==undefined;
+    const dx=precise?Number(job.fx-view.fx)/2**448:job.cx-view.cx;
+    const dy=precise?Number(job.fy-view.fy)/2**448:job.cy-view.cy;
+    const x=(width-w)/2+dx*scale;
+    const y=(height-h)/2+dy*scale;
+    return {x,y,w,h};
+  }
+  function project(image,job,background){
+    const {x,y,w,h}=projection(image,job);
+    if(background&&(x>0||y>0||x+w<width||y+h<height)){
+      ctx.fillStyle='#080d14';
+      ctx.fillRect(0,0,width,height);
+    }
+    ctx.drawImage(image,x,y,w,h);
+  }
   function showCache(){
     snapshotCache();
-    sizeField(moving||Boolean(cached?.preview));
+    const keep=cached&&sharperThan(cached);
+    sizeField(!keep&&Boolean(cached?.preview));
     if(!cached||cached.id!==view.id){
       ctx.fillStyle='#080d14';
       ctx.fillRect(0,0,width,height);
       return;
     }
-    const scale=Math.min(width,height)/view.span;
-    const w=cached.span*scale*cache.width/Math.min(cache.width,cache.height);
-    const h=w*cache.height/cache.width;
-    const x=(width-w)/2+(cached.cx-view.cx)*scale;
-    const y=(height-h)/2+(cached.cy-view.cy)*scale;
-    if(x>0||y>0||x+w<width||y+h<height){
-      ctx.fillStyle='#080d14';
-      ctx.fillRect(0,0,width,height);
-    }
-    ctx.drawImage(cache,x,y,w,h);
+    project(cache,cached,true);
+    if(keep)project(spare,sharp,false);
   }
   // Keep the previous plate visible until the worker delivers the next one.
   let lastPlate, fading;
@@ -769,23 +1055,110 @@ KX.astral=(()=>{
     fading.onfinish=fading.oncancel=()=>old.remove();
   }
   function display(job,result){
+    retainSharp(job);
     if(cache.width!==job.w||cache.height!==job.h){
       cache.width=job.w;cache.height=job.h;
     }
     cacheCtx.putImageData(new ImageData(result,job.w,job.h),0,0);
     cached=job;cachedInField=false;showCache();
   }
+  const cpuCost={id:null,deep:false,prevRate:0,prevZoom:1,fullRate:0,fullZoom:1};
+  function recordCPUCost(job,elapsed){
+    const pixels=job.w*job.h;
+    if(!(elapsed>0)||pixels<=0)return;
+    const deep=job.fx!==undefined;
+    if(cpuCost.id!==job.id||cpuCost.deep!==deep){
+      cpuCost.id=job.id;cpuCost.deep=deep;
+      cpuCost.prevRate=0;cpuCost.prevZoom=job.zoom;
+      cpuCost.fullRate=0;cpuCost.fullZoom=job.zoom;
+    }
+    const work=deep&&pixels<30000?Math.max(.2,elapsed-.8):elapsed;
+    const rate=work/pixels;
+    if(job.preview){
+      const near=cpuCost.prevRate&&job.zoom/cpuCost.prevZoom>=.5&&job.zoom/cpuCost.prevZoom<=2;
+      cpuCost.prevRate=near?cpuCost.prevRate*.35+rate*.65:rate;
+      cpuCost.prevZoom=job.zoom;
+    }else{
+      const near=cpuCost.fullRate&&job.zoom/cpuCost.fullZoom>=.5&&job.zoom/cpuCost.fullZoom<=2;
+      cpuCost.fullRate=near?cpuCost.fullRate*.35+rate*.65:rate;
+      cpuCost.fullZoom=job.zoom;
+    }
+  }
+  function sharpCovers(job){
+    if(!sharp||sharp.id!==job.id||!spare.width||!spare.height)return false;
+    const {x,y,w,h}=projection(spare,sharp);
+    return x<=1&&y<=1&&x+w>=width-1&&y+h>=height-1;
+  }
   function makeCPUJob(preview,req){
-    const budget=preview?(worker?previewBudget:18000):worker?2350000:850000;
+    let budget=preview?(worker?previewBudget:18000):worker?2350000:850000;
+    if(view.fx!==undefined){
+      if(preview)budget=deepBudget;
+      else if(!worker)budget=Math.min(36000,deepBudget*4);
+    }
     const ratio=Math.min(2,devicePixelRatio,Math.sqrt(budget/(width*height)));
-    return {...view,preview,request:req,w:Math.round(width*ratio),h:Math.round(height*ratio)};
+    return {...view,preview,request:req,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
+  }
+  // Insert a fast intermediate pass before costly multi-megapixel CPU renders.
+  function makeProgressiveJob(fullJob){
+    if(!worker||fullJob.preview)return null;
+    const {id,zoom,fx}=fullJob;
+    const deep=fx!==undefined;
+    if(id==='tree'||id==='sierpinski'||id==='fern')return null;
+    const fullPx=fullJob.w*fullJob.h;
+    if(fullPx<260000)return null;
+    const same=cpuCost.id===id&&cpuCost.deep===deep;
+    const prevToFull=deep?1:id==='newton'?1.5:2.2;
+    const nearPrev=same&&cpuCost.prevRate&&zoom/cpuCost.prevZoom>=.25&&zoom/cpuCost.prevZoom<=4;
+    const iterScale=nearPrev&&id!=='newton'
+      ?(100+18*Math.log2(Math.max(1,zoom)))/(100+18*Math.log2(Math.max(1,cpuCost.prevZoom))):1;
+    const prevRate=nearPrev?cpuCost.prevRate*iterScale:0;
+    const nearFull=same&&cpuCost.fullRate&&zoom/cpuCost.fullZoom>=.5&&zoom/cpuCost.fullZoom<=2;
+    const estFromPrev=prevRate*prevToFull;
+    let estFullRate=nearFull?cpuCost.fullRate:estFromPrev;
+    if(nearFull&&estFromPrev>estFullRate*1.5)estFullRate=estFromPrev;
+    if(!estFullRate&&deep)estFullRate=40/Math.max(1024,deepBudget);
+    const estFullMs=estFullRate*fullPx;
+    if(estFullMs<360)return null;
+    const midRate=prevRate||estFullRate/prevToFull;
+    const targetMs=Math.min(180,Math.max(80,estFullMs*.08));
+    const maxBudget=Math.min(deep?260000:560000,fullPx*.35,width*height);
+    const minBudget=deep?36000:80000;
+    const budget=Math.min(maxBudget,Math.max(minBudget,targetMs/midRate));
+    const ratio=Math.min(2,devicePixelRatio,Math.sqrt(budget/(width*height)));
+    const w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+    const midPx=w*h;
+    if(midPx>fullPx*.55)return null;
+    let existingPx=0;
+    if(cached&&cached.id===id&&cached.request===fullJob.request){
+      existingPx=cached.w*cached.h;
+    }
+    const mid={...fullJob,preview:true,stage:1,w,h};
+    if(sharpCovers(fullJob)){
+      if(sharperThan(mid))return null;
+      const zoomRatio=sharp.span/fullJob.span;
+      if(zoomRatio>0)existingPx=Math.max(existingPx,(sharp.w*sharp.h)/(zoomRatio*zoomRatio));
+    }
+    if(midPx<existingPx*1.6)return null;
+    return mid;
+  }
+  function scheduleCPU(preview,req,final=false){
+    const job=makeCPUJob(preview,req);
+    const mid=!preview&&!final&&worker?makeProgressiveJob(job):null;
+    if(mid)dispatch(mid,{preview:false,request:req,final:true});
+    else dispatch(job);
   }
   function complete(job,result,ms){
     inFlight=null;
     if(!sky.open)return;
-    if(job.preview && worker){
-      const elapsed=ms>0?ms:Math.max(1,performance.now()-job.started);
-      const target=Math.max(18000,Math.min(130000,job.w*job.h*Math.min(1.5,40/elapsed)));
+    const elapsed=ms>0?ms:job.started?Math.max(1,performance.now()-job.started):0;
+    if(!job.stage)recordCPUCost(job,elapsed);
+    // Keep expensive deep frames from changing normal preview resolution.
+    if(job.preview && !job.stage && job.fx!==undefined){
+      const dt=ms||Math.max(1,performance.now()-job.started);
+      deepBudget=Math.max(1024,Math.min(worker?36000:8000,job.w*job.h*Math.min(1.5,40/dt)));
+    }else if(job.preview && !job.stage && worker){
+      const dt=ms>0?ms:Math.max(1,performance.now()-job.started);
+      const target=Math.max(18000,Math.min(130000,job.w*job.h*Math.min(1.5,40/dt)));
       previewBudget=previewBudget*0.35+target*0.65;
     }
     // Reproject completed previews even when fingers have moved since dispatch.
@@ -796,16 +1169,15 @@ KX.astral=(()=>{
     }
     if(queued){
       const next=queued;queued=null;
-      if(view)dispatch(makeCPUJob(next.preview,next.request));
+      if(view&&(!next.final||next.request===request))scheduleCPU(next.preview,next.request,next.final);
     }
   }
-  function dispatch(job){
-    queued=null;
+  function dispatch(job,follow=null){
+    queued=follow;
+    if(worker||job.fx!==undefined)job.started=performance.now();
     if(worker){
-      job.started=performance.now();
       inFlight=job;worker.postMessage(job);
-    }
-    else complete(job,renderField(job));
+    }else complete(job,renderField(job));
   }
   // Sample a thumbnail once after settling. Never read back the full GPU frame.
   const sample=document.createElement('canvas');
@@ -821,14 +1193,17 @@ KX.astral=(()=>{
     },50);
   }
   function drawGPU(preview){
-    if(!KX.fieldGPU)return false;
+    if(!KX.fieldGPU||view.fx!==undefined)return false;
     const ratio=Math.min(preview?1:2,devicePixelRatio,
       Math.sqrt((preview?420000:2350000)/(width*height)));
     const job={...view,preview,request,w:Math.round(width*ratio),h:Math.round(height*ratio)};
     const source=KX.fieldGPU.render(job,fieldPalette(view.id));
     if(!source)return false;
-    sizeField(preview,job.w,job.h);
+    retainSharp(job);
+    const keep=preview&&sharperThan(job);
+    sizeField(preview&&!keep,job.w,job.h);
     ctx.drawImage(source,0,0,width,height);
+    if(keep)project(spare,sharp,false);
     cached=job;cachedInField=true;fadePrevious();
     if(!preview&&!paused)scheduleGlints(request);
     return true;
@@ -838,7 +1213,7 @@ KX.astral=(()=>{
     if(preview||fullIfGPU)request++;
     if(fullIfGPU && drawGPU(false)){
       queued=null;
-      if(inFlight && !inFlight.preview){
+      if(inFlight && (!inFlight.preview || inFlight.stage)){
         worker.terminate();worker=null;inFlight=null;
       }
       return true;
@@ -848,11 +1223,11 @@ KX.astral=(()=>{
         moving=false;
         if(paused)paint();
         draw(false);
-      },180);
+      },60);
     }
     const accelerated=drawGPU(preview);
     // Don't leave interaction queued behind a multi-megapixel refinement.
-    if(inFlight && !inFlight.preview){
+    if(inFlight && (!inFlight.preview || inFlight.stage)){
       worker.terminate();worker=null;inFlight=queued=null;
       if(!accelerated)startWorker();
     }
@@ -864,7 +1239,7 @@ KX.astral=(()=>{
     }
     if(!worker && window.Worker)startWorker();
     if(inFlight)queued={preview,request};
-    else dispatch(makeCPUJob(preview,request));
+    else scheduleCPU(preview,request);
     return false;
   }
   function onGPUReady(){
@@ -874,7 +1249,7 @@ KX.astral=(()=>{
   }
   function change(next){
     cancelAnimationFrame(moveFrame);moveFrame=null;moving=false;
-    previewBudget=36000;
+    previewBudget=36000;deepBudget=8000;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
     const [id,title,cx,cy,span]=windows[idx];
@@ -896,7 +1271,7 @@ KX.astral=(()=>{
     skyCount.textContent=String(idx+1).padStart(2,'0')+'  /  '+windows.length;
     btnOut.disabled=false;
     btnIn.disabled=false;
-    dust=[];glints=[];cached=null;cachedInField=false;
+    dust=[];glints=[];sharp=cached=null;cachedInField=false;
     resetEdges();draw(true,true);
     // Fill the opening reveal while the worker or GPU starts on the default Ink view.
     if(!cached && id==='dendrite' && !previousView){
@@ -1062,12 +1437,22 @@ KX.astral=(()=>{
 
   function move(x,y,dx,dy,factor=1){
     glints=[];
-    const limit=['tree','sierpinski','fern'].includes(view.id)?12:100000;
+    const geometry=view.id==='tree'||view.id==='sierpinski'||view.id==='fern';
+    const limit=1e100;
     const zoom=Math.min(limit,Math.max(.42,view.zoom*factor));
     const size=view.span*view.zoom/zoom;
     const d=Math.min(width,height);
-    view.cx+=((x-width/2)*(view.span-size)-dx*view.span)/d;
-    view.cy+=((y-height/2)*(view.span-size)-dy*view.span)/d;
+    const mx=((x-width/2)*(view.span-size)-dx*view.span)/d;
+    const my=((y-height/2)*(view.span-size)-dy*view.span)/d;
+    if(zoom>(geometry?12:100000)){
+      const scale=2**448;
+      view.fx=(view.fx??BigInt(view.cx*scale))+BigInt(Math.round(mx*scale));
+      view.fy=(view.fy??BigInt(view.cy*scale))+BigInt(Math.round(my*scale));
+      view.cx=Number(view.fx)/scale;view.cy=Number(view.fy)/scale;
+    }else{
+      if(view.fx!==undefined){delete view.fx;delete view.fy}
+      view.cx+=mx;view.cy+=my;
+    }
     view.span=size;view.zoom=zoom;
     const atMax=zoom>=limit,atMin=zoom<=.42;
     if(btnIn.disabled!==atMax)btnIn.disabled=atMax;
@@ -1184,9 +1569,9 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=null;moving=false;
     worker?.terminate();worker=null;
-    queued=cached=view=null;inFlight=null;cachedInField=false;
+    queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
-    field.width=overlay.width=cache.width=1;glints=[];
+    field.width=overlay.width=spare.width=cache.width=1;glints=[];
   }
   function stop(){
     if(!sky.open||closing)return;
