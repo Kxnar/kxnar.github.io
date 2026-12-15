@@ -60,7 +60,12 @@ KX.arcana = (() => {
     </svg>`;
     find('.filigree').innerHTML=corner.repeat(4);
     const phases=`<svg aria-hidden="true" viewBox="0 -12 104 24">
-      <path d="M1 0h36M9-2 5 0l4 2" fill="none" stroke="currentColor"/>
+      <g class="branches" fill="none" stroke="currentColor" stroke-linecap="round">
+        <path pathLength="1" d="M42 0H26L14-7 5-6"/>
+        <path pathLength="1" d="M42 0H26L14 7 5 6"/>
+        <path pathLength="1" d="M42 0H26L14-7 11-11M42 0H26L14 7 11 11"/>
+        <path pathLength="1" d="M42 0H26L10 0 3-3M42 0H26L10 0 3 3"/>
+      </g>
       <path d="M56-9a9 9 0 1 0 0 18A12 12 0 0 1 56-9ZM76-8a8 8 0 0 0 0 16z"/>
       <circle cx="95" r="8"/>
     </svg>`;
@@ -161,32 +166,44 @@ KX.arcana = (() => {
     caption(on?'The Star':'The Fool',on?'#fractals':'#profile');
   }
 
-  // The nine works have corresponding Minor Arcana. Existing destinations live in index.html.
-  const works=[
-    ['bta','bta-rust','BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
-    ['monte','monte carlo option pricing','Monte Carlo','Pents02','Two of Pentacles','european put pricing with monte carlo sim'],
-    ['anywhere','bta anywhere','BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
-    ['budget','sdf budget lab','SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
-    ['squid','squid ink','Squid Ink','Cups11','Page of Cups','handwritten notes -> LaTeX'],
-    ['shotlab','shotlab','Shotlab','Wands06','Six of Wands','small project to criticise your jumpshot'],
-    ['neural','neural geometry','Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
-    ['fracta','fracta','Fracta','Cups07','Seven of Cups','My A-level project was a 3D fractal viewer. I lost the code, but the demo survived.'],
-    ['fly','fly-jumpshot','Fly Jumpshot','Wands08','Eight of Wands','I gave a fly brain a basketball and tried to teach it to shoot.']
-  ];
+  // Follow the terminal groups for ordering, headings and public links.
+  const workDetails={
+    renderer:['Fractal Renderer','Wands01','Ace of Wands'],
+    bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
+    monte:['Monte Carlo','Pents02','Two of Pentacles','I priced European puts with Monte Carlo simulations and tested how to get a steadier estimate from the same number of samples.'],
+    anywhere:['BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
+    budget:['SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
+    neural:['Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
+    fracta:['Fracta','Cups07','Seven of Cups'],
+    boredom:['Boredom','Wands07','Seven of Wands'],
+    koi:['Koi Pond','Cups01','Ace of Cups'],
+    squid:['Squid Ink','Cups11','Page of Cups'],
+    shotlab:['ShotLab','Wands06','Six of Wands','Point a camera at your jumpshot and let a computer pick apart your form.'],
+    fly:['Fly Jumpshot','Wands08','Eight of Wands','I gave a fly brain a basketball and tried to teach it to shoot.'],
+    diaries:['BTA Diaries','Pents11','Page of Pentacles'],
+    orion:['Orion (WIP)','Wands02','Two of Wands','Work in progress for the European Rover Challenge, a student robotics competition on simulated Martian terrain.']
+  };
+  const works=[...document.querySelectorAll('.project-card[data-work]')].map(card=>{
+    const slug=card.dataset.work;
+    const [title,file,caption,copy=card.querySelector('.project-desc').textContent.trim()]=workDetails[slug];
+    return {slug,title,file,caption,copy,card};
+  });
   function projects(key){
-    const index=Math.max(0,works.findIndex(w=>w[0]===key));
+    const index=Math.max(0,works.findIndex(w=>w.slug===key));
     const list=find('.works');
     if(!list.children.length){
-      const numerals=['I','II','III','IV','V','VI','VII','VIII','IX'];
-      const heading=element('h2','Index of works');
-      list.append(heading);
-      works.forEach(([slug,,title,file],i)=>{
+      let group;
+      works.forEach(({slug,title,file,card})=>{
+        if(group!==card.parentElement){
+          group=card.parentElement;
+          list.append(element('h2',group.previousElementSibling.textContent));
+        }
         const a=element('a');
         a.href='#projects/'+slug;
         const detail=element('img');
         detail.src=art(file+'.webp');
         detail.alt='';
-        const number=element('small',numerals[i]);
+        const number=element('small');
         number.setAttribute('aria-hidden','true');
         a.append(detail,element('span',title),number);
         list.append(a);
@@ -196,7 +213,7 @@ KX.arcana = (() => {
       if(i===index)a.setAttribute('aria-current','true');
       else a.removeAttribute('aria-current');
     });
-    const [,original,title,file,caption,copy]=works[index];
+    const {slug,title,file,caption,copy,card}=works[index];
     const face=element('img',null,'work-face');
     face.alt='';
     face.src=art(file+'.webp');
@@ -204,7 +221,7 @@ KX.arcana = (() => {
     // The two exposed cards are also links. Keep the anchors in place for keyboard users.
     all('.work-fan a').forEach((a,i)=>{
       const offset=i===0?-1:1;
-      const [slug,,name,image]=works[(index+offset+works.length)%works.length];
+      const {slug,title:name,file:image}=works[(index+offset+works.length)%works.length];
       a.href='#projects/'+slug;
       a.setAttribute('aria-label',(i===0?'Previous project, ':'Next project, ')+name);
       const img=element('img');
@@ -214,17 +231,25 @@ KX.arcana = (() => {
     });
     const text=element('div');
     text.append(element('small',caption),element('h2',title),element('p',copy));
-    const source=[...document.querySelectorAll('.project-name')].find(n=>n.textContent===original);
-    const link=source?.closest('.project-card').querySelector('a');
-    if(link){
-      const a=element('a');
-      a.href=link.href;
+    const source=card.querySelector('a');
+    if(slug==='renderer'){
+      const links=element('div',null,'renderer-links');
+      const explore=element('a','Explore Fractals →');
+      explore.href='#fractals';
+      links.append(explore,source.cloneNode(true));
+      text.append(links);
+    }else if(source){
+      const a=element('a',slug==='fracta'?'Watch the film ↗':'View project ↗');
+      a.href=source.href;
       a.target='_blank';
       a.rel='noopener';
-      a.textContent=original==='fracta'?'Watch the film ↗':'View project ↗';
       text.append(a);
     }
     find('.work-description').replaceChildren(text);
+    find('.selected-work').scrollTop=0;
+    if(list.scrollHeight>list.clientHeight){
+      list.querySelector('[aria-current]').scrollIntoView({block:'nearest'});
+    }
   }
   const names = {'A8':'Probability (A8)','phil.turing':'Turing on computability and intelligence','phil.ptlp':'Logic and probability in philosophy',
     'phil.logic':'Introduction to logic','cs.ips':'Introduction to proof systems'};

@@ -101,9 +101,31 @@
       <section class="page" id="projects" hidden>
         <h1>projects/</h1>
         <div class="filters" id="filters" aria-label="filter projects by language" role="group" data-no-type></div>
+        <h2 class="project-group" data-no-type>Substantial Projects</h2>
         <div class="project-list" data-no-type>
+          <div class="project-card" data-work="renderer">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">fractal renderer</span>
+            </div>
+            <p class="project-desc">
+              This site's fractal viewer is rendered with WebGPU and WebGL2, and CPU rendering takes over when you zoom in far enough.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">javascript</span>
+                <span class="tag">webgpu</span>
+                <span class="tag">webgl2</span>
+                <span class="tag">cpu</span>
+              </div>
+              <div class="renderer-links">
+                <button class="project-link" id="try-renderer" aria-haspopup="dialog">Explore Fractals →</button>
+                <a class="project-link" href="https://github.com/Kxnar/fractal-renderer" target="_blank" rel="noopener">View source ↗</a>
+              </div>
+            </div>
+          </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="bta">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">bta-rust</span>
@@ -123,7 +145,7 @@
             </div>
           </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="monte">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">monte carlo option pricing</span>
@@ -144,7 +166,7 @@
             </div>
           </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="anywhere">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">bta anywhere</span>
@@ -166,7 +188,7 @@
             </div>
           </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="budget">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">sdf budget lab</span>
@@ -184,44 +206,7 @@
             </div>
           </div>
 
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">squid ink</span>
-            </div>
-            <p class="project-desc">
-              turns my handwritten notes into markdown and my maths scribbles into latex
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">typescript</span>
-                <span class="tag">python</span>
-                <span class="tag">pytorch</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">shotlab</span>
-            </div>
-            <p class="project-desc">
-              point a camera at your jumpshot and let a computer tell you what's wrong with it
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">onnx runtime</span>
-                <span class="tag">ffmpeg</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
+          <div class="project-card" data-work="neural">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">neural geometry</span>
@@ -241,14 +226,13 @@
             </div>
           </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="fracta">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">fracta</span>
             </div>
             <p class="project-desc">
-              made a 3d fractal simulator for a-level cs nea project - 69/70 on the nea which was the highest in school history
-              lost the code lowkey but the demo survived
+              I built a 3D fractal viewer for my A-level Computer Science NEA and scored 69/70.
             </p>
             <div class="project-footer">
               <div class="project-tags">
@@ -262,7 +246,85 @@
             </div>
           </div>
 
-          <div class="project-card">
+          <div class="project-card" data-work="boredom">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">boredom</span>
+            </div>
+            <p class="project-desc">
+              Nine puzzles for your terminal. You can play seven of them on this site.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">python</span>
+                <span class="tag">terminal</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/boredom" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card" data-work="koi">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">koi pond</span>
+            </div>
+            <p class="project-desc">
+              An ASCII koi pond wallpaper for the desktop and lock screen, written in C++ for Hyprland and Hyprlock.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">c++</span>
+                <span class="tag">ascii</span>
+                <span class="tag">hyprland</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/koi-pond" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h2 class="project-group" data-no-type>Smaller Projects</h2>
+        <div class="project-list" data-no-type>
+          <div class="project-card" data-work="squid">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">squid ink</span>
+            </div>
+            <p class="project-desc">
+              iPad notes → LaTeX + Markdown
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">typescript</span>
+                <span class="tag">python</span>
+                <span class="tag">pytorch</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card" data-work="shotlab">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">shotlab</span>
+            </div>
+            <p class="project-desc">
+              point a camera at your jumpshot and let a computer tell you what's wrong with it
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">onnx runtime</span>
+                <span class="tag">ffmpeg</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card" data-work="fly">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">fly-jumpshot</span>
@@ -281,6 +343,37 @@
             </div>
           </div>
 
+          <div class="project-card" data-work="diaries">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">bta diaries</span>
+            </div>
+            <p class="project-desc">
+              I wanted written books in Better Than Adventure, so I backported them. Then I added Markdown and LaTeX support because why not?
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">java</span>
+                <span class="tag">markdown</span>
+                <span class="tag">latex</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card" data-work="orion">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">orion (wip)</span>
+            </div>
+            <p class="project-desc">
+              work in progress for the European Rover Challenge, a student robotics competition on simulated Martian terrain.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">robotics</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
       <section class="page" id="academics" hidden>

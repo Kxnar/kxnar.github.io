@@ -170,7 +170,8 @@
 
   function projects() {
     const cards = all('.project-card');
-    const tags = ['all','rust','python','javascript','typescript','java'];
+    $('#try-renderer').onclick=()=>KX.astral.open();
+    const tags = ['all','rust','python','javascript','typescript','java','c++'];
     tags.forEach(tag=>{
       const matches = cards.filter(c=>tag==='all'||[...c.querySelectorAll('.tag')].some(t=>t.textContent===tag));
       const btn = document.createElement('button');
@@ -179,6 +180,9 @@
       btn.onclick = () => {
         all('#filters button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
         cards.forEach(c=>c.hidden=!matches.includes(c));
+        all('.project-list').forEach(group=>{
+          group.previousElementSibling.hidden=group.hidden=!group.querySelector('.project-card:not([hidden])');
+        });
       };
       $('#filters').append(btn);
     });

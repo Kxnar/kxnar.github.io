@@ -15,6 +15,7 @@ The historic illustrations are Pamela Colman Smith’s for the Rider–Waite–S
 - [10 Wheel of Fortune](https://commons.wikimedia.org/wiki/File:RWS_Tarot_10_Wheel_of_Fortune.jpg)
 - [17 Star](https://commons.wikimedia.org/wiki/File:RWS_Tarot_17_Star.jpg)
 - [18 Moon](https://commons.wikimedia.org/wiki/File:RWS_Tarot_18_Moon.jpg)
+- [Cups01](https://commons.wikimedia.org/wiki/File:Cups01.jpg)
 - [Cups02](https://commons.wikimedia.org/wiki/File:Cups02.jpg)
 - [Cups07](https://commons.wikimedia.org/wiki/File:Cups07.jpg)
 - [Cups11](https://commons.wikimedia.org/wiki/File:Cups11.jpg)
@@ -22,7 +23,11 @@ The historic illustrations are Pamela Colman Smith’s for the Rider–Waite–S
 - [Pents03](https://commons.wikimedia.org/wiki/File:Pents03.jpg)
 - [Pents04](https://commons.wikimedia.org/wiki/File:Pents04.jpg)
 - [Pents08](https://commons.wikimedia.org/wiki/File:Pents08.jpg)
+- [Pents11](https://commons.wikimedia.org/wiki/File:Pents11.jpg)
+- [Wands01](https://commons.wikimedia.org/wiki/File:Wands01.jpg)
+- [Wands02](https://commons.wikimedia.org/wiki/File:Wands02.jpg)
 - [Wands06](https://commons.wikimedia.org/wiki/File:Wands06.jpg)
+- [Wands07](https://commons.wikimedia.org/wiki/File:Wands07.jpg)
 - [Wands08](https://commons.wikimedia.org/wiki/File:Wands08.jpg)
 
 ## Lettering and ornament

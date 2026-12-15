@@ -84,6 +84,10 @@ footer { gap:1.4em; border-top:1px solid var(--line); color:var(--dim); padding-
 .filters { display:flex; gap:.6em;flex-wrap:wrap;margin:1.4em 0; }
 .filters button { padding:.22em .7em; border:1px solid var(--line); }
 .filters [aria-pressed=true] { background:var(--accent); color:var(--bg); }
+.project-group {text-transform:lowercase}
+.renderer-links {display:flex;flex-wrap:wrap;justify-content:center;gap:.6em 1.2em}
+#try-renderer {color:var(--accent)}
+#try-renderer:is(:hover,:focus-visible) {text-decoration:underline}
 .project-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));column-gap:3em;}
 .project-card { border-top:1px dashed var(--line);padding:1.3em 0;display:flex;flex-direction:column; }
 .project-prompt,.inst-meta,.tag,.activity-date {color:var(--dim);}

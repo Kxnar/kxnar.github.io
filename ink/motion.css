@@ -95,7 +95,28 @@
   #leave-ink,.timezone,.legend>a:first-child,#reveal-sky {
     animation:ink-appear .44s ease-out 1.09s backwards;
   }
-  .phases circle {animation:moonlight 4.8s ease-in-out alternate infinite}
+  .phases > span {
+    background:linear-gradient(110deg,currentColor 40%,#fffcde 49%,#fff 51%,currentColor 60%) 100% 0/300% 100%;
+    background-clip:text;-webkit-text-fill-color:transparent;
+    animation:star-glint 6s ease-in-out 1.2s infinite;
+  }
+  .phases .branches path {
+    stroke-dasharray:1;
+    animation:star-fork 6s ease-in-out 1.2s infinite backwards;
+  }
+  .phases circle {animation:moonlight 3s ease-in-out alternate infinite}
+  .phases:is(:hover,:focus-visible) .branches path {animation:ink-trace .65s ease-out}
+  .phases:is(:hover,:focus-visible) > span {animation:star-glint 3.5s ease-out}
+  @keyframes star-glint {
+    0% {background-position:100% 0}
+    12% {text-shadow:0 0 9px #ffbf57}
+    26%,100% {background-position:0 0}
+  }
+  @keyframes star-fork {
+    0%,8% {stroke-dashoffset:1}
+    26%,78% {stroke-dashoffset:0}
+    98%,100% {stroke-dashoffset:1}
+  }
   @keyframes moonlight {to{fill:#fff6ce;filter:drop-shadow(0 0 5px #ffce70)}}
   .binary {transition:opacity .4s}
   .terminal-label::after {animation:blink 1.2s steps(1) infinite}

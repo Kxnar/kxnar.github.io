@@ -74,8 +74,8 @@
 #arcana .phases:is(:hover,:focus-visible) {color:var(--bright);text-shadow:0 0 10px #ecbd76}
 .phases svg:last-child {scale:-1 1}
 .phases:is(:hover,:focus-visible) svg {fill:var(--bright);filter:drop-shadow(0 0 6px #ecbd76)}
-.phases svg {display:block;width:clamp(52px,6vw,104px);height:auto;fill:var(--brass);stroke:none}
-#arcana .phases path:first-child {stroke-width:.85}
+.phases svg {display:block;overflow:visible;width:clamp(52px,6vw,104px);height:auto;fill:var(--brass);stroke:none}
+.phases .branches {stroke-width:1.25}
 .vista {
   isolation:isolate;position:relative;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);
   min-height:0;border:1px solid transparent;
@@ -290,7 +290,7 @@
 /* An illustrated index and three neighbouring cards from the same deck. */
 #arcana[data-card=projects] .leaf {padding:clamp(10px,2vh,28px) clamp(18px,3.1vw,54px)}
 .workshop {display:grid;grid-template-columns:minmax(0,40fr) minmax(0,54fr);gap:6%;align-items:center}
-.works {display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0}
+.works {counter-reset:work;display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0}
 #arcana .leaf .works h2 {
   display:flex;align-items:center;gap:.65em;font:600 clamp(13px,1.08vw,17px) var(--display);
   color:var(--accent);letter-spacing:.12em;margin:0 0 .65em;text-align:center;
@@ -298,7 +298,10 @@
 .works h2::before,.works h2::after,.work-description small::before,.work-description small::after {
   content:"";flex:1;height:4px;border-block:1px solid var(--rule);
 }
+#arcana .leaf .works h2:not(:first-child) {margin-top:1.2em}
+.works small::before {content:counter(work,upper-roman)}
 .works a {
+  counter-increment:work;
   position:relative;display:flex;align-items:center;gap:.7em;
   padding:.28em .48em;color:var(--fg);font:480 clamp(16px,1.32vw,22px)/1.2 var(--book);
 }
@@ -307,8 +310,8 @@
   border:1px solid #503322;outline:1px solid #94693f;outline-offset:2px;
   filter:sepia(.52) saturate(.74);mix-blend-mode:multiply;
 }
-.works a:first-of-type img {object-position:50% 81%}
-.works a:nth-of-type(4) img {object-position:50% 70%}
+.works a[href="#projects/bta"] img {object-position:50% 81%}
+.works a[href="#projects/budget"] img {object-position:50% 70%}
 .works a span {flex:1;display:flex;align-items:baseline;gap:.5em}
 .works a span::after {content:"";flex:1;border-bottom:1px dotted var(--rule)}
 .works small {font:550 .72em var(--display);color:var(--dim)}
@@ -368,6 +371,16 @@
 .writing p {margin-bottom:1.2em}
 .lantern {color:var(--brass);font-size:4em}
 
+@media(min-width:621px) {
+  .workshop {max-height:100%;grid-template-rows:minmax(0,1fr)}
+  .works,.selected-work {max-height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .works {padding-inline:1em .65em}
+  .works img {width:clamp(17px,2.3dvh,38px)}
+  .works a {padding:.12em .35em;font-size:clamp(15px,min(1.32vw,2.05dvh),22px)}
+  .work-fan {width:min(90%,40dvh,490px);margin-bottom:.85em}
+  #arcana .leaf .works h2:not(:first-child) {margin-top:.8em}
+  .selected-work {padding-block:.55em}
+}
 @media(max-width:1100px) {
   .tableau {width:87%;--height:min(47dvh,33vw)}
   .card-type strong {font-size:clamp(14px,1.68vw,18px)}
@@ -489,9 +502,15 @@
   #arcana .folio-top {margin-inline:.8em}
   .timezone {white-space:nowrap}
   .timezone span {margin-inline:.1em}
-  .phases svg {display:none}
-  #arcana .phases {letter-spacing:.04em}
+  .phases svg {width:40px;height:11px}
+  #arcana .phases {letter-spacing:.04em;gap:.4em}
 }
-@media(max-width:430px) {
+@media(max-width:510px) {
   .phases .explore {display:none}
+}
+@media(max-width:410px) {
+  .phases svg {width:27px}
+}
+@media(max-width:365px) {
+  .phases svg {display:none}
 }
