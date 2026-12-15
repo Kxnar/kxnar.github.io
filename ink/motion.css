@@ -216,14 +216,14 @@
     .phases circle,.phases .branches path,.phases > span) {animation-play-state:paused}
   html:has(#astral[open]) #arcana :is(.orbit,.jewel) {animation-play-state:running,paused,paused}
   .seal {transition:translate .36s var(--settle),rotate .42s var(--settle),filter .35s ease}
-  .gate::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
+  .gate-print::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
   .leaf article {animation:ink-rise .42s var(--settle) calc(var(--deal) + .1s) backwards}
   .folio-top,.leaf h2 {animation:ink-part .5s var(--float) calc(var(--deal) + .15s) backwards}
   .works a,.turn button,#arcana .folio-top a,#go-next,.legend a,.legend button,
   #leave-ink,#society-toggle,.leaf p a,.visiting a {transition:color .22s ease}
-  .work-fan a {transition:translate .42s var(--settle),filter .3s}
-  .work-fan img {animation:ink-place .46s var(--settle)}
+  .work-fan a {transition:translate .42s var(--settle),transform .46s var(--settle)}
+  .work-fan img {animation:ink-place .46s var(--settle);transition:filter .3s}
   .works img {transition:filter .3s,rotate .32s var(--settle)}
   .works a:is([aria-current],:hover,:focus-visible) img {rotate:-5deg}
   .work-description>div,#subjects li,#societies,#term-pages {
@@ -233,6 +233,30 @@
   #subjects li:nth-child(3){animation-delay:50ms}
   #subjects li:nth-child(4){animation-delay:75ms}
   #subjects li:nth-child(5){animation-delay:100ms}
+  /* Move the print, the live card fan and the lists on the same beat.
+     CSS transitions can reverse mid-turn without restarting the deal. */
+  @media(max-width:620px), (max-height:570px) and (orientation:landscape) {
+    .leaf {--fold:.5s cubic-bezier(.38,.03,.17,1)}
+    .fold,.work-description {
+      transition:grid-template-rows var(--fold),opacity .24s ease,visibility .5s;
+    }
+    .group-toggle::after {transition:transform .38s var(--settle),margin-bottom .38s var(--settle)}
+    .fold>* {transition:translate var(--fold)}
+    :is(h2,h3):has(.group-toggle[aria-expanded=false]) + .fold>* {translate:0 -8px}
+    .works:has([aria-expanded=true]) + .selected-work .earlier-work {--tilt:-22deg}
+    .works:has([aria-expanded=true]) + .selected-work .later-work {--tilt:22deg}
+  }
+  @media(max-width:620px) and (orientation:portrait) {
+    .gate {transition:height var(--fold),margin var(--fold)}
+    .gate-print {
+      transition:clip-path var(--fold),transform var(--fold),opacity .35s ease,visibility .5s;
+    }
+    .arms {transition:width var(--fold),bottom var(--fold),transform var(--fold)}
+    .gate::before {transition:scale var(--fold),opacity .35s ease}
+    .college-info,.module-heading,#society-toggle {transition:margin var(--fold),color .22s ease}
+    .college:has([aria-expanded=true],#societies:not([hidden])) .arms {transform:rotateY(360deg)}
+    .module-heading:has([aria-expanded=false]) + .fold #subjects li {animation:none}
+  }
   #turn-card .card-faces {transition:transform .65s cubic-bezier(.48,.02,.22,1)}
 
   #arcana.drawing {overflow:clip}

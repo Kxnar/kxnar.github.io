@@ -562,17 +562,21 @@
             <article data-leaf="projects" class="workshop">
               <nav class="works" aria-label="Index of works"></nav>
               <div class="selected-work">
-                <div class="work-fan">
-                  <a class="earlier-work"></a>
-                  <a class="later-work"></a>
-                  <img class="work-face" alt="">
+                <div class="fan-space">
+                  <div class="work-fan">
+                    <a class="earlier-work"></a>
+                    <a class="later-work"></a>
+                    <img class="work-face" alt="">
+                  </div>
                 </div>
                 <div class="work-description" aria-live="polite"></div>
               </div>
             </article>
             <article data-leaf="academics" class="college">
               <figure class="gate">
-                <img class="etching" src="ink/tom-gate.webp" loading="lazy" alt="J. Whessell’s etching of Tom Gate, Christ Church">
+                <div class="gate-print">
+                  <img class="etching" src="ink/tom-gate.webp" loading="lazy" alt="J. Whessell’s etching of Tom Gate, Christ Church">
+                </div>
                 <img class="arms" src="ink/christ-church.webp" loading="lazy" alt="Christ Church coat of arms">
               </figure>
               <div class="tutorials">
@@ -584,7 +588,7 @@
                 </header>
                 <div id="term-pages">
                   <h3 class="module-heading">Modules</h3>
-                  <div class="module-content">
+                  <div class="fold"><div class="module-content">
                     <div class="turn">
                       <button id="prev-term" aria-label="Previous term">‹</button>
                       <button id="term-picker" popovertarget="term-list" aria-label="Choose academic term"></button>
@@ -592,7 +596,7 @@
                       <button id="next-term" aria-label="Next term">›</button>
                     </div>
                     <ul id="subjects" aria-live="polite"></ul>
-                  </div>
+                  </div></div>
                 </div>
                 <ul id="societies" hidden></ul>
                 <button id="society-toggle" aria-controls="societies term-pages">Extracurriculars</button>

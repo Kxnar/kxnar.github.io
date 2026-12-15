@@ -150,9 +150,7 @@ KX.arcana = (() => {
       const group=e.target.closest('.group-toggle');
       if(group){
         closeGroups(group);
-        if(group.getAttribute('aria-expanded')==='true'){
-          group.scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});
-        }else leaf.scrollTop=0;
+        if(group.getAttribute('aria-expanded')==='false')leaf.scrollTop=0;
       }else if(e.target.closest('.works a') && find('.works .group-toggle')){
         closeGroups();
         leaf.focus({preventScroll:true});
@@ -228,8 +226,10 @@ KX.arcana = (() => {
           group=card.parentElement;
           const heading=element('h2',group.previousElementSibling.textContent);
           KX.mobileGroup(heading);
+          const fold=element('div',null,'fold');
           links=element('div',null,'work-links');
-          list.append(heading,links);
+          fold.append(links);
+          list.append(heading,fold);
         }
         const a=element('a');
         a.href='#projects/'+slug;
