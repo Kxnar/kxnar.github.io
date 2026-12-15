@@ -351,6 +351,12 @@ KX.arcana = (() => {
     };
     window.addEventListener('resize',placeTerms);
     document.addEventListener('scroll',placeTerms,true);
+    find('#collapse-modules').onclick=()=>{
+      const toggle=find('.module-heading [aria-expanded=true]');
+      if(!toggle)return;
+      toggle.click();
+      toggle.focus({preventScroll:true});
+    };
     find('#prev-term').onclick=()=>term(selectedTerm-1);
     find('#next-term').onclick=()=>term(selectedTerm+1);
     const activities=find('#societies');

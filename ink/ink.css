@@ -281,6 +281,12 @@
   position:absolute;bottom:-2em;left:50%;translate:-50% 0;width:32%;max-width:92px;
   filter:sepia(.28) drop-shadow(0 2px 1px #f1ce8d) drop-shadow(0 4px 4px #30140288);
 }
+.arms img {display:block;width:100%}
+#collapse-modules {display:none}
+.college:has(.module-heading [aria-expanded=true]) #collapse-modules {
+  display:block;position:absolute;inset:50% auto auto 50%;translate:-50% -50%;
+  width:max(100%,44px);height:max(100%,44px);
+}
 .gate-print::after {
   content:"✦";position:absolute;left:41%;top:0;color:#ffecbd;font-size:1.5em;
   text-shadow:0 0 6px #ffa321,0 0 13px #ffe086,1.6em 1.6em 0 #ffe1a8,-1.4em 3em 0 #f7dc9a;
@@ -622,6 +628,7 @@
   .visiting {margin:.55em 0 0}
   .seal {width:2.8em}
   .visiting a {gap:.25em;font-size:11px}
+  .college:has(.module-heading [aria-expanded=true]) .gate {align-self:start;position:sticky;top:0}
   .gate .etching {max-height:36dvh;object-fit:cover}
   .college-info {margin:0}
   .module-heading,#society-toggle {margin-top:0}
