@@ -184,14 +184,20 @@ KX.arcana = (() => {
     title.append(element('span',text));
     link.replaceChildren(title);
   }
-  function veil(on){
+  async function veil(on){
+    setVeil(on);
+    const title=find('.inscription');
+    await closeCaption();
+    if(!title.isConnected || root.classList.contains('veiled')!==on)return;
+    caption(on?'The Star':'The Fool',on?'#fractals':'#profile');
+  }
+  function setVeil(on){
     if(root.classList.contains('veiled')===on)return;
     if(on)root.classList.remove('opening');
     root.classList.toggle('veiled',on);
     find('.spread').inert=on;
     find('#reveal-sky').setAttribute('aria-pressed',on);
     find('#reveal-sky').textContent=on?'Reveal cards':'Veil cards';
-    caption(on?'The Star':'The Fool',on?'#fractals':'#profile');
   }
 
   // Follow the terminal groups for ordering, headings and public links.
@@ -287,18 +293,19 @@ KX.arcana = (() => {
   const names = {'A8':'Probability (A8)','phil.turing':'Turing on computability and intelligence','phil.ptlp':'Logic and probability in philosophy',
     'phil.logic':'Introduction to logic','cs.ips':'Introduction to proof systems'};
   const terms = new Map();
-  const picker=find('#term-picker'), list=find('#term-list');
+  const picker=find('#term-picker'), list=find('#term-list'), subjects=find('#subjects');
   let selectedTerm=0;
   function term(index){
     selectedTerm=index;
-    const [label,group]=[...terms][index];
-    picker.textContent=label;
+    const label=list.children[index].textContent;
     picker.setAttribute('aria-label','Choose academic term, '+label);
-    [...list.children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
+    [...list.children].forEach((button,i)=>{
+      button.setAttribute('aria-pressed',i===index);
+      picker.children[i].inert=i!==index;
+      subjects.children[i].inert=i!==index;
+    });
     find('#prev-term').disabled=index===0;
     find('#next-term').disabled=index===terms.size-1;
-    find('#subjects').replaceChildren(...group.map(m=>
-      element('li',names[m.code] || m.name.charAt(0).toUpperCase()+m.name.slice(1))));
   }
   // The paper is masked and scrolls independently. Place the menu above it in the top layer.
   function placeTerms(){
@@ -316,7 +323,12 @@ KX.arcana = (() => {
       if(!terms.has(label)) terms.set(label,[]);
       terms.get(label).push(m);
     }
-    [...terms.keys()].forEach((label,index)=>{
+    [...terms].forEach(([label,group],index)=>{
+      picker.append(element('span',label));
+      const page=element('ul');
+      page.append(...group.map(m=>
+        element('li',names[m.code] || m.name.charAt(0).toUpperCase()+m.name.slice(1))));
+      subjects.append(page);
       const option=element('button',label);
       option.onclick=()=>{
         term(index);
@@ -416,7 +428,7 @@ KX.arcana = (() => {
     }
     root.dataset.card=active;
     root.classList.toggle('opening',entering);
-    veil(false);
+    setVeil(false);
     spread.hidden=!home && !draw;
     find('.reading').hidden=home;
     // Leave the page open when changing terms or projects within a card.

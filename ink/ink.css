@@ -361,8 +361,11 @@
 .turn {border-top:3px double var(--rule);padding:.25em 0;display:flex;align-items:center;justify-content:space-between;gap:.4em}
 .turn>button {font-size:1.85em;line-height:1.1;padding:0 .22em}
 .turn button:disabled {opacity:.3}
-#term-picker {font:italic 1.24em var(--book);padding:.4em .35em}
-#term-picker::after {content:"";display:inline-block;margin:0 .12em .19em .7em;width:.32em;height:.32em;
+#term-picker {display:grid;align-items:center;font:italic 1.24em var(--book);padding:.4em .35em}
+/* Overlap terms so the widest label and tallest wrapped list set the layout. */
+#term-picker span,#subjects ul {grid-area:1/1}
+#term-picker span[inert],#subjects ul[inert] {visibility:hidden}
+#term-picker::after {grid-area:1/2;content:"";display:inline-block;margin:0 .12em .19em .7em;width:.32em;height:.32em;
   border:solid currentColor;border-width:0 1px 1px 0;rotate:45deg}
 .turn:has(:popover-open) #term-picker::after {rotate:225deg;margin-bottom:0}
 #term-list {
@@ -376,7 +379,8 @@
 #term-list button[aria-pressed=true] {color:var(--accent);font-style:italic;font-weight:600}
 #term-list button[aria-pressed=true]::before,#term-list button[aria-pressed=true]::after {content:"✦";font-size:.72em;margin:0 .8em}
 #term-list button:is(:hover,:focus-visible) {background:#9c512719;color:var(--accent);outline-offset:-2px}
-#subjects {padding:0;list-style:none}
+#subjects {display:grid}
+#subjects ul {padding:0;list-style:none}
 #subjects li {border-top:1px solid var(--rule);padding:.38em 0}
 #arcana[data-card=academics] .leaf {padding-block:1em}
 .imprint,.writing {width:min(100%,56ch);align-self:center;text-align:center}

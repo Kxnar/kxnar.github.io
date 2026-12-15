@@ -226,7 +226,7 @@
   .work-fan img {animation:ink-place .46s var(--settle);transition:filter .3s}
   .works img {transition:filter .3s,rotate .32s var(--settle)}
   .works a:is([aria-current],:hover,:focus-visible) img {rotate:-5deg}
-  .work-description>div,#subjects li,#societies,#term-pages {
+  .work-description>div,#subjects ul:not([inert]) li,#societies,#term-pages {
     animation:ink-rise .32s var(--settle) backwards
   }
   #subjects li:nth-child(2){animation-delay:25ms}
