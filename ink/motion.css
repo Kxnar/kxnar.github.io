@@ -220,7 +220,7 @@
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
   .leaf article {animation:ink-rise .42s var(--settle) calc(var(--deal) + .1s) backwards}
   .folio-top,.leaf h2 {animation:ink-part .5s var(--float) calc(var(--deal) + .15s) backwards}
-  .works a,.turn button,#arcana .folio-top a,#go-next,.legend a,.legend button,
+  .works a,.turn button,#arcana .folio-top a,.legend a,.legend button,
   #leave-ink,#society-toggle,.leaf p a,.visiting a {transition:color .22s ease}
   .work-fan a {transition:translate .42s var(--settle),transform .46s var(--settle)}
   .work-fan img {animation:ink-place .46s var(--settle);transition:filter .3s}

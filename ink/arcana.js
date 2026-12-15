@@ -138,10 +138,6 @@ KX.arcana = (() => {
       land();
       turnCard(turn.getAttribute('aria-pressed')!=='true');
     };
-    find('#go-next').onclick=()=>{
-      const i=deck.findIndex(card=>card[0]===active);
-      location.hash=deck[(i+1)%deck.length][0];
-    };
     find('#reveal-sky').onclick=()=>veil(!root.classList.contains('veiled'));
     // On compact screens keep one list open and return to the chosen work.
     const leaf=find('.leaf');
@@ -441,6 +437,14 @@ KX.arcana = (() => {
     }
     find('#reveal-sky').hidden=!home;
     caption(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
+    if(!home){
+      const index=deck.indexOf(card);
+      const back=find('#go-previous');
+      back.textContent=index===0?'← All cards':'← Previous';
+      // Colophon is outside the deck. Return to Letters, the last paper scroll.
+      back.href=index===0?'#home':index<0?'#blog':'#'+deck[index-1][0];
+      find('#go-next').href='#'+deck[index+1][0];
+    }
     find('.arc-key').textContent=card?card[1]+'  ·  '+card[3]:'Colophon';
     document.title=(card?.[3]||'Ink Edition')+' · Kenar Narayaka';
     all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==active);
