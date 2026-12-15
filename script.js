@@ -286,11 +286,14 @@
     if(id===current) show();
     else location.hash=id;
   }
-  window.addEventListener('hashchange',()=>{
+  let navigation=0;
+  window.addEventListener('hashchange',async ()=>{
+    const request=++navigation;
     const from=$('#arcana').dataset.card;
     const to=location.hash.slice(1).split('/')[0]||'home';
     if(ink() && from && from!==to && to!=='fractals' && from!=='fractals' && !document.querySelector('dialog[open]')){
-      dissolve('read',show);
+      if(!reducedMotion.matches)await KX.arcana.closeCaption();
+      if(request===navigation && ink())dissolve('read',show);
     } else show();
   });
   show();

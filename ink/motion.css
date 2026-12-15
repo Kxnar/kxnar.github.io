@@ -140,8 +140,16 @@
   .inscription {--part:.72s cubic-bezier(.65,0,.16,1) var(--caption) backwards}
   .inscription span {animation:ink-title var(--part)}
   .inscription::before,.inscription::after {
+    animation:ink-rules var(--part);
+  }
+  .opening .inscription::before,.opening .inscription::after {
     animation:ink-rules var(--part),ink-appear .18s ease-out var(--caption) backwards;
   }
+  .inscription.closing {--close:.32s cubic-bezier(.55,0,.35,1) forwards}
+  .inscription.closing span {animation:ink-title-close var(--close)}
+  .inscription.closing::before,.inscription.closing::after {animation:ink-rules-close var(--close)}
+  @keyframes ink-rules-close {from{translate:0 0}to{translate:var(--travel) 0}}
+  @keyframes ink-title-close {from{clip-path:inset(0 5px)}to{clip-path:inset(0 calc(50% + 5px))}}
   @keyframes ink-rules {from{translate:var(--travel) 0}to{translate:0 0}}
   @keyframes ink-title {from{clip-path:inset(0 calc(50% + 5px))}to{clip-path:inset(0 5px)}}
   @keyframes ink-part {from{clip-path:inset(-40% 50%)}to{clip-path:inset(-40% -6%)}}

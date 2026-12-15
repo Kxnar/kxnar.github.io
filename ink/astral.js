@@ -976,6 +976,7 @@ KX.astral=(()=>{
     const rect=card.getBoundingClientRect();
     const scene=preview.getBoundingClientRect();
     const x=rect.left-scene.left, y=rect.top-scene.top+rect.height/2;
+    if(!scene.width||!scene.height||!rect.width)return;
     const scale=Math.min(2,devicePixelRatio);
     preview.width=scene.width*scale;preview.height=scene.height*scale;
     const brush=preview.getContext('2d');
@@ -1127,11 +1128,9 @@ KX.astral=(()=>{
     field.width=overlay.width=cache.width=1;glints=[];
   }
   function leave(){
-    stop();
-    if(document.documentElement.dataset.design==='ink'){
-      location.hash='home';
-      requestAnimationFrame(()=>reach(document.querySelector('.hand [href="#fractals"]')));
-    }
+    // Let the route close the dialog and restore the spread in the same paint.
+    if(document.documentElement.dataset.design==='ink' && location.hash!=='#home')location.hash='home';
+    else stop();
   }
   function open(id){
     if(sky.open)return;

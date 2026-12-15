@@ -147,10 +147,16 @@ KX.arcana = (() => {
     };
     find('#reveal-sky').onclick=()=>veil(!root.classList.contains('veiled'));
   }
+  async function closeCaption(){
+    const title=find('.inscription');
+    title.classList.add('closing');
+    const wipe=title.firstChild.getAnimations().find(a=>a.animationName==='ink-title-close');
+    if(wipe)await wipe.finished.catch(()=>{}); // Interrupted by another navigation.
+  }
   function caption(text,href){
     const link=find('.caption');
     // Replay the rules when changing cards, keeping focus on the link.
-    if(link.hash===href && link.textContent===text && link.querySelector('.inscription'))return;
+    if(link.hash===href && link.textContent===text && link.querySelector('.inscription:not(.closing)'))return;
     link.href=href;
     const title=element('span',null,'inscription');
     title.append(element('span',text));
@@ -330,6 +336,8 @@ KX.arcana = (() => {
     veil(false);
     find('.spread').hidden=!home;
     find('.reading').hidden=home;
+    // Only measure the branch canvas after the spread is back in layout.
+    if(home && previous==='fractals')KX.astral.reach(find('.hand [href="#fractals"]'));
     // Leave the page open when changing terms or projects within a card.
     if(!home && active!==previous && active!=='fractals' &&
        matchMedia('(prefers-reduced-motion: no-preference)').matches){
@@ -363,5 +371,5 @@ KX.arcana = (() => {
       return;
     }
   });
-  return {open};
+  return {open,closeCaption};
 })();
