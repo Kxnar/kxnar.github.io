@@ -162,6 +162,23 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   #files {margin-bottom:.25em;}
 }
 @media(prefers-reduced-motion:no-preference){
+  /* Keep board gestures immediate while giving shell controls a short press. */
+  #term :is(a:not(#enter-ink),button:not(.tile),summary) {
+    transition:color .15s,background-color .15s,border-color .15s,scale .14s;
+  }
+  #term :is(a:not(#enter-ink),button:enabled:not(.tile),summary):active {
+    scale:.96;transition-duration:.06s;
+  }
+  #term,.bar,#controls,footer,#mode {transition:background-color .2s,color .2s,border-color .2s}
+  .page:not(.login),#games :is(.arcade,.play,dialog[open],#rules),details[open] p,
+  .project-list,.project-card,#module-list {animation:reveal .18s ease-out}
+  @supports (interpolate-size:allow-keywords) {
+    #term details::details-content {
+      interpolate-size:allow-keywords;overflow:clip;height:0;opacity:0;
+      transition:height .22s ease,opacity .16s,content-visibility .22s allow-discrete;
+    }
+    #term details[open]::details-content {height:auto;opacity:1}
+  }
   .cursor {animation:blink 1.1s step-end infinite;}
   @keyframes blink {50%{opacity:.1;}}
   #home.login .fetch {animation:reveal .22s .91s both;}

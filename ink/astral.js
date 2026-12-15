@@ -1051,8 +1051,12 @@ KX.astral=(()=>{
     const old=lastPlate;
     lastPlate=null;
     if(paused || reduced.matches){old.remove();return}
-    fading=old.animate([{opacity:1},{opacity:0}],{duration:410,easing:'ease-out'});
-    fading.onfinish=fading.oncancel=()=>old.remove();
+    const fade=old.animate([{opacity:1},{opacity:0}],{duration:410,easing:'ease-out'});
+    fading=fade;
+    fade.onfinish=fade.oncancel=()=>{
+      old.remove();
+      if(fading===fade)fading=null;
+    };
   }
   function display(job,result){
     retainSharp(job);
@@ -1218,7 +1222,7 @@ KX.astral=(()=>{
       }
       return true;
     }
-    if(preview){
+    if(preview && !stepZoom){
       refineTimer=setTimeout(()=>{
         moving=false;
         if(paused)paint();
@@ -1248,25 +1252,45 @@ KX.astral=(()=>{
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
   function change(next){
-    cancelAnimationFrame(moveFrame);moveFrame=null;moving=false;
+    cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     previewBudget=36000;deepBudget=8000;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
     const [id,title,cx,cy,span]=windows[idx];
-    if(cached && view.id!==id && !paused && !reduced.matches){
-      fading?.cancel();
+    if(cached && !paused && !reduced.matches){
+      // Snapshot the visible blend if another selection interrupts a fade.
+      const old=fading?.effect.target;
       lastPlate=document.createElement('canvas');
       lastPlate.setAttribute('aria-hidden','true');
       lastPlate.style.pointerEvents='none';
       lastPlate.width=field.width;
       lastPlate.height=field.height;
-      lastPlate.getContext('2d').drawImage(field,0,0);
+      const brush=lastPlate.getContext('2d');
+      brush.drawImage(field,0,0);
+      if(old?.isConnected){
+        brush.globalAlpha=Number(getComputedStyle(old).opacity);
+        brush.drawImage(old,0,0,field.width,field.height);
+        old.remove();
+        fading.cancel();
+      }
       field.after(lastPlate);
-      skyName.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],
-        {duration:280,easing:'ease-out'});
+    }
+    if(previousView && previousView.id!==id && !paused && !reduced.matches){
+      // Let the number and title leave as one. Only the live label is announced.
+      const label=skyName.parentElement;
+      const old=label.cloneNode(true);
+      old.removeAttribute('aria-live');
+      old.setAttribute('aria-hidden','true');
+      for(const child of old.children)child.removeAttribute('id');
+      label.after(old);
+      const exit=old.animate([{opacity:getComputedStyle(label).opacity},{opacity:0,translate:'0 -5px'}],
+        {duration:150,easing:'ease-in'});
+      exit.onfinish=exit.oncancel=()=>old.remove();
+      label.animate([{opacity:0,translate:'0 6px'},{opacity:1,translate:'none'}],
+        {duration:240,delay:95,fill:'backwards',easing:'ease-out'});
     }
     view={id,cx,cy,span,zoom:1};
-    field.setAttribute('aria-label',title+' fractal. Drag to move, pinch or scroll to zoom.');
+    field.setAttribute('aria-label',title+' fractal. Drag to move. Pinch, scroll or press plus or minus to zoom.');
     skyName.textContent=title;
     skyCount.textContent=String(idx+1).padStart(2,'0')+'  /  '+windows.length;
     btnOut.disabled=false;
@@ -1411,6 +1435,10 @@ KX.astral=(()=>{
     skyMotion.textContent=paused?'Resume':'Pause';
     if(!paused){previous=performance.now();frame=requestAnimationFrame(animate)}
     else if(sky.open && view) {
+      fading?.cancel();
+      for(const label of sky.querySelectorAll('.sky-switch>div')){
+        for(const animation of label.getAnimations())animation.cancel();
+      }
       for(const v of edges)v.born=Math.min(v.born,time-2000);
       paint();
     }
@@ -1435,11 +1463,12 @@ KX.astral=(()=>{
     }
   }
 
-  function move(x,y,dx,dy,factor=1){
+  const minZoom=.42,maxZoom=1e100;
+  const clampZoom=z=>Math.min(maxZoom,Math.max(minZoom,z));
+  let stepZoom;
+  function updateView(x,y,dx,dy,zoom){
     glints=[];
     const geometry=view.id==='tree'||view.id==='sierpinski'||view.id==='fern';
-    const limit=1e100;
-    const zoom=Math.min(limit,Math.max(.42,view.zoom*factor));
     const size=view.span*view.zoom/zoom;
     const d=Math.min(width,height);
     const mx=((x-width/2)*(view.span-size)-dx*view.span)/d;
@@ -1454,16 +1483,41 @@ KX.astral=(()=>{
       view.cx+=mx;view.cy+=my;
     }
     view.span=size;view.zoom=zoom;
-    const atMax=zoom>=limit,atMin=zoom<=.42;
+    const atMax=zoom===maxZoom,atMin=zoom===minZoom;
+    // Disabling a focused button would send subsequent shortcuts to the page.
+    if((atMax && document.activeElement===btnIn)||(atMin && document.activeElement===btnOut)){
+      $('#sky-reset').focus({preventScroll:true});
+    }
     if(btnIn.disabled!==atMax)btnIn.disabled=atMax;
     if(btnOut.disabled!==atMin)btnOut.disabled=atMin;
+  }
+  function renderMove(now){
+    moveFrame=null;
+    if(stepZoom){
+      const {from,to,start}=stepZoom;
+      const t=paused||reduced.matches?1:Math.min(1,Math.max(0,now-start)/180);
+      // Interpolate magnification in log space, even at deep zoom.
+      const zoom=t===1?to:from*(to/from)**(1-(1-t)**3);
+      updateView(width/2,height/2,0,0,zoom);
+      if(t===1)stepZoom=null;
+      else moveFrame=requestAnimationFrame(renderMove);
+    }
+    if(!draw())showCache();
+  }
+  function requestMove(){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
-    if(moveFrame!=null)return;
     moving=true;
-    moveFrame=requestAnimationFrame(()=>{
-      moveFrame=null;
-      if(!draw())showCache();
-    });
+    moveFrame??=requestAnimationFrame(renderMove);
+  }
+  function move(x,y,dx,dy,factor=1){
+    stepZoom=null;
+    updateView(x,y,dx,dy,clampZoom(view.zoom*factor));
+    requestMove();
+  }
+  function zoomBy(factor){
+    const to=clampZoom((stepZoom?.to??view.zoom)*factor);
+    stepZoom={from:view.zoom,to,start:performance.now()};
+    requestMove();
   }
   let dragged=false;
   function gesture(){
@@ -1500,8 +1554,8 @@ KX.astral=(()=>{
     e.preventDefault();
     move(e.clientX,e.clientY,0,0,Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.002))));
   },{passive:false});
-  $('#sky-in').onclick=()=>move(width/2,height/2,0,0,1.65);
-  $('#sky-out').onclick=()=>move(width/2,height/2,0,0,1/1.65);
+  btnIn.onclick=()=>zoomBy(1.65);
+  btnOut.onclick=()=>zoomBy(1/1.65);
   $('#sky-reset').onclick=()=>change(idx);
   $('#sky-motion').onclick=()=>motion(!paused);
   $('#prev-plate').onclick=()=>change(idx-1);
@@ -1567,7 +1621,7 @@ KX.astral=(()=>{
     fading?.cancel();fading=null;
     lastPlate?.remove();lastPlate=null;
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
-    cancelAnimationFrame(moveFrame);moveFrame=null;moving=false;
+    cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     worker?.terminate();worker=null;
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
@@ -1621,6 +1675,11 @@ KX.astral=(()=>{
     if(e.target.closest?.('a[href="#fractals"],#open-sky'))KX.fieldGPU?.start();
   },{passive:true});
   window.addEventListener('resize',resize);
+  reduced.addEventListener('change',()=>{
+    if(!sky.open||!reduced.matches)return;
+    if(passage.length)settle();
+    if(sky.open)motion(true);
+  });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&passage.length)settle();
   });

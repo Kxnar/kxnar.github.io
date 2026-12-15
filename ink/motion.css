@@ -96,7 +96,7 @@
   }
   .phases svg {animation:moon-out .65s var(--settle) 1.06s backwards}
   @keyframes moon-out {from{opacity:0;transform:translateX(55%)}}
-  #leave-ink,.timezone,.legend>a:first-child,#reveal-sky {
+  #leave-ink,.timezone,.legend>a:first-child,.opening #reveal-sky {
     animation:ink-appear .44s ease-out 1.09s backwards;
   }
   .phases > span {
@@ -122,14 +122,14 @@
     98%,100% {stroke-dashoffset:1}
   }
   @keyframes moonlight {to{fill:#fff6ce;filter:drop-shadow(0 0 5px #ffce70)}}
-  .binary {transition:opacity .4s}
+  .terminal-bits {transition:opacity .4s}
   .terminal-label::after {animation:blink 1.2s steps(1) infinite}
-  .binary i:nth-child(3n+1),.binary i:nth-child(5n) {
+  .terminal-bits i:nth-child(3n+1),.terminal-bits i:nth-child(5n) {
     animation:bit-flux 6.1s steps(1) var(--delay) infinite;
   }
-  .binary span {transform-origin:left;animation:bit-creep 7s steps(4) infinite alternate}
-  .binary span:nth-child(2n) {animation-delay:-4.3s}
-  .binary span:nth-child(3n) {animation-delay:-2.1s}
+  .terminal-bits span {transform-origin:left;animation:bit-creep 7s steps(4) infinite alternate}
+  .terminal-bits span:nth-child(2n) {animation-delay:-4.3s}
+  .terminal-bits span:nth-child(3n) {animation-delay:-2.1s}
   @keyframes bit-flux {
     0%,68%,100% {opacity:.28}
     31%,82% {opacity:.82}
@@ -141,21 +141,20 @@
   /* Keep the rhythm on a return from a reading, without waiting for the frame. */
   #arcana {--deal:0s;--caption:.12s}
   #arcana.opening {--deal:.72s;--caption:1.28s}
-  .inscription {--part:.72s cubic-bezier(.65,0,.16,1) var(--caption) backwards}
-  .inscription span {animation:ink-title var(--part)}
-  .inscription::before,.inscription::after {
-    animation:ink-rules var(--part);
+  /* The mask and the two rules reverse together, even mid-reveal. */
+  .inscription {--wipe:.72s cubic-bezier(.65,0,.16,1) var(--caption)}
+  .inscription.closing {--wipe:.24s cubic-bezier(.55,0,.35,1)}
+  .inscription span {clip-path:inset(0 5px);transition:clip-path var(--wipe)}
+  .inscription::before,.inscription::after {translate:0 0;transition:translate var(--wipe)}
+  .inscription.closing span {clip-path:inset(0 calc(50% + 5px))}
+  .inscription.closing::before,.inscription.closing::after {translate:var(--travel) 0}
+  @starting-style {
+    .inscription span {clip-path:inset(0 calc(50% + 5px))}
+    .inscription::before,.inscription::after {translate:var(--travel) 0}
   }
   .opening .inscription::before,.opening .inscription::after {
-    animation:ink-rules var(--part),ink-appear .18s ease-out var(--caption) backwards;
+    animation:ink-appear .18s ease-out var(--caption) backwards;
   }
-  .inscription.closing {--close:.32s cubic-bezier(.55,0,.35,1) forwards}
-  .inscription.closing span {animation:ink-title-close var(--close)}
-  .inscription.closing::before,.inscription.closing::after {animation:ink-rules-close var(--close)}
-  @keyframes ink-rules-close {from{translate:0 0}to{translate:var(--travel) 0}}
-  @keyframes ink-title-close {from{clip-path:inset(0 5px)}to{clip-path:inset(0 calc(50% + 5px))}}
-  @keyframes ink-rules {from{translate:var(--travel) 0}to{translate:0 0}}
-  @keyframes ink-title {from{clip-path:inset(0 calc(50% + 5px))}to{clip-path:inset(0 5px)}}
   @keyframes ink-part {from{clip-path:inset(-40% 50%)}to{clip-path:inset(-40% -6%)}}
   .mast h1 {animation:ink-part .8s var(--float) calc(var(--deal) + .17s) backwards}
   .mast p {animation:ink-part .75s var(--float) calc(var(--deal) + .31s) backwards}
@@ -212,7 +211,7 @@
   .sky .spark:nth-child(3n+1) {animation-delay:-1.7s}
   .sky .spark:nth-child(4n) {animation-delay:-3s}
   /* Freeze the moving artwork under the lens, but allow a new page to finish its entrance. */
-  html:has(#astral[open]) #arcana :is(.binary span,.binary i,.sky .spark,.dial,.orbit svg,
+  html:has(#astral[open]) #arcana :is(.terminal-bits span,.terminal-bits i,.sky .spark,.dial,.orbit svg,
     .phases circle,.phases .branches path,.phases > span) {animation-play-state:paused}
   html:has(#astral[open]) #arcana :is(.orbit,.jewel) {animation-play-state:running,paused,paused}
   .seal {transition:translate .36s var(--settle),rotate .42s var(--settle),filter .35s ease}
@@ -220,19 +219,43 @@
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
   .leaf article {animation:ink-rise .42s var(--settle) calc(var(--deal) + .1s) backwards}
   .folio-top,.leaf h2 {animation:ink-part .5s var(--float) calc(var(--deal) + .15s) backwards}
-  .works a,.turn button,#arcana .folio-top a,.legend a,.legend button,
-  #leave-ink,#society-toggle,.leaf p a,.visiting a {transition:color .22s ease}
-  .work-fan a {transition:translate .42s var(--settle),transform .46s var(--settle)}
+  .folio-top a,.legend a,.legend button,.leaf a,.leaf button {
+    transition:color .18s,opacity .18s,scale .16s;
+  }
+  #arcana :is(.reading button:enabled,.folio-top a,.legend a,.legend button,.works a,.work-fan a,.phases):active {
+    scale:.96;
+  }
+  #reveal-sky {
+    transition:visibility .22s,opacity .22s,color .18s,scale .16s;
+  }
+  #arcana:not([data-card=home]) #reveal-sky {opacity:0}
+  #reveal-sky span {transition:opacity .18s,translate .26s var(--float),visibility .26s}
+  #reveal-sky span[aria-hidden=true] {opacity:0;translate:0 4px}
+  .terminal-label,.phases {transition:color .18s,text-shadow .18s,scale .16s}
+  .phases svg {transition:fill .18s,filter .18s}
+  #term-picker::after {transition:rotate .22s var(--settle),margin-bottom .22s}
+  /* Keep the old term legible until its replacement starts to arrive. */
+  #term-picker span,#subjects ul {
+    transition:opacity .2s ease-out .09s,visibility 0s .09s;
+  }
+  #term-picker span[inert],#subjects ul[inert] {
+    opacity:0;transition:opacity .12s,visibility 0s .12s;
+  }
+  #term-list button {transition:color .15s,background-color .15s,scale .16s}
+  .leaf .work-description h2 {animation:none}
+  .work-fan a {transition:translate .42s var(--settle),transform .46s var(--settle),scale .16s}
   .work-fan img {animation:ink-place .46s var(--settle);transition:filter .3s}
   .works img {transition:filter .3s,rotate .32s var(--settle)}
   .works a:is([aria-current],:hover,:focus-visible) img {rotate:-5deg}
-  .work-description>div,#subjects ul:not([inert]) li,#societies,#term-pages {
+  .work-description>div,#societies,#term-pages {
     animation:ink-rise .32s var(--settle) backwards
   }
-  #subjects li:nth-child(2){animation-delay:25ms}
-  #subjects li:nth-child(3){animation-delay:50ms}
-  #subjects li:nth-child(4){animation-delay:75ms}
-  #subjects li:nth-child(5){animation-delay:100ms}
+  #subjects li {transition:translate .32s var(--settle)}
+  #subjects ul[inert] li {translate:0 8px;transition-delay:.12s}
+  #subjects li:nth-child(2){transition-delay:25ms}
+  #subjects li:nth-child(3){transition-delay:50ms}
+  #subjects li:nth-child(4){transition-delay:75ms}
+  #subjects li:nth-child(5){transition-delay:100ms}
   /* Move the print, the live card fan and the lists on the same beat.
      CSS transitions can reverse mid-turn without restarting the deal. */
   @media(max-width:620px), (max-height:570px) and (orientation:landscape) {
@@ -253,9 +276,8 @@
     }
     .arms {transition:width var(--fold),bottom var(--fold),transform var(--fold)}
     .gate::before {transition:scale var(--fold),opacity .35s ease}
-    .college-info,.module-heading,#society-toggle {transition:margin var(--fold),color .22s ease}
+    .college-info,.module-heading,#society-toggle {transition:margin var(--fold),color .18s,scale .16s}
     .college:has([aria-expanded=true],#societies:not([hidden])) .arms {transform:rotateY(360deg)}
-    .module-heading:has([aria-expanded=false]) + .fold #subjects li {animation:none}
   }
   #turn-card .card-faces {transition:transform .65s cubic-bezier(.48,.02,.22,1)}
 
@@ -264,7 +286,7 @@
   .drawing .spread {
     position:absolute;inset:0;z-index:4;clip-path:none;transition:none;
   }
-  .drawing .sky::after {transition:background-color .42s}
+  .sky::after {transition:background-color .42s}
   .drawing .caption {animation:ink-hush 1.2s both}
   @keyframes ink-hush {30%,70%{opacity:0}}
   .drawing .mast,.drawing .hand,.drawing #tendrils,.drawing .about-tag {
@@ -330,8 +352,14 @@
   .drawing #turn-card .card-faces {visibility:hidden}
   .drawing #turn-card>span:last-child {animation:ink-appear .22s ease-out 1.08s backwards}
 
-  #term-list:popover-open {animation:ink-menu .22s var(--settle)}
-  @keyframes ink-menu {from{opacity:0;transform:scale(.96)}}
+  #term-list {
+    opacity:0;transform:scale(.97);pointer-events:none;
+    transition:opacity .14s,transform .18s var(--settle),display .18s allow-discrete,overlay .18s allow-discrete;
+  }
+  #term-list:popover-open {opacity:1;transform:none;pointer-events:auto}
+  @starting-style {
+    #term-list:popover-open {opacity:0;transform:scale(.97)}
+  }
   @keyframes ink-appear {from{opacity:0}to{opacity:1}}
   @keyframes ink-rise {from{opacity:0;translate:0 12px}}
   @keyframes ink-centre {from{visibility:hidden;opacity:0;transform:perspective(900px) rotateY(-56deg) scale(.68)}}

@@ -371,7 +371,9 @@ window.KX = window.KX || {};
 
   function go(i) {
     index = ((i % FRACTALS.length) + FRACTALS.length) % FRACTALS.length;
-    paint(); // deliberately synchronous — swaps are instant, no fade, no preview
+    // A shell command may select a plate before the carousel is visible.
+    if (art && art.clientWidth && KX.crossfade) KX.crossfade(paint);
+    else paint();
   }
 
   function next() { go(index + 1); }

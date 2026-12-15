@@ -172,13 +172,16 @@
   const mobile=matchMedia('(max-width:620px)');
   const smallReading=matchMedia('(max-width:620px), (max-height:570px) and (orientation:landscape)');
   KX.mobileGroup=heading=>{
-    const compact=heading.closest('#term')?mobile:smallReading;
+    const terminal=heading.closest('#term');
+    const compact=terminal?mobile:smallReading;
     const label=heading.textContent;
     const button=document.createElement('button');
     button.className='group-toggle';
     button.textContent=label;
     button.setAttribute('aria-expanded','false');
-    button.onclick=()=>button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
+    const toggle=()=>button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
+    // Ink has a reversible fold. Shell groups switch display immediately.
+    button.onclick=terminal?()=>KX.crossfade(toggle):toggle;
     function update(){
       heading.replaceChildren(compact.matches?button:label);
     }
@@ -196,15 +199,16 @@
       const btn = document.createElement('button');
       btn.textContent = tag+' '+matches.length;
       btn.setAttribute('aria-pressed',tag==='all');
-      btn.onclick = () => {
-        all('#filters button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
-        cards.forEach(c=>c.hidden=!matches.includes(c));
-        all('.project-list').forEach(group=>{
-          group.previousElementSibling.hidden=group.hidden=!group.querySelector('.project-card:not([hidden])');
-        });
-      };
+      btn.onclick=()=>KX.crossfade(()=>selectFilter(btn,matches));
       $('#filters').append(btn);
     });
+    function selectFilter(btn,matches){
+      all('#filters button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
+      cards.forEach(c=>c.hidden=!matches.includes(c));
+      all('.project-list').forEach(group=>{
+        group.previousElementSibling.hidden=group.hidden=!group.querySelector('.project-card:not([hidden])');
+      });
+    }
   }
   function modules(){
     let term;
@@ -251,6 +255,8 @@
       }
     });
   }
+  // Keep the previous content visible while the replacement takes its place.
+  KX.crossfade=update=>dissolve('read',update);
   function switchEdition(next) {
     const root=document.documentElement;
     const quill=$('#enter-ink');
@@ -310,16 +316,21 @@
     const request=++navigation;
     const from=$('#arcana').dataset.card;
     const to=location.hash.slice(1).split('/')[0]||'home';
-    if(ink() && from && from!==to && to!=='fractals' && from!=='fractals' && !document.querySelector('dialog[open]')){
+    const inInk=ink();
+    const dialog=document.querySelector('dialog[open]');
+    const reading=inInk && from && from!==to && to!=='fractals' && !dialog;
+    const project=inInk && from==='projects' && to===from && !dialog;
+    const shell=!inInk && current!==to && to!=='ink' && !dialog;
+    if(reading && from==='home' && to==='profile'){
       // The Fool turns in place across both scenes, with the same caption.
-      if(from==='home' && to==='profile'){
-        transition?.skipTransition();
-        show();
-        return;
-      }
-      if(!reducedMotion.matches)await KX.arcana.closeCaption();
-      if(request===navigation && ink())dissolve('read',show);
-    } else show();
+      transition?.skipTransition();
+      show();
+      return;
+    }
+    if(!reading && !project && !shell){show();return}
+    const currentRequest=()=>request===navigation && ink()===inInk;
+    if(reading && !reducedMotion.matches)await KX.arcana.closeCaption();
+    if(currentRequest())KX.crossfade(()=>{if(currentRequest())show()});
   });
   show();
 

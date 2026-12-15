@@ -40,7 +40,7 @@ KX.arcana = (() => {
   function decorations(){
     // Encode the prompt in broken rows that taper into the corner of the frame.
     const bits=Array.from('ssh guest@kxnar',c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('');
-    const binary=find('.binary');
+    const binary=find('.terminal-bits');
     const lengths=[20,14,17,9,6,8,4,2,3,1];
     lengths.forEach((length,row)=>{
       const line=element('span');
@@ -168,14 +168,18 @@ KX.arcana = (() => {
   async function closeCaption(){
     const title=find('.inscription');
     title.classList.add('closing');
-    const wipe=title.firstChild.getAnimations().find(a=>a.animationName==='ink-title-close');
+    const wipe=title.firstChild.getAnimations().find(a=>a.transitionProperty==='clip-path');
     if(wipe)await wipe.finished.catch(()=>{}); // Interrupted by another navigation.
   }
   function caption(text,href){
     const link=find('.caption');
     // Replay the rules when changing cards, keeping focus on the link.
     link.href=href;
-    if(link.textContent===text && link.querySelector('.inscription:not(.closing)'))return;
+    const current=link.querySelector('.inscription');
+    if(current && current.textContent===text){
+      current.classList.remove('closing');
+      return;
+    }
     const title=element('span',null,'inscription');
     title.append(element('span',text));
     link.replaceChildren(title);
@@ -183,17 +187,20 @@ KX.arcana = (() => {
   async function veil(on){
     setVeil(on);
     const title=find('.inscription');
-    await closeCaption();
+    const text=on?'The Star':'The Fool';
+    if(title.textContent!==text)await closeCaption();
     if(!title.isConnected || root.classList.contains('veiled')!==on)return;
-    caption(on?'The Star':'The Fool',on?'#fractals':'#profile');
+    caption(text,on?'#fractals':'#profile');
   }
   function setVeil(on){
     if(root.classList.contains('veiled')===on)return;
     if(on)root.classList.remove('opening');
     root.classList.toggle('veiled',on);
     find('.spread').inert=on;
-    find('#reveal-sky').setAttribute('aria-pressed',on);
-    find('#reveal-sky').textContent=on?'Reveal cards':'Veil cards';
+    const toggle=find('#reveal-sky');
+    toggle.setAttribute('aria-pressed',on);
+    toggle.firstElementChild.setAttribute('aria-hidden',on);
+    toggle.lastElementChild.setAttribute('aria-hidden',!on);
   }
 
   // Follow the terminal groups for ordering, headings and public links.
@@ -244,6 +251,8 @@ KX.arcana = (() => {
         links.append(a);
       });
     }
+    // Back from the viewer can restore the very same work.
+    if(list.querySelector('[aria-current]')?.hash==='#projects/'+works[index].slug)return;
     all('.works a').forEach((a,i)=>{
       if(i===index)a.setAttribute('aria-current','true');
       else a.removeAttribute('aria-current');
@@ -352,12 +361,12 @@ KX.arcana = (() => {
     find('#next-term').onclick=()=>term(selectedTerm+1);
     const activities=find('#societies');
     for(const item of document.querySelectorAll('#academics li')) activities.append(item.cloneNode(true));
-    find('#society-toggle').onclick=()=>{
+    find('#society-toggle').onclick=()=>KX.crossfade(()=>{
       closeGroups();
       activities.hidden=!activities.hidden;
       find('#term-pages').hidden=!activities.hidden;
       find('#society-toggle').textContent=activities.hidden?'Extracurriculars':'Back to my subjects';
-    };
+    });
     term(0);
   }
 
@@ -428,14 +437,13 @@ KX.arcana = (() => {
     setVeil(false);
     spread.hidden=!home && !draw;
     find('.reading').hidden=home;
-    // Leave the page open when changing terms or projects within a card.
-    if(!home && !draw && active!==previous && !reduced.matches){
+    // Only unroll new paper. Between readings the sheet stays under the controls.
+    if(!home && !draw && (entering||previous==='home') && !reduced.matches){
       find('.scroll').animate([
         {clipPath:'inset(0 50%)',transform:'scale(.96)'},
         {clipPath:'inset(-4% -5% -5%)',transform:'none'}
       ],{duration:560,delay:entering?690:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
     }
-    find('#reveal-sky').hidden=!home;
     caption(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
     if(!home){
       const index=deck.indexOf(card);
