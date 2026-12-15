@@ -106,9 +106,9 @@ html:has(#astral[open]) {overflow:hidden}
   #astral #sky-name {font-size:25px}
 }
 @media(prefers-reduced-motion:no-preference) {
-  #astral[open] {animation:unseal .86s cubic-bezier(.22,.65,.25,1) both}
-  #astral[open]::backdrop {animation:veil-sky .8s ease both}
-  #astral[open] .sky-bottom {animation:veil-sky 1.2s ease both}
+  #astral[open] {animation:unseal .22s cubic-bezier(.22,.65,.25,1) both}
+  #astral[open]::backdrop {animation:veil-sky .22s ease both}
+  #astral[open] .sky-bottom {animation:veil-sky .35s ease both}
   @keyframes unseal {from{clip-path:circle(1% at 50% 50%)}to{clip-path:circle(74% at 50% 50%)}}
   @keyframes veil-sky {from{opacity:0}to{opacity:1}}
 }

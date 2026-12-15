@@ -33,12 +33,17 @@
       if (location.hash !== '#ink' && localStorage.getItem('design') === 'terminal') document.documentElement.dataset.design = 'terminal';
       if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
     } catch {}
+    if (document.documentElement.dataset.design === 'ink' && /^#fractals?$/.test(location.hash) && navigator.gpu) {
+      window.KX = window.KX || {};
+      KX.gpuWarm = navigator.gpu.requestAdapter().then(a => a && a.requestDevice()).catch(() => null);
+    }
   </script>
   <script defer src="portrait.js"></script>
   <script defer src="fractals.js"></script>
   <link rel="stylesheet" href="games/games.css">
   <script defer src="games/games.js"></script>
   <link rel="stylesheet" href="ink/astral.css">
+  <script defer src="ink/astral-gpu.js"></script>
   <script defer src="ink/astral.js"></script>
   <link rel="stylesheet" href="ink/castle.css">
   <script defer src="ink/arcana.js"></script>
