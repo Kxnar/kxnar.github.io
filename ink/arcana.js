@@ -283,7 +283,7 @@ KX.arcana = (() => {
       links.append(explore,source.cloneNode(true));
       text.append(links);
     }else if(source){
-      const a=element('a',slug==='fracta'?'Watch the film ↗':'View project ↗');
+      const a=element('a',slug==='fracta'?'Watch the film ↗':'View project');
       a.href=source.href;
       a.target='_blank';
       a.rel='noopener';
