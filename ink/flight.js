@@ -1,11 +1,10 @@
-// The feather is part of the real Ink button even while flying.
+// Fly the Ink link itself so the landing spot never leaves an invisible target.
 // Coordinates are the position of the nib, in viewport pixels.
 (() => {
   'use strict';
   const term=document.getElementById('term');
-  const button=document.getElementById('enter-ink');
-  const feather=button.querySelector('.quill');
-  const sparks=button.querySelector('.pen-sparks');
+  const quill=document.getElementById('enter-ink');
+  const feather=quill.querySelector('.quill');
   const scroll=document.getElementById('scroll');
   const trail=document.createElement('canvas');
   trail.id='quill-trail';
@@ -22,9 +21,9 @@
   // Soft, looping paths through the open part of the window. The controls
   // beneath it are kept clear even when the terminal is quite short.
   function course(){
-    const box=button.getBoundingClientRect();
-    size=feather.offsetWidth;
-    home={x:box.left+feather.offsetLeft+size*.08,y:box.top+feather.offsetTop+size*.93};
+    const box=quill.offsetParent.getBoundingClientRect();
+    size=quill.offsetWidth;
+    home={x:box.left+quill.offsetLeft+size*.08,y:box.top+quill.offsetTop+size*.93};
     const area=scroll.getBoundingClientRect();
     const reach=Math.max(size,Math.min(innerWidth*.19,88));
     const left=area.left+18,top=area.top+reach;
@@ -88,7 +87,7 @@
     const distance=Math.hypot(box.x+box.width/2-pointer.x,box.y+box.height/2-pointer.y);
     const close=now-pointer.at<2000 ? Math.max(0,Math.min(1,(distance-48)/90)) : 1;
     const hovered=feather.matches(':hover')&&now-pointer.at<2400;
-    const pace=pressed||hovered?0:close;
+    const pace=pressed||hovered||quill.matches(':focus-visible') ? 0 : close;
     elapsed+=dt*pace;
     const t=Math.min(1,elapsed/(innerWidth<720?11800:15600));
     const eased=t-Math.sin(t*Math.PI*2)*.047;
@@ -98,13 +97,13 @@
     const x=f.x,y=f.y+bob*6;
     const tilt=(Math.sin(elapsed*.00164)*17+bob*5)*lift;
     const scale=1+lift*(Math.max(1,Math.min(innerWidth*.19,88)/size)-1);
-    feather.style.translate=sparks.style.translate=(x-home.x)+'px '+(y-home.y)+'px';
-    feather.style.transform='rotate('+tilt+'deg) scale('+scale+')';
+    quill.style.translate=(x-home.x)+'px '+(y-home.y)+'px';
+    quill.style.transform='rotate('+tilt+'deg) scale('+scale+')';
     dust(x,y,now,pace>.1);
     if(t>=1){
       lap++;
-      dock();
-      timer=setTimeout(launch,3200);
+      elapsed=0;
+      points=course();
     }
   }
   function dock(){
@@ -113,14 +112,14 @@
     started=false;
     motes.length=stroke.length=0;
     trail.width=trail.height=1;
-    button.classList.remove('flying');
-    feather.style.translate=sparks.style.translate=feather.style.transform='';
+    quill.classList.remove('flying');
+    quill.style.translate=quill.style.transform='';
   }
   function launch(){
     if(started||reduced.matches||document.hidden||document.documentElement.dataset.design==='ink'||
       term.dataset.page==='games'||scroll.clientHeight<180||document.querySelector('dialog[open]')||
       document.activeElement===document.getElementById('cmd'))return;
-    if(pressed||button.matches(':focus-visible')){
+    if(pressed||quill.matches(':focus-visible')){
       timer=setTimeout(launch,800);
       return;
     }
@@ -130,17 +129,17 @@
     ctx.scale(dpi,dpi);
     points=course();
     previous=performance.now();elapsed=0;
-    button.classList.add('flying');
+    quill.classList.add('flying');
     animation=requestAnimationFrame(glide);
   }
   function restart(){
     dock();
-    timer=setTimeout(launch,2000);
+    timer=setTimeout(launch,360);
   }
   document.addEventListener('pointermove',event=>{
     pointer.x=event.clientX;pointer.y=event.clientY;pointer.at=performance.now();
   },{passive:true});
-  button.addEventListener('pointerdown',()=>{pressed=true});
+  quill.addEventListener('pointerdown',()=>{pressed=true});
   for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>{pressed=false});
   document.getElementById('cmd').addEventListener('focus',dock);
   document.getElementById('cmd').addEventListener('blur',restart);

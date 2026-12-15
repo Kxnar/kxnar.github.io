@@ -25,6 +25,7 @@
 
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="ink/ink.css">
+  <link rel="stylesheet" href="ink/motion.css">
   <script>
     if (location.hash === '#ink') document.documentElement.dataset.design='ink';
     try {
@@ -48,12 +49,11 @@
     <header class="bar">
       <a href="#home" class="host" aria-label="Return home"><span data-icon="terminal"></span>guest@kxnar<span id="path">:~</span></a>
       <span class="session"><span data-icon="lock"></span> ssh · kxnar.github.io</span>
-      <div class="editions">
-        <button id="enter-ink" type="button"><span class="ink-ticket">Ink edition</span>
-          <span class="quill" aria-hidden="true"></span>
-          <span class="pen-sparks" aria-hidden="true">✧</span></button>
-        <button id="theme-toggle" title="Switch theme"></button>
-      </div>
+      <a id="enter-ink" href="#ink" aria-label="Enter Ink edition">
+        <span class="quill" aria-hidden="true"></span>
+        <span class="pen-sparks" aria-hidden="true">✧</span>
+      </a>
+      <button id="theme-toggle" title="Switch theme"></button>
     </header>
     <div id="scroll">
       <a class="parent" href="#home">← cd ~</a>
@@ -440,7 +440,13 @@
           <div class="leaf" tabindex="-1">
             <article data-leaf="profile" class="biography">
               <figure class="historic">
-                <button id="turn-card"><img alt="The Fool by Pamela Colman Smith"><span>Turn the card</span></button>
+                <button id="turn-card" aria-pressed="false">
+                  <span class="card-faces">
+                    <img class="front" loading="lazy" alt="The Fool by Pamela Colman Smith">
+                    <img class="reverse" loading="lazy" alt="The Fool from Lord of Mysteries" aria-hidden="true">
+                  </span>
+                  <span>Turn the card</span>
+                </button>
               </figure>
               <div>
                 <h2>Kenar Narayaka</h2>

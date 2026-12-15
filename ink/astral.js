@@ -187,6 +187,16 @@ KX.astral=(()=>{
     ctx.drawImage(cache,(width-w)/2+(cached.cx-view.cx)*scale,
       (height-h)/2+(cached.cy-view.cy)*scale,w,h);
   }
+  // Keep the previous plate visible until the worker delivers the next one.
+  let lastPlate, fading;
+  function fadePrevious(){
+    if(!lastPlate)return;
+    const old=lastPlate;
+    lastPlate=null;
+    if(paused || reduced.matches){old.remove();return}
+    fading=old.animate([{opacity:1},{opacity:0}],{duration:410,easing:'ease-out'});
+    fading.onfinish=fading.oncancel=()=>old.remove();
+  }
   function complete(job,result){
     inFlight=false;
     if(!sky.open)return;
@@ -194,6 +204,7 @@ KX.astral=(()=>{
       cache.width=job.w;cache.height=job.h;
       cache.getContext('2d').putImageData(new ImageData(result,job.w,job.h),0,0);
       cached=job;showCache();
+      fadePrevious();
       if(job.request===request&&!paused)lightPoints(job,result);
     }
     if(queued)dispatch(queued);
@@ -215,6 +226,18 @@ KX.astral=(()=>{
   function change(next){
     idx=(next+windows.length)%windows.length;
     const [id,title,cx,cy,span]=windows[idx];
+    if(cached && view.id!==id && !paused && !reduced.matches){
+      fading?.cancel();
+      lastPlate=document.createElement('canvas');
+      lastPlate.setAttribute('aria-hidden','true');
+      lastPlate.style.pointerEvents='none';
+      lastPlate.width=field.width;
+      lastPlate.height=field.height;
+      lastPlate.getContext('2d').drawImage(field,0,0);
+      field.after(lastPlate);
+      $('#sky-name').animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],
+        {duration:280,easing:'ease-out'});
+    }
     view={id,cx,cy,span,zoom:1};
     field.setAttribute('aria-label',title+' fractal. Drag to move, pinch or scroll to zoom.');
     $('#sky-name').textContent=title;
@@ -441,6 +464,8 @@ KX.astral=(()=>{
   function stop(){
     if(!sky.open)return;
     sky.close();
+    fading?.cancel();fading=null;
+    lastPlate?.remove();lastPlate=null;
     clearTimeout(refineTimer);cancelAnimationFrame(frame);
     worker?.terminate();worker=null;
     queued=cached=view=null;inFlight=false;

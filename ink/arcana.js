@@ -91,7 +91,7 @@ KX.arcana = (() => {
         const face=element('img');
         face.src=art(file);
         face.alt=name;
-        button.replaceChildren(face);
+        button.append(face);
         button.classList.add('drawn');
         button.setAttribute('aria-label','Open '+title);
         const destination=element('a',title+' →');
@@ -119,13 +119,31 @@ KX.arcana = (() => {
     if(e.target===club && (e.clientX<bounds.left||e.clientX>bounds.right||
         e.clientY<bounds.top||e.clientY>bounds.bottom))club.close();
   };
+  // Decode the artwork on the way to the quill, ahead of the first deal.
+  function prepare(){
+    if(ready)return;
+    init();
+    for(const url of ['ink/valley.webp',art(deck[0][4])]){
+      const image=new Image();
+      image.src=url;
+      image.decode().catch(()=>{});
+    }
+    if(document.fonts){
+      document.fonts.load('520 1em Cinzel').catch(()=>{});
+      document.fonts.load('italic 1em Newsreader').catch(()=>{});
+    }
+  }
+  const quill=document.getElementById('enter-ink');
+  quill.addEventListener('focus',prepare,{once:true});
+  quill.addEventListener('pointerenter',prepare,{once:true});
+
   function init(){
     ready=true;
     decorations();
     const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'});
     const update=()=>{find('#oxford-time').textContent=time.format(new Date())};
     update();
-    setInterval(update,15000);
+    setInterval(()=>{if(document.documentElement.dataset.design==='ink')update()},15000);
     for(const card of deck){
       if(card[0]!=='profile')find('.hand').append(cardLink(card,false));
       find('.minor').append(cardLink(card,true));
@@ -141,13 +159,14 @@ KX.arcana = (() => {
       a.textContent=labels[source.textContent.trim()];
       find('.visiting').append(a);
     }
-    const turn=find('#turn-card img');
-    turn.loading='lazy';
-    turn.src=art('00.webp');
-    find('#turn-card').onclick=()=>{
-      const vintage=turn.src.endsWith('00.webp');
-      turn.src=art(vintage?'fool.jpg':'00.webp');
-      turn.alt=vintage?'The Fool from Lord of Mysteries':'The Fool by Pamela Colman Smith';
+    const turn=find('#turn-card');
+    turn.querySelector('.front').src=art('00.webp');
+    turn.querySelector('.reverse').src=art('fool.jpg');
+    turn.onclick=()=>{
+      const flipped=turn.getAttribute('aria-pressed')!=='true';
+      turn.setAttribute('aria-pressed',flipped);
+      turn.querySelector('.front').setAttribute('aria-hidden',flipped);
+      turn.querySelector('.reverse').setAttribute('aria-hidden',!flipped);
     };
     find('#go-next').onclick=()=>{
       const i=deck.findIndex(card=>card[0]===active);

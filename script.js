@@ -210,16 +210,57 @@
   const ink = () => document.documentElement.dataset.design === 'ink';
   const games = $('#games');
   const gameAnchor = games.nextElementSibling;
-  function switchEdition(next) {
-    document.documentElement.dataset.design=next;
-    save('design',next);
-    if(!ink() && ['#ink','#profile','#sources'].includes(location.hash)){
-      window.history.replaceState(null,'','#home');
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let transition;
+  function dissolve(effect,update) {
+    if(!document.startViewTransition||reducedMotion.matches){
+      update();
+      return;
     }
-    show();
-    if(!ink()) $('#enter-ink').focus({preventScroll:true});
+    transition?.skipTransition();
+    const root=document.documentElement;
+    root.dataset.change=effect;
+    const next=document.startViewTransition(update);
+    transition=next;
+    // A second navigation can cancel the snapshot before it is ready.
+    next.ready.catch(error=>{
+      if(error.name!=='AbortError') throw error;
+    });
+    next.finished.finally(()=>{
+      if(transition===next) {
+        delete root.dataset.change;
+        transition=null;
+      }
+    });
   }
-  $('#enter-ink').onclick=()=>switchEdition('ink');
+  function switchEdition(next,event) {
+    const root=document.documentElement;
+    const quill=$('#enter-ink');
+    const box=quill.getBoundingClientRect();
+    const x=event?.detail ? event.clientX : box.left+box.width/2;
+    const y=event?.detail ? event.clientY : box.top+box.height/2;
+    if(next==='ink'){
+      root.style.setProperty('--ink-origin',x+'px '+y+'px');
+      root.style.setProperty('--ink-radius',Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)))+'px');
+    }
+    const update=()=>{
+      root.dataset.design=next;
+      save('design',next);
+      if(!ink() && ['#ink','#profile','#sources'].includes(location.hash)){
+        window.history.replaceState(null,'','#home');
+      }
+      show();
+      if(!ink())quill.focus({preventScroll:true});
+    };
+    // The Star already has a full-screen reveal of its own.
+    if(current==='fractals')update();
+    else dissolve(next==='ink'?'unseal':'leave',update);
+  }
+  $('#enter-ink').onclick=e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();
+    switchEdition('ink',e);
+  };
   $('#leave-ink').onclick=()=>switchEdition('terminal');
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
@@ -256,7 +297,13 @@
     if(id===current) show();
     else location.hash=id;
   }
-  window.addEventListener('hashchange',show);
+  window.addEventListener('hashchange',()=>{
+    const from=$('#arcana').dataset.card;
+    const to=location.hash.slice(1).split('/')[0]||'home';
+    if(ink() && from && from!==to && to!=='fractals' && from!=='fractals' && !document.querySelector('dialog[open]')){
+      dissolve('read',show);
+    } else show();
+  });
   show();
 
   function print(text,cls=''){
