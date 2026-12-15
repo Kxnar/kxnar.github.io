@@ -968,6 +968,9 @@ KX.astral=(()=>{
     g.restore();
   }
 
+  let source,closing=false;
+  const passage=[];
+
   // Let the same branching system escape from The Star's card on the table.
   let previewFrame;
   function reach(card){
@@ -1022,7 +1025,8 @@ KX.astral=(()=>{
   }
   function animate(now){
     if(paused||!sky.open)return;
-    if(!moving && now-previous>=32){
+    // Keep the stars still while the lens is moving over them.
+    if(!moving && !passage.length && now-previous>=32){
       time+=Math.min(50,now-previous);previous=now;paint();
     }
     frame=requestAnimationFrame(animate);
@@ -1042,6 +1046,8 @@ KX.astral=(()=>{
     const dpi=Math.min(2,devicePixelRatio,Math.sqrt(3500000/(w*h)));
     const ow=Math.round(w*dpi),oh=Math.round(h*dpi);
     if(view&&w===width&&h===height&&overlay.width===ow&&overlay.height===oh)return;
+    if(passage.length)settle();
+    if(!sky.open)return;
     width=w;height=h;
     overlay.width=ow;overlay.height=oh;
     g.scale(dpi,dpi);
@@ -1115,9 +1121,64 @@ KX.astral=(()=>{
   $('#sky-motion').onclick=()=>motion(!paused);
   $('#prev-plate').onclick=()=>change(idx-1);
   $('#next-plate').onclick=()=>change(idx+1);
-  function stop(){
-    if(!sky.open)return;
+  // The same path drives the cutout and the engraved rim. Sample it once,
+  // leaving playback (including a mid-flight reversal) to the browser.
+  function transit(out){
+    closing=out;
+    if(reduced.matches||document.hidden){settle();return}
+    if(passage.length){
+      for(const animation of passage)animation.reverse();
+      return;
+    }
+    const rect=source?.getBoundingClientRect();
+    const dx=rect?.width?rect.left+rect.width/2-width/2:0;
+    const dy=rect?.height?rect.top+rect.height/2-height/2:0;
+    const size=Math.min(width,height),edge=Math.hypot(width,height)/2+2;
+    const ease=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
+    const iris=[],dial=[],flare=[],lens=[];
+    for(let i=0;i<=40;i++){
+      const t=i/40;
+      const travel=1-ease((t-.09)/.42);
+      const x=dx*travel,y=dy*travel;
+      const pose=(angle,scale)=>`translate(${x}px,${y}px) rotate(${angle}deg) scale(${scale})`;
+      const bloom=ease((t-.06)/.55),sweep=ease((t-.43)/.47);
+      const r=size*.28*bloom+(edge-size*.28)*sweep;
+      iris.push({clipPath:`circle(${r}px at ${width/2+x}px ${height/2+y}px)`});
+      // The rim in astrolabe.svg has a radius of 240 on a 600px face.
+      dial.push({transform:pose(bloom*65+sweep*35,r/240),
+        opacity:1-ease((t-.67)/.22)});
+      const flash=ease(t/.14);
+      flare.push({transform:pose(bloom*90,flash*size/1250),
+        opacity:flash*(1-ease((t-.14)/.28))});
+      // Straighten the image before the aperture reaches the viewport edges.
+      const zoom=ease(t/.56),scale=.32+.73*zoom-.05*ease((t-.56)/.44);
+      lens.push({transform:pose(-18*(1-zoom),scale)});
+    }
+    const play=(target,frames)=>passage.push(target.animate(frames,{
+      duration:out?1080:1380,direction:out?'reverse':'normal',fill:'both'
+    }));
+    play($('.sky-window'),iris);
+    play($('.sky-dial'),dial);
+    play($('.sky-flare'),flare);
+    play($('.sky-image'),lens);
+    play($('.sky-dusk'),[{opacity:0},{opacity:.78,offset:.56},{opacity:1}]);
+    for(const [selector,from,start] of [['.sky-top','0 -18px',.59],['.sky-zoom','18px 0',.63],['.sky-bottom','0 24px',.66]]){
+      play($(selector),[{opacity:0,translate:from},{opacity:0,translate:from,offset:start,easing:'ease-out'},
+        {opacity:1,translate:'0 0'}]);
+    }
+    passage[0].onfinish=settle;
+  }
+  function settle(){
+    for(const animation of passage)animation.cancel();
+    passage.length=0;
+    if(!closing){
+      $('#tendrils').style.opacity=0;
+      return;
+    }
     sky.close();
+    source?.focus({preventScroll:true});
+    if(source?.closest('.hand')&&!source.matches(':focus-visible'))reach(source);
+    source=null;
     fading?.cancel();fading=null;
     lastPlate?.remove();lastPlate=null;
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
@@ -1127,18 +1188,30 @@ KX.astral=(()=>{
     pointers.clear();edges=[];dust=[];
     field.width=overlay.width=cache.width=1;glints=[];
   }
+  function stop(){
+    if(!sky.open||closing)return;
+    // Return goes home even when the link was inside a reading that is now hidden.
+    if(!source?.getClientRects().length && document.documentElement.dataset.design==='ink'){
+      source=$('.phases');
+    }
+    transit(true);
+  }
   function leave(){
-    // Let the route close the dialog and restore the spread in the same paint.
+    if(closing)return;
     if(document.documentElement.dataset.design==='ink' && location.hash!=='#home')location.hash='home';
     else stop();
   }
   function open(id){
-    if(sky.open)return;
+    if(sky.open){
+      if(closing)transit(false);
+      return;
+    }
     cancelAnimationFrame(previewFrame);
     sky.showModal();
     KX.fieldGPU?.start(onGPUReady);
     motion(reduced.matches);resize();
     change(Math.max(0,windows.findIndex(w=>w[0]===id)));
+    transit(false);
   }
   $('#sky-return').onclick=leave;
   sky.oncancel=e=>{e.preventDefault();leave()};
@@ -1154,9 +1227,17 @@ KX.astral=(()=>{
   };
   const openSky=$('#open-sky');
   if(openSky)openSky.onclick=()=>open(KX.fractals.current().id);
+  // Fragment navigation can move focus before hashchange, even on a keyboard click.
+  document.addEventListener('click',e=>{
+    if(sky.open||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    source=e.target.closest?.('a[href="#fractals"],#open-sky,#try-renderer,#go-next');
+  },true);
   document.addEventListener('pointerdown',e=>{
     if(e.target.closest?.('a[href="#fractals"],#open-sky'))KX.fieldGPU?.start();
   },{passive:true});
   window.addEventListener('resize',resize);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&passage.length)settle();
+  });
   return {open,stop,reach,visible:()=>sky.open};
 })();

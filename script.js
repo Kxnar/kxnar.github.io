@@ -273,7 +273,6 @@
   $('#leave-ink').onclick=()=>switchEdition('terminal');
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
-    KX.astral.stop();
     if(location.hash==='#ink' || (ink() && location.hash.split('/')[0]==='#games')){
       window.history.replaceState(null,'','#home');
       document.documentElement.dataset.design='ink';
@@ -296,6 +295,7 @@
     cmd.blur();
     if(ink()) KX.arcana.open(id,MODULES,entering);
     else window.scrollTo(0,0);
+    if(!ink() || id!=='fractals') KX.astral.stop();
     if(current==='games') KX.games.show();
     if(!ink() && current==='fractals') KX.fractals.refresh();
   }

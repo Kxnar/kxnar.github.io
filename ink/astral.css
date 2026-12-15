@@ -55,21 +55,37 @@ html:has(#astral[open]) {overflow:hidden}
   margin:0;padding:0;border:0;
   width:100%;height:100%;max-width:none;max-height:none;
   overflow:hidden;isolation:isolate;
-  background:#080d14;color:#edd7b1;
+  background:transparent;color:#edd7b1;
   font:520 clamp(13px,1.13vw,20px)/1.3 Cinzel,Georgia,serif;
   user-select:none;touch-action:none;
 }
-#astral::backdrop {background:#050711}
-#astral canvas,#astral::before,#astral::after {position:absolute;inset:0;width:100%;height:100%}
+#astral::backdrop {background:transparent}
+.sky-dusk,.sky-window {position:absolute;inset:0;background:#080d14}
+.sky-dusk {background:#04050c;opacity:0}
+.sky-dial,.sky-flare {
+  position:absolute;left:50%;top:50%;z-index:3;pointer-events:none;opacity:0;
+  width:600px;height:600px;margin:-300px;
+}
+.sky-image {position:absolute;inset:0}
+.sky-flare {
+  background:radial-gradient(closest-side,#ffffef 1%,#ffe3a5 3%,#ffbc52aa 7%,#ffa32940 24%,transparent 65%);
+}
+.sky-flare::before,.sky-flare::after {
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(closest-side,#fff,#ffe7a4 30%,#ffb54500);
+  clip-path:polygon(50% 0,52% 46%,100% 50%,52% 54%,50% 100%,48% 54%,0 50%,48% 46%);
+}
+.sky-flare::after {transform:rotate(45deg) scale(.52)}
+#astral canvas,.sky-window::before,.sky-window::after {position:absolute;inset:0;width:100%;height:100%}
 #field {cursor:crosshair;touch-action:none}
 #field:active {cursor:grabbing}
 #growth {pointer-events:none}
-#astral::before,#astral::after {content:'';pointer-events:none;z-index:1}
-#astral::before {
+.sky-window::before,.sky-window::after {content:'';pointer-events:none;z-index:1}
+.sky-window::before {
   background:radial-gradient(ellipse 85% 78% at 50% 45%,transparent 48%,#0404114d 85%,#040410b0),
     linear-gradient(#040813e0,transparent 18%,transparent 68%,#050718d4 89%,#050711f5)
 }
-#astral::after {inset:14px;width:auto;height:auto;border:1px solid #ecd29b42;mix-blend-mode:screen}
+.sky-window::after {inset:14px;width:auto;height:auto;border:1px solid #ecd29b42;mix-blend-mode:screen}
 #astral button {font:inherit;color:inherit;cursor:pointer;text-shadow:0 1px 5px #05060a;padding:.65em;min-height:44px;min-width:44px}
 #astral button:hover,#astral button:focus-visible {color:#fff4d7;text-shadow:0 0 16px #ffcc55}
 #astral button:disabled {opacity:.42;cursor:default}
@@ -90,7 +106,7 @@ html:has(#astral[open]) {overflow:hidden}
 #sky-count {font-size:.88em;letter-spacing:.22em;color:#dfb779}
 #sky-help {font:italic 400 clamp(15px,1.3vw,22px)/1.3 Newsreader,Georgia,serif;margin:.38em auto 0;color:#efe1c5}
 @media(max-width:620px){
-  #astral::after {inset:7px}
+  .sky-window::after {inset:7px}
   .sky-top {top:max(10px,env(safe-area-inset-top));font-size:12px}
   .sky-top span {letter-spacing:.1em}
   .sky-switch {gap:.4em}
@@ -105,14 +121,6 @@ html:has(#astral[open]) {overflow:hidden}
   #sky-help {display:none}
   #astral #sky-name {font-size:25px}
 }
-@media(prefers-reduced-motion:no-preference) {
-  #astral[open] {animation:unseal .22s cubic-bezier(.22,.65,.25,1) both}
-  #astral[open]::backdrop {animation:veil-sky .22s ease both}
-  #astral[open] .sky-bottom {animation:veil-sky .35s ease both}
-  @keyframes unseal {from{clip-path:circle(1% at 50% 50%)}to{clip-path:circle(74% at 50% 50%)}}
-  @keyframes veil-sky {from{opacity:0}to{opacity:1}}
-}
-
 #tendrils {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;}
 #arcana.veiled #tendrils {visibility:hidden}
 #quill-trail {

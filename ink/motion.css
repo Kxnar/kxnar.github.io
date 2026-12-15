@@ -91,7 +91,11 @@
     animation:ink-trace .8s ease-out .82s backwards;
   }
   @keyframes ink-trace {from{stroke-dashoffset:var(--direction,1)}to{stroke-dashoffset:0}}
-  .phases svg {animation:ink-part .65s var(--settle) .87s backwards}
+  .phases {
+    animation:ink-part .76s var(--float) .87s backwards,ink-appear .38s ease-out .87s backwards;
+  }
+  .phases svg {animation:moon-out .65s var(--settle) 1.06s backwards}
+  @keyframes moon-out {from{opacity:0;transform:translateX(55%)}}
   #leave-ink,.timezone,.legend>a:first-child,#reveal-sky {
     animation:ink-appear .44s ease-out 1.09s backwards;
   }
@@ -207,6 +211,10 @@
   .sky .spark {animation:ink-twinkle 3.7s ease-in-out alternate infinite}
   .sky .spark:nth-child(3n+1) {animation-delay:-1.7s}
   .sky .spark:nth-child(4n) {animation-delay:-3s}
+  /* Freeze the moving artwork under the lens, but allow a new page to finish its entrance. */
+  html:has(#astral[open]) #arcana :is(.binary span,.binary i,.sky .spark,.dial,.orbit svg,
+    .phases circle,.phases .branches path,.phases > span) {animation-play-state:paused}
+  html:has(#astral[open]) #arcana :is(.orbit,.jewel) {animation-play-state:running,paused,paused}
   .seal {transition:translate .36s var(--settle),rotate .42s var(--settle),filter .35s ease}
   .gate::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}

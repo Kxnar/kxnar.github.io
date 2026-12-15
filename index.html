@@ -656,29 +656,36 @@
   </dialog>
   -->
   <dialog id="astral" aria-labelledby="sky-name" aria-describedby="sky-help">
-    <canvas id="field" aria-label="Interactive fractal. Drag to pan and scroll or pinch to zoom."></canvas>
-    <canvas id="growth" aria-hidden="true"></canvas>
-    <div class="sky-top">
-      <button id="sky-return" aria-label="Leave the fractal viewer">← Return</button>
-      <span>XVII &nbsp; ✧ &nbsp; The Star</span>
-      <button id="sky-motion">Pause</button>
-    </div>
-    <div class="sky-zoom">
-      <button id="sky-in" aria-label="Zoom in">+</button>
-      <button id="sky-reset" aria-label="Restore the original view" title="Reset view">⟲</button>
-      <button id="sky-out" aria-label="Zoom out">−</button>
-    </div>
-    <div class="sky-bottom">
-      <div class="sky-switch">
-        <button id="prev-plate" aria-label="Previous fractal">‹</button>
-        <div aria-live="polite">
-          <span id="sky-count"></span>
-          <h2 id="sky-name"></h2>
-        </div>
-        <button id="next-plate" aria-label="Next fractal">›</button>
+    <div class="sky-dusk" aria-hidden="true"></div>
+    <div class="sky-window">
+      <div class="sky-image">
+        <canvas id="field" aria-label="Interactive fractal. Drag to pan and scroll or pinch to zoom."></canvas>
+        <canvas id="growth" aria-hidden="true"></canvas>
       </div>
-      <p id="sky-help">Drag to move &nbsp; · &nbsp; Pinch or scroll to zoom</p>
+      <div class="sky-top">
+        <button id="sky-return" aria-label="Leave the fractal viewer">← Return</button>
+        <span>XVII &nbsp; ✧ &nbsp; The Star</span>
+        <button id="sky-motion">Pause</button>
+      </div>
+      <div class="sky-zoom">
+        <button id="sky-in" aria-label="Zoom in">+</button>
+        <button id="sky-reset" aria-label="Restore the original view" title="Reset view">⟲</button>
+        <button id="sky-out" aria-label="Zoom out">−</button>
+      </div>
+      <div class="sky-bottom">
+        <div class="sky-switch">
+          <button id="prev-plate" aria-label="Previous fractal">‹</button>
+          <div aria-live="polite">
+            <span id="sky-count"></span>
+            <h2 id="sky-name"></h2>
+          </div>
+          <button id="next-plate" aria-label="Next fractal">›</button>
+        </div>
+        <p id="sky-help">Drag to move &nbsp; · &nbsp; Pinch or scroll to zoom</p>
+      </div>
     </div>
+    <img class="sky-dial" src="ink/astrolabe.svg" alt="">
+    <div class="sky-flare" aria-hidden="true"></div>
   </dialog>
 </body>
 </html>

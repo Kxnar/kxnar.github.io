@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-300 -300 600 600">
+  <defs>
+    <radialGradient id="rim">
+      <stop offset=".74" stop-color="#ffbc53" stop-opacity="0"/>
+      <stop offset=".79" stop-color="#ffbd4d" stop-opacity=".25"/>
+      <stop offset=".8" stop-color="#ffe3a0" stop-opacity=".8"/>
+      <stop offset=".82" stop-color="#ffc049" stop-opacity=".18"/>
+      <stop offset=".94" stop-color="#ffbc53" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff9da"/>
+      <stop offset=".18" stop-color="#ffd578" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#f90" stop-opacity="0"/>
+    </radialGradient>
+    <g id="quarter">
+      <path d="M0-246 0-273 M0-260 Q49-260 99.5-240.2 T184-184" stroke="#ffdf9f" stroke-width=".8"/>
+      <path d="M0-242 0-254" stroke="#ffe4ab" stroke-width="2" id="tick"/>
+      <use xlink:href="#tick" transform="rotate(15)"/>
+      <use xlink:href="#tick" transform="rotate(30)"/>
+      <use xlink:href="#tick" transform="rotate(60)"/>
+      <use xlink:href="#tick" transform="rotate(75)"/>
+      <g transform="translate(0 -256)">
+        <circle r="12" fill="#171528" stroke="#ffda90"/>
+        <circle r="43" fill="url(#light)"/>
+        <path d="M0-42 3-4 23 0 3 4 0 42-3 4-23 0-3-4Z" fill="#fff5ca"/>
+        <path d="M0-6 4 0 0 6-4 0Z" fill="#aa4226"/>
+      </g>
+      <g transform="rotate(45) translate(0 -256)">
+        <path d="M0-20 8 0 0 20-8 0Z" fill="#241a1a" stroke="#f5c983"/>
+        <path d="M0-13 4 0 0 13-4 0Z" fill="#ffe5a3"/>
+      </g>
+    </g>
+  </defs>
+  <circle r="300" fill="url(#rim)"/>
+  <g fill="none" stroke="#ffd585">
+    <circle r="233" opacity=".8" stroke-dasharray="1 4"/>
+    <circle r="240" stroke-width="2" stroke="#fff2bf"/>
+    <circle r="246" stroke-width="7" pathLength="180" stroke-dasharray=".11 .89"/>
+    <circle r="256" stroke-width=".8"/>
+    <circle r="270" pathLength="24" stroke-dasharray=".032 .968" stroke-width="2.4"/>
+  </g>
+  <g fill="none">
+    <use xlink:href="#quarter"/>
+    <use xlink:href="#quarter" transform="rotate(90)"/>
+    <use xlink:href="#quarter" transform="rotate(180)"/>
+    <use xlink:href="#quarter" transform="rotate(270)"/>
+  </g>
+</svg>

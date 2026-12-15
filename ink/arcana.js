@@ -329,6 +329,13 @@ KX.arcana = (() => {
 
   function open(id,modules,entering){
     if(list.matches(':popover-open'))list.hidePopover();
+    // Keep the current spread or reading in place beneath the moving aperture.
+    if(id==='fractals'){
+      if(entering)open('home',modules,true);
+      document.title='Fractals · Kenar Narayaka';
+      KX.astral.open();
+      return;
+    }
     if(!ready)init();
     const card=deck.find(c=>c[0]===id);
     const previous=entering?null:active;
@@ -339,10 +346,8 @@ KX.arcana = (() => {
     veil(false);
     find('.spread').hidden=!home;
     find('.reading').hidden=home;
-    // Only measure the branch canvas after the spread is back in layout.
-    if(home && previous==='fractals')KX.astral.reach(find('.hand [href="#fractals"]'));
     // Leave the page open when changing terms or projects within a card.
-    if(!home && active!==previous && active!=='fractals' &&
+    if(!home && active!==previous &&
        matchMedia('(prefers-reduced-motion: no-preference)').matches){
       find('.scroll').animate([
         {clipPath:'inset(0 50%)',transform:'scale(.96)'},
@@ -361,8 +366,7 @@ KX.arcana = (() => {
     if(active==='projects')projects(location.hash.split('/')[1]);
     if(active==='academics'&&!terms.size)academics(modules);
     find('.leaf').scrollTop=0;
-    if(active==='fractals') KX.astral.open();
-    else if(!home && !(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
+    if(!home && !(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
     window.scrollTo(0,0);
   }
   document.addEventListener('keydown',e=>{
