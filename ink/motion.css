@@ -39,9 +39,15 @@
   .mast {animation:ink-rise .65s var(--settle) backwards}
   .major {animation:ink-centre .72s var(--settle) .07s backwards}
   .about-tag {animation:ink-appear .45s ease-out .46s backwards}
-  .orbit {animation:ink-compass 1.1s var(--settle) backwards}
-  .orbit svg {filter:none}
-  .orbit svg>g:first-child {transform-origin:center;animation:ink-clock 160s linear infinite}
+  /* Separate cycles let the dial wander without pulling the card along. */
+  .orbit {
+    animation:ink-compass 1.1s var(--settle) backwards,
+      ink-drift 29s ease-in-out infinite,ink-breathe 8.3s ease-in-out infinite;
+  }
+  .orbit svg {filter:none;animation:ink-float 17s ease-in-out infinite}
+  .dial,.jewel {transform-box:fill-box;transform-origin:center}
+  .dial {animation:ink-clock 160s linear infinite}
+  .jewel {animation:ink-jewel var(--period) ease-in-out var(--phase) infinite}
   .hand a {
     --offset:30px;
     --angle:-4deg;
@@ -104,6 +110,26 @@
   @keyframes ink-centre {from{opacity:0;transform:perspective(900px) translateY(18px) rotateX(9deg) scale(.93)}}
   @keyframes ink-compass {from{opacity:0;transform:rotate(-22deg) scale(.82)}}
   @keyframes ink-clock {to{transform:rotate(360deg)}}
+  @keyframes ink-drift {
+    0%,100% {translate:-3% 0}
+    33% {translate:3.5% 0}
+    58% {translate:-1.3% 0}
+    76% {translate:1% 0}
+  }
+  @keyframes ink-float {
+    0%,100% {translate:0 1.8%}
+    46% {translate:0 -1.5%}
+  }
+  @keyframes ink-breathe {
+    0%,100% {scale:.976}
+    44% {scale:1.012}
+  }
+  /* Local negative Y points outwards at each star's position on the rim. */
+  @keyframes ink-jewel {
+    0%,100% {transform:translate(-4px,5px) scale(.84);opacity:.74}
+    45% {transform:translate(3px,-8px) scale(1.12);opacity:1}
+    73% {transform:translate(6px,-1px) scale(.96);opacity:.9}
+  }
   @keyframes ink-deal {from{opacity:0;transform:translateX(var(--offset)) rotate(var(--angle)) scale(.94)}}
   @keyframes ink-gleam {
     0%{background-position:100% 0;opacity:0}

@@ -60,12 +60,14 @@ KX.arcana = (() => {
     }
     const jewel=`<path d="M0-16 3-3 12 0 3 3 0 16-3 3-12 0-3-3Z" class="filled"/>`;
     find('.orbit').innerHTML=`<svg viewBox="-255 -255 510 510">
-      <g opacity=".86"><circle r="208"/><circle r="213"/><circle r="231"/>
+      <g class="dial" opacity=".86"><circle r="208"/><circle r="213"/><circle r="231"/>
         <circle r="189" stroke-dasharray="2 6"/>${ticks}
         <path d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
       </g>
-      ${[0,60,90,120,180,240,270,300].map(angle=>`<g transform="rotate(${angle}) translate(0 -231)">
-        <circle r="8"/>${jewel}<circle r="3" class="red"/></g>`).join('')}
+      ${[0,60,90,120,180,240,270,300].map((angle,i)=>`<g transform="rotate(${angle}) translate(0 -231)">
+        <g class="jewel" style="--period:${6.4+Math.random()*3.2}s;--phase:${-i*2.3}s">
+          <circle r="8"/>${jewel}<circle r="3" class="red"/>
+        </g></g>`).join('')}
     </svg>`;
     const stars=[[6,20],[9,37],[17,12],[22,29],[24,9],[32,30],[27,20],[43,4],[69,6],[62,4],[65,23],[72,14],[79,25],[88,11],[91,28],[96,6]];
     stars.forEach(([x,y],i)=>{
