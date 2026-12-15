@@ -101,7 +101,7 @@
       <section class="page" id="projects" hidden>
         <h1>projects/</h1>
         <div class="filters" id="filters" aria-label="filter projects by language" role="group" data-no-type></div>
-        <h2 class="project-group" data-no-type>Substantial Projects</h2>
+        <h2 class="project-group" data-no-type>Projects</h2>
         <div class="project-list" data-no-type>
           <div class="project-card" data-work="renderer">
             <div class="project-header">
@@ -583,13 +583,16 @@
                   <p>BA 2028 <span>✦</span> MCompPhil 2029</p>
                 </header>
                 <div id="term-pages">
-                  <div class="turn">
-                    <button id="prev-term" aria-label="Previous term">‹</button>
-                    <button id="term-picker" popovertarget="term-list" aria-label="Choose academic term"></button>
-                    <div id="term-list" popover aria-label="Academic terms" role="group"></div>
-                    <button id="next-term" aria-label="Next term">›</button>
+                  <h3 class="module-heading">Modules</h3>
+                  <div class="module-content">
+                    <div class="turn">
+                      <button id="prev-term" aria-label="Previous term">‹</button>
+                      <button id="term-picker" popovertarget="term-list" aria-label="Choose academic term"></button>
+                      <div id="term-list" popover aria-label="Academic terms" role="group"></div>
+                      <button id="next-term" aria-label="Next term">›</button>
+                    </div>
+                    <ul id="subjects" aria-live="polite"></ul>
                   </div>
-                  <ul id="subjects" aria-live="polite"></ul>
                 </div>
                 <ul id="societies" hidden></ul>
                 <button id="society-toggle" aria-controls="societies term-pages">Extracurriculars</button>
