@@ -67,9 +67,14 @@
 }
 .timezone,#reveal-sky {grid-column:3;justify-self:end;font-variant-numeric:tabular-nums}
 .timezone span {color:var(--accent);margin-inline:.45em}
-.phases {display:grid;place-items:center;min-height:44px}
+#arcana .phases {
+  display:flex;align-items:center;gap:.8em;min-height:44px;white-space:nowrap;
+  color:#f4cd8b;font-size:1.12em;font-weight:650;text-shadow:0 0 12px #e6a64155;
+}
+#arcana .phases:is(:hover,:focus-visible) {color:var(--bright);text-shadow:0 0 10px #ecbd76}
+.phases svg:last-child {scale:-1 1}
 .phases:is(:hover,:focus-visible) svg {fill:var(--bright);filter:drop-shadow(0 0 6px #ecbd76)}
-.phases svg {display:block;width:clamp(172px,18vw,295px);height:auto;fill:var(--brass);stroke:none}
+.phases svg {display:block;width:clamp(52px,6vw,104px);height:auto;fill:var(--brass);stroke:none}
 #arcana .phases path:first-child {stroke-width:.85}
 .vista {
   isolation:isolate;position:relative;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);
@@ -399,7 +404,7 @@
 @media(max-width:620px) {
   #arcana {--frame:12px;min-height:max(650px,100dvh);height:auto;grid-template-rows:max(45px,env(safe-area-inset-top)) 1fr max(55px,env(safe-area-inset-bottom))}
   #arcana .almanac,#arcana .legend {font-size:11px;letter-spacing:.035em}
-  .phases svg {width:28vw}
+  .phases svg {width:6vw}
   .filigree {inset:4px}
   .filigree svg {width:31px}
   .mast {width:95%;margin:0 auto}
@@ -484,5 +489,9 @@
   #arcana .folio-top {margin-inline:.8em}
   .timezone {white-space:nowrap}
   .timezone span {margin-inline:.1em}
-  .phases svg {width:24vw}
+  .phases svg {display:none}
+  #arcana .phases {letter-spacing:.04em}
+}
+@media(max-width:430px) {
+  .phases .explore {display:none}
 }

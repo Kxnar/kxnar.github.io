@@ -59,13 +59,13 @@ KX.arcana = (() => {
       <circle cx="16" cy="16" r="3" class="red"/>
     </svg>`;
     find('.filigree').innerHTML=corner.repeat(4);
-    const moon=`<path d="M0-9a9 9 0 1 0 0 18A12 12 0 0 1 0-9Z"/>`;
-    find('.phases').innerHTML=`<svg aria-hidden="true" viewBox="-135 -12 270 24">
-      <path d="M-133 0h63m140 0h63M-125-2l-4 2 4 2m250-4 4 2-4 2" fill="none" stroke="currentColor"/>
-      <circle r="8"/><g transform="translate(-57 0)">${moon}</g>
-      <g transform="translate(57 0) scale(-1,1)">${moon}</g>
-      <path d="M-29-8a8 8 0 0 0 0 16zM29 8a8 8 0 0 0 0-16z"/>
+    const phases=`<svg aria-hidden="true" viewBox="0 -12 104 24">
+      <path d="M1 0h36M9-2 5 0l4 2" fill="none" stroke="currentColor"/>
+      <path d="M56-9a9 9 0 1 0 0 18A12 12 0 0 1 56-9ZM76-8a8 8 0 0 0 0 16z"/>
+      <circle cx="95" r="8"/>
     </svg>`;
+    find('.phases').insertAdjacentHTML('afterbegin',phases);
+    find('.phases').insertAdjacentHTML('beforeend',phases);
     let ticks='';
     for(let i=0;i<144;i++){
       const long=i%12===0;
@@ -331,7 +331,7 @@ KX.arcana = (() => {
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
-    if(document.querySelector('#castle[open]')||list.matches(':popover-open')||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
+    if(list.matches(':popover-open')||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
     if(e.key==='Escape'){
       if(root.classList.contains('veiled'))veil(false);
       else if(active!=='home')location.hash='home';

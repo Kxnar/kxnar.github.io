@@ -679,7 +679,7 @@ KX.astral=(()=>{
   ];
   let workerFailed=false;
   let idx=0,view,worker,inFlight,queued,refineTimer,glintTimer,request=0;
-  let width,height,paused=false,time=0,frame,previous=0,stars=[],edges=[],blooms=[],dust=[];
+  let width,height,paused=false,time=0,frame,previous=0,stars=[],edges=[],dust=[];
   const pointers=new Map();
   const tau=2*Math.PI;
   const starX=new Float64Array(16),starY=new Float64Array(16);
@@ -896,7 +896,7 @@ KX.astral=(()=>{
     skyCount.textContent=String(idx+1).padStart(2,'0')+'  /  '+windows.length;
     btnOut.disabled=false;
     btnIn.disabled=false;
-    blooms=[];dust=[];glints=[];cached=null;cachedInField=false;
+    dust=[];glints=[];cached=null;cachedInField=false;
     resetEdges();draw(true,true);
     // Fill the opening reveal while the worker or GPU starts on the default Ink view.
     if(!cached && id==='dendrite' && !previousView){
@@ -909,7 +909,7 @@ KX.astral=(()=>{
 
   // Recursively fork fine, slightly curved filaments. Store their lengths from
   // the seed so that each fork grows only after its parent has reached it.
-  function plant(x,y,direction,size,arms,edge=false){
+  function plant(x,y,direction,size){
     const lines=Array.from({length:7},()=>[]);
     function fork(x,y,angle,length,depth,delay){
       const bend=(Math.random()-.5)*.84;
@@ -926,25 +926,15 @@ KX.astral=(()=>{
         fork(x,y,angle-.22-Math.random()*.69,length*.71,depth-1,step);
       }
     }
-    for(let i=0;i<arms;i++)fork(x,y,direction+tau*i/arms,size,edge?6:5,0);
-    return {x,y,lines,edge,size,born:time-(paused?2500:0)};
+    fork(x,y,direction,size,6,0);
+    return {x,y,lines,size,born:time-(paused?2500:0)};
   }
   function resetEdges(){
     const d=Math.min(width,height);
     edges=[];
     for(const [x,y,a] of [[0,.08,.66],[1,.14,2.5],[0,.85,-.48],[1,.92,-2.45]]){
-      edges.push(plant(width*x,height*y,a,d*.148,1,true));
+      edges.push(plant(width*x,height*y,a,d*.148));
     }
-  }
-  function bloom(x,y){
-    // Keep the seed in fractal coordinates and the branches local to the seed.
-    const d=Math.min(width,height),unit=view.span/d;
-    if(blooms.length>=5)blooms.shift();
-    blooms.push({
-      cx:view.cx+(x-width/2)*unit,cy:view.cy+(y-height/2)*unit,unit,
-      vine:plant(0,0,Math.random()*tau,d*.085,6)
-    });
-    if(paused)paint();
   }
   function star(x,y,size,alpha,brush=g){
     brush.globalAlpha=alpha;
@@ -954,16 +944,16 @@ KX.astral=(()=>{
     for(let i=1;i<16;i++)brush.lineTo(x+size*starX[i],y+size*starY[i]);
     brush.fill();
   }
-  function filaments(g,v,age,scale=1){
-    const fade=v.edge ? .96 : Math.min(1,(10000-age)/2800);
+  function filaments(g,v,age){
+    const fade=.96;
     const head=v.size*age/520;
-    const curl=v.edge?Math.sin(age*.00056+v.y)*.028:0;
+    const curl=Math.sin(age*.00056+v.y)*.028;
     g.save();g.translate(v.x,v.y);g.rotate(curl);g.translate(-v.x,-v.y);
     g.strokeStyle='#ffc572';
     g.lineCap='round';
     v.lines.forEach((segments,d)=>{
       g.globalAlpha=fade*(.48+d*.062);
-      g.lineWidth=(.52+d*.18)/scale;
+      g.lineWidth=.52+d*.18;
       g.beginPath();
       for(const s of segments){
         if(s.when>head)continue;
@@ -972,16 +962,9 @@ KX.astral=(()=>{
       g.stroke();
       for(let i=4;i<segments.length;i+=5){
         const s=segments[i], distance=head-s.when;
-        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,(distance<10?5:2)/scale,fade*.92,g);
+        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,distance<10?5:2,fade*.92,g);
       }
     });
-    if(!v.edge){
-      g.scale(1/scale,1/scale);
-      const glow=g.createRadialGradient(0,0,0,0,0,60);
-      glow.addColorStop(0,'#ffcb80a8');glow.addColorStop(1,'#fc7e3200');
-      g.fillStyle=glow;g.globalAlpha=fade;g.fillRect(-60,-60,120,120);
-      star(0,0,24,fade,g);
-    }
     g.restore();
   }
 
@@ -998,7 +981,7 @@ KX.astral=(()=>{
     const brush=preview.getContext('2d');
     brush.scale(scale,scale);
     const len=Math.min(scene.height,scene.width)*.127;
-    const roots=[plant(x,y,2.38,len,1,true),plant(x,y,3.86,len,1,true)];
+    const roots=[plant(x,y,2.38,len),plant(x,y,3.86,len)];
     cancelAnimationFrame(previewFrame);
     const start=performance.now();
     function grow(now){
@@ -1025,16 +1008,6 @@ KX.astral=(()=>{
       }
     }
     for(const edge of edges)filaments(g,edge,time-edge.born);
-    blooms=blooms.filter(b=>time-b.vine.born<10000);
-    const pixels=Math.min(width,height)/view.span;
-    for(const {cx,cy,unit,vine} of blooms){
-      const scale=unit*pixels;
-      g.save();
-      g.translate(width/2+(cx-view.cx)*pixels,height/2+(cy-view.cy)*pixels);
-      g.scale(scale,scale);
-      filaments(g,vine,time-vine.born,scale);
-      g.restore();
-    }
     for(const s of glints){
       const shine=Math.sin(time*.0015+s.phase+s.x*.004);
       if(shine>.965)star(s.x,s.y,3+85*(shine-.965),25*(shine-.965));
@@ -1058,7 +1031,7 @@ KX.astral=(()=>{
     skyMotion.textContent=paused?'Resume':'Pause';
     if(!paused){previous=performance.now();frame=requestAnimationFrame(animate)}
     else if(sky.open && view) {
-      for(const v of [...edges,...blooms.map(b=>b.vine)])v.born=Math.min(v.born,time-2000);
+      for(const v of edges)v.born=Math.min(v.born,time-2000);
       paint();
     }
   }
@@ -1128,7 +1101,7 @@ KX.astral=(()=>{
     move(to.x,to.y,to.x-from.x,to.y-from.y,to.gap/from.gap);
   };
   field.onpointerup=e=>{
-    if(pointers.delete(e.pointerId)&&!dragged)bloom(e.clientX,e.clientY);
+    pointers.delete(e.pointerId);
   };
   field.onlostpointercapture=e=>pointers.delete(e.pointerId);
   field.addEventListener('wheel',e=>{
@@ -1150,7 +1123,7 @@ KX.astral=(()=>{
     cancelAnimationFrame(moveFrame);moveFrame=null;moving=false;
     worker?.terminate();worker=null;
     queued=cached=view=null;inFlight=null;cachedInField=false;
-    pointers.clear();edges=[];blooms=[];dust=[];
+    pointers.clear();edges=[];dust=[];
     field.width=overlay.width=cache.width=1;glints=[];
   }
   function leave(){

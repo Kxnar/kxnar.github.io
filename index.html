@@ -45,9 +45,9 @@
   <link rel="stylesheet" href="ink/astral.css">
   <script defer src="ink/astral-gpu.js"></script>
   <script defer src="ink/astral.js"></script>
-  <link rel="stylesheet" href="ink/castle.css">
+  <!-- <link rel="stylesheet" href="ink/castle.css"> -->
   <script defer src="ink/arcana.js"></script>
-  <script defer src="ink/castle.js"></script>
+  <!-- <script defer src="ink/castle.js"></script> -->
   <script defer src="script.js"></script>
   <script defer src="ink/flight.js"></script>
 </head>
@@ -366,7 +366,7 @@
           </div>
       </section>
       <section class="page" id="fractals" hidden>
-        <div class="fractal-heading"><h1>fractals/</h1><button type="button" id="open-sky">✦ Enter The Star</button></div>
+        <div class="fractal-heading"><h1>fractals/</h1><button type="button" id="open-sky">✦ Explore interactive fractals</button></div>
             <figure class="frac-frame" data-no-type>
               <button class="frac-arrow prev" type="button" aria-label="previous fractal">&lsaquo;</button>
               <pre class="ascii-art fractal" id="frac-art" aria-hidden="true"></pre>
@@ -419,7 +419,7 @@
         <span class="binary" aria-hidden="true"></span>
         <span class="terminal-label">Terminal Mode</span>
       </button>
-      <button class="phases" type="button" aria-label="Enter Sefirah Castle" aria-haspopup="dialog" title="Sefirah Castle · Above the Grey Fog"></button>
+      <a class="phases" href="#fractals" aria-haspopup="dialog"><span><span class="explore">Explore </span>Fractals</span></a>
       <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time></div>
     </header>
     <div class="vista">
@@ -514,7 +514,7 @@
               <p><a href="https://shop.lomworld.com/products/the-seer-pathway-series-double-flash-shikishi-board">The Fool</a> · © Yuewen. The historical cards are Pamela Colman Smith’s illustrations for the <a href="https://commons.wikimedia.org/wiki/Category:Rider-Waite_tarot_deck">Rider–Waite–Smith deck</a>.</p>
               <p>Landscape from <a href="https://wallpapers-clan.com/desktop-wallpapers/the-star-tarot-card-on-a-grassy-hill/">The Star</a>, in the night colours of <a href="https://www.reddit.com/r/unixporn/comments/1yfq7mh/arcane_niri/">Aetherizedd’s Arcane</a>. Also inspired by <a href="https://github.com/diinki/linux-antiquity">Linux Antiquity</a> and <a href="https://steve-p.org/cards/RWSa.html">the Pam-A deck</a>.</p>
               <p><a href="https://wellcomecollection.org/works/wxq4wtv3">Tom Gate</a>, etched by J. Whessell, courtesy of Wellcome Library, London (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). <a href="https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_Christ_Church_Oxford.svg">Christ Church arms</a> by Jonas Magnus Lystad and SemperAdiuvans (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Both resized and toned for this edition.</p>
-              <p>Sefirah Castle uses a <a href="https://www.pinterest.com/pin/598767712990087418/">Yuewen illustration</a> with a ripple animation adapted for the web, inspired by <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2910504694">Above the Grey Fog</a>.</p>
+              <!-- <p>Sefirah Castle uses a <a href="https://www.pinterest.com/pin/598767712990087418/">Yuewen illustration</a> with a ripple animation adapted for the web, inspired by <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2910504694">Above the Grey Fog</a>.</p> -->
               <p>Printed on <a href="https://commons.wikimedia.org/wiki/File:Old_paper1.jpg">old paper</a> from Digital Yard Sale. Set in Cinzel and Newsreader.</p>
             </article>
           </div>
@@ -527,6 +527,7 @@
       <button id="reveal-sky" aria-pressed="false">Veil cards</button>
     </div>
   </main>
+  <!-- Sefirah Castle is dormant while the header links to fractals.
   <dialog id="castle" aria-labelledby="castle-title" aria-describedby="castle-hint">
     <div class="hall" aria-hidden="true">
       <video muted loop playsinline preload="none" disablepictureinpicture></video>
@@ -557,6 +558,7 @@
       </form>
     </div>
   </dialog>
+  -->
   <dialog id="astral" aria-labelledby="sky-name" aria-describedby="sky-help">
     <canvas id="field" aria-label="Interactive fractal. Drag to pan and scroll or pinch to zoom."></canvas>
     <canvas id="growth" aria-hidden="true"></canvas>
@@ -579,7 +581,7 @@
         </div>
         <button id="next-plate" aria-label="Next fractal">›</button>
       </div>
-      <p id="sky-help">Tap to grow stars &nbsp; · &nbsp; Drag to move &nbsp; · &nbsp; Pinch or scroll to zoom</p>
+      <p id="sky-help">Drag to move &nbsp; · &nbsp; Pinch or scroll to zoom</p>
     </div>
   </dialog>
 </body>
