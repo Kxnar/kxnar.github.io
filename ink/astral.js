@@ -143,7 +143,7 @@ KX.astral=(()=>{
     ['newton','Newton’s Basins',0,0,2.05]
   ];
   let idx=0,view,worker,inFlight=false,queued,refineTimer,request=0;
-  let width,height,paused=false,time=0,frame,previous=0,stars=[],vines=[],dust=[];
+  let width,height,paused=false,time=0,frame,previous=0,stars=[],edges=[],blooms=[],dust=[];
   const pointers=new Map();
   const tau=2*Math.PI;
   const cache=document.createElement('canvas');
@@ -244,7 +244,7 @@ KX.astral=(()=>{
     $('#sky-count').textContent=String(idx+1).padStart(2,'0')+'  /  '+windows.length;
     $('#sky-out').disabled=false;
     $('#sky-in').disabled=false;
-    vines=[];dust=[];glints=[];cached=null;
+    blooms=[];dust=[];glints=[];cached=null;
     resetEdges();draw();
     paint();
   }
@@ -273,13 +273,19 @@ KX.astral=(()=>{
   }
   function resetEdges(){
     const d=Math.min(width,height);
+    edges=[];
     for(const [x,y,a] of [[0,.08,.66],[1,.14,2.5],[0,.85,-.48],[1,.92,-2.45]]){
-      vines.push(plant(width*x,height*y,a,d*.148,1,true));
+      edges.push(plant(width*x,height*y,a,d*.148,1,true));
     }
   }
   function bloom(x,y){
-    if(vines.length>8)vines.splice(4,1);
-    vines.push(plant(x,y,Math.random()*tau,Math.min(width,height)*.085,6));
+    // Keep the seed in fractal coordinates and the branches local to the seed.
+    const d=Math.min(width,height),unit=view.span/d;
+    if(blooms.length>=5)blooms.shift();
+    blooms.push({
+      cx:view.cx+(x-width/2)*unit,cy:view.cy+(y-height/2)*unit,unit,
+      vine:plant(0,0,Math.random()*tau,d*.085,6)
+    });
     if(paused)paint();
   }
   function star(x,y,size,alpha,brush=g){
@@ -292,7 +298,7 @@ KX.astral=(()=>{
     }
     brush.fill();
   }
-  function filaments(g,v,age){
+  function filaments(g,v,age,scale=1){
     const fade=v.edge ? .96 : Math.min(1,(10000-age)/2800);
     const head=v.size*age/520;
     const curl=v.edge?Math.sin(age*.00056+v.y)*.028:0;
@@ -301,7 +307,7 @@ KX.astral=(()=>{
     g.lineCap='round';
     v.lines.forEach((segments,d)=>{
       g.globalAlpha=fade*(.48+d*.062);
-      g.lineWidth=.52+d*.18;
+      g.lineWidth=(.52+d*.18)/scale;
       g.beginPath();
       for(const s of segments){
         if(s.when>head)continue;
@@ -310,10 +316,11 @@ KX.astral=(()=>{
       g.stroke();
       for(let i=4;i<segments.length;i+=5){
         const s=segments[i], distance=head-s.when;
-        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,distance<10?5:2,fade*.92,g);
+        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,(distance<10?5:2)/scale,fade*.92,g);
       }
     });
     if(!v.edge){
+      g.scale(1/scale,1/scale);
       const glow=g.createRadialGradient(0,0,0,0,0,60);
       glow.addColorStop(0,'#ffcb80a8');glow.addColorStop(1,'#fc7e3200');
       g.fillStyle=glow;g.globalAlpha=fade;g.fillRect(-60,-60,120,120);
@@ -361,8 +368,17 @@ KX.astral=(()=>{
         g.fillRect(x,y,s.r,s.r);
       }
     }
-    vines=vines.filter(v=>v.edge||time-v.born<10000);
-    for(const v of vines) filaments(g,v,time-v.born);
+    for(const edge of edges)filaments(g,edge,time-edge.born);
+    blooms=blooms.filter(b=>time-b.vine.born<10000);
+    const pixels=Math.min(width,height)/view.span;
+    for(const {cx,cy,unit,vine} of blooms){
+      const scale=unit*pixels;
+      g.save();
+      g.translate(width/2+(cx-view.cx)*pixels,height/2+(cy-view.cy)*pixels);
+      g.scale(scale,scale);
+      filaments(g,vine,time-vine.born,scale);
+      g.restore();
+    }
     for(const s of glints){
       const shine=Math.sin(time*.0015+s.phase+s.x*.004);
       if(shine>.965)star(s.x,s.y,3+85*(shine-.965),25*(shine-.965));
@@ -386,7 +402,7 @@ KX.astral=(()=>{
     $('#sky-motion').textContent=paused?'Resume':'Pause';
     if(!paused){previous=performance.now();frame=requestAnimationFrame(animate)}
     else if(sky.open && view) {
-      for(const v of vines) v.born=Math.min(v.born,time-2000);
+      for(const v of [...edges,...blooms.map(b=>b.vine)])v.born=Math.min(v.born,time-2000);
       paint();
     }
   }
@@ -403,7 +419,7 @@ KX.astral=(()=>{
       color:i%3?'#f6c17a':'#7fcac4',r:i%23?Math.random()*1.45+.38:Math.random()*5+2
     }));
     if(view){
-      vines=[];resetEdges();showCache();draw();paint();
+      glints=[];resetEdges();showCache();draw();paint();
     }
   }
 
@@ -418,7 +434,7 @@ KX.astral=(()=>{
     view.span=size;view.zoom=zoom;
     $('#sky-in').disabled=zoom>=limit;
     $('#sky-out').disabled=zoom<=.42;
-    showCache();draw();
+    showCache();draw();paint();
   }
   let dragged=false;
   function gesture(){
@@ -469,7 +485,7 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);cancelAnimationFrame(frame);
     worker?.terminate();worker=null;
     queued=cached=view=null;inFlight=false;
-    pointers.clear();vines=[];dust=[];
+    pointers.clear();edges=[];blooms=[];dust=[];
     field.width=overlay.width=cache.width=1;glints=[];
   }
   function leave(){

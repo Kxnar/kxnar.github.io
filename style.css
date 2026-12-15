@@ -150,10 +150,10 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
 @media(prefers-reduced-motion:no-preference){
   .cursor {animation:blink 1.1s step-end infinite;}
   @keyframes blink {50%{opacity:.1;}}
-  #home.login .fetch {animation:reveal .14s .48s both;}
-  #home.login #connect>div:first-child {animation:login .35s steps(30) both; width:max-content;max-width:100%;}
-  #home.login #welcome {animation:reveal .1s .32s both;}
-  #home.login>.command {animation:reveal .1s .42s both;}
+  #home.login .fetch {animation:reveal .22s .91s both;}
+  #home.login #connect>div:first-child {animation:login .35s steps(30) .54s both; width:max-content;max-width:100%;}
+  #home.login #welcome {animation:reveal .1s .81s both;}
+  #home.login>.command {animation:reveal .1s .87s both;}
   @keyframes reveal {from{opacity:0;}to{opacity:1;}}
   @keyframes login {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 }

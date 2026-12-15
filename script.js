@@ -206,7 +206,7 @@
 
   const ink = () => document.documentElement.dataset.design === 'ink';
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  let transition;
+  let transition,edition;
   function dissolve(effect,update) {
     if(!document.startViewTransition||reducedMotion.matches){
       update();
@@ -228,16 +228,9 @@
       }
     });
   }
-  function switchEdition(next,event) {
+  function switchEdition(next) {
     const root=document.documentElement;
     const quill=$('#enter-ink');
-    const box=quill.getBoundingClientRect();
-    const x=event?.detail ? event.clientX : box.left+box.width/2;
-    const y=event?.detail ? event.clientY : box.top+box.height/2;
-    if(next==='ink'){
-      root.style.setProperty('--ink-origin',x+'px '+y+'px');
-      root.style.setProperty('--ink-radius',Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)))+'px');
-    }
     const update=()=>{
       root.dataset.design=next;
       save('design',next);
@@ -254,7 +247,7 @@
   $('#enter-ink').onclick=e=>{
     if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
     e.preventDefault();
-    switchEdition('ink',e);
+    switchEdition('ink');
   };
   $('#leave-ink').onclick=()=>switchEdition('terminal');
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
@@ -266,7 +259,9 @@
       save('design','ink');
     }
     const id=alias(location.hash.slice(1).split('/')[0]);
-    $('#home').classList.toggle('login',!current && !location.hash);
+    const entering=edition!==document.documentElement.dataset.design;
+    edition=document.documentElement.dataset.design;
+    $('#home').classList.toggle('login',!ink() && entering);
     current=dirs.includes(id)?id:'home';
     path=current==='home'?'~':'~/'+current;
     all('.page').forEach(page=>page.hidden=page.id!==current);
@@ -278,7 +273,7 @@
     log.replaceChildren();
     scroll.scrollTop=0;
     cmd.blur();
-    if(ink()) KX.arcana.open(id,MODULES);
+    if(ink()) KX.arcana.open(id,MODULES,entering);
     else window.scrollTo(0,0);
     if(current==='games') KX.games.show();
     if(!ink() && current==='fractals') KX.fractals.refresh();

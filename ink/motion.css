@@ -21,25 +21,79 @@
   :root[data-change]::view-transition-group(root) {animation:none}
   :root[data-change]::view-transition-old(root),
   :root[data-change]::view-transition-new(root) {mix-blend-mode:normal}
-  :root[data-change=unseal]::view-transition-old(root) {animation:none}
-  :root[data-change=unseal]::view-transition-new(root) {
-    animation:ink-bloom .66s cubic-bezier(.37,0,.15,1) both;
+  :root[data-change=read]::view-transition-old(root) {animation:none}
+  :root[data-change=read]::view-transition-new(root) {animation:ink-appear .24s ease-out both}
+  /* Fold the outgoing snapshot into a line. The live edition runs the same
+     entrance on first paint, on a switch, and without view transitions. */
+  :root:is([data-change=unseal],[data-change=leave])::view-transition-new(root) {animation:none}
+  :root:is([data-change=unseal],[data-change=leave])::view-transition-old(root) {
+    z-index:1;animation:power-down .32s cubic-bezier(.67,0,.32,1) both;
   }
-  @keyframes ink-bloom {
-    from {clip-path:circle(0 at var(--ink-origin))}
-    to {clip-path:circle(var(--ink-radius) at var(--ink-origin))}
+  :root[data-change=unseal]::view-transition-old(root) {animation-duration:.22s}
+  @keyframes power-down {
+    0% {transform:scale(1);filter:brightness(1)}
+    74% {transform:scale(.94,.004);filter:brightness(2.5)}
+    100% {transform:scale(0,.002);filter:brightness(4)}
   }
-  :root[data-change=read]::view-transition-old(root),
-  :root[data-change=leave]::view-transition-old(root) {animation:none}
-  :root[data-change=read]::view-transition-new(root) {animation:ink-appear .26s ease-out both}
-  :root[data-change=leave]::view-transition-new(root) {
-    animation:terminal-takeover .67s cubic-bezier(.45,0,.16,1) both;
+  #term {
+    position:relative;
+    --boot:.54s cubic-bezier(.24,.78,.25,1) .29s;
+    animation:terminal-open var(--boot) backwards;
   }
-  /* Carry the stepped edge of the binary across the page from the prompt. */
-  @keyframes terminal-takeover {
-    from {clip-path:polygon(0 0,12% 0,12% 3%,7% 3%,7% 7%,3% 7%,3% 12%,0 12%)}
-    52% {clip-path:polygon(0 0,100% 0,100% 25%,69% 25%,69% 60%,36% 60%,36% 100%,0 100%)}
-    to {clip-path:polygon(0 0,100% 0,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,0 100%)}
+  #term::after {
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(transparent 0 3px,var(--accent) 3px 4px);
+    border-block:2px solid var(--accent);box-shadow:inset 0 0 26px var(--accent);
+    opacity:0;animation:terminal-scan var(--boot);
+  }
+  @keyframes terminal-open {
+    from {clip-path:inset(50%)}
+    29% {clip-path:inset(calc(50% - 2px) 0)}
+    85% {clip-path:inset(0)}
+    to {clip-path:inset(-100px)}
+  }
+  @keyframes terminal-scan {
+    0%,29% {opacity:1;inset-block:calc(50% - 2px)}
+    85% {opacity:.16;inset-block:0}
+    to {opacity:0}
+  }
+
+  /* The frame grows over the bare paper. Only the landscape is cropped,
+     so the gold edge stays one pixel wide throughout the movement. */
+  .vista {--unfold:.82s cubic-bezier(.32,.05,.16,1) .16s backwards}
+  .vista::before {animation:ink-frame var(--unfold)}
+  .sky {animation:ink-landscape var(--unfold),ink-appear .73s ease-out .35s backwards}
+  .vista::after {
+    content:"";position:absolute;top:50%;left:50%;translate:-50% -50%;
+    width:clamp(50px,8vw,120px);aspect-ratio:1;pointer-events:none;opacity:0;
+    background:radial-gradient(ellipse closest-side,#fff8d2,#ffbd58aa 10%,transparent 70%),
+      radial-gradient(closest-side,#fbb7584d,transparent);
+    clip-path:polygon(50% 0,53% 44%,100% 50%,53% 56%,50% 100%,47% 56%,0 50%,47% 44%);
+    animation:ink-glint .68s ease-out .1s;
+  }
+  @keyframes ink-glint {
+    from {opacity:0;scale:0}
+    32% {opacity:1;scale:1}
+    to {opacity:0;scale:1.75;rotate:45deg}
+  }
+  @keyframes ink-frame {
+    from {inset:50%;opacity:0}
+    25% {inset:calc(50% - 2px) 33%;opacity:1;border-color:#fff2bd;box-shadow:0 0 14px #ffbf56a6}
+    to {inset:-1px}
+  }
+  @keyframes ink-landscape {
+    0%,25% {clip-path:inset(50% 33%)}
+    to {clip-path:inset(0)}
+  }
+  .filigree {animation:ink-appear .32s ease-out .82s backwards}
+  .filigree path:first-child,.dial [pathLength] {
+    stroke-dasharray:1;
+    animation:ink-trace .8s ease-out .82s backwards;
+  }
+  @keyframes ink-trace {from{stroke-dashoffset:var(--direction,1)}to{stroke-dashoffset:0}}
+  .phases svg {animation:ink-part .65s var(--settle) .87s backwards}
+  #leave-ink,.timezone,.legend>a:first-child,#reveal-sky {
+    animation:ink-appear .44s ease-out 1.09s backwards;
   }
   .phases circle {animation:moonlight 4.8s ease-in-out alternate infinite}
   @keyframes moonlight {to{fill:#fff6ce;filter:drop-shadow(0 0 5px #ffce70)}}
@@ -59,27 +113,50 @@
   }
   @keyframes bit-creep {from{clip-path:inset(0 19% 0 0)}to{clip-path:inset(0)}}
 
-  /* Deal from the centre. The two pairs settle at the same time on each side. */
-  .mast {animation:ink-rise .65s var(--settle) backwards}
-  .major {animation:ink-centre .72s var(--settle) .07s backwards}
-  .about-tag {animation:ink-appear .45s ease-out .46s backwards}
-  /* Separate cycles let the dial wander without pulling the card along. */
+  /* Keep the rhythm on a return from a reading, without waiting for the frame. */
+  #arcana {--deal:0s;--caption:.12s}
+  #arcana.opening {--deal:.72s;--caption:1.28s}
+  .inscription {--part:.72s cubic-bezier(.65,0,.16,1) var(--caption) backwards}
+  .inscription span {animation:ink-title var(--part)}
+  .inscription::before,.inscription::after {
+    animation:ink-rules var(--part),ink-appear .18s ease-out var(--caption) backwards;
+  }
+  @keyframes ink-rules {from{translate:var(--travel) 0}to{translate:0 0}}
+  @keyframes ink-title {from{clip-path:inset(0 calc(50% + 5px))}to{clip-path:inset(0 5px)}}
+  @keyframes ink-part {from{clip-path:inset(-40% 50%)}to{clip-path:inset(-40% -6%)}}
+  .mast h1 {animation:ink-part .8s var(--float) calc(var(--deal) + .17s) backwards}
+  .mast p {animation:ink-part .75s var(--float) calc(var(--deal) + .31s) backwards}
+  .major {animation:ink-centre .74s var(--settle) calc(var(--deal) + .38s) backwards}
+  .about-tag {animation:ink-part .49s var(--settle) calc(var(--deal) + .78s) backwards}
   .orbit {
-    animation:ink-compass 1.1s var(--settle) backwards,
+    animation:ink-compass .8s var(--settle) var(--deal) backwards,
       ink-drift 29s ease-in-out infinite,ink-breathe 8.3s ease-in-out infinite;
   }
   .orbit svg {filter:none;animation:ink-float 17s ease-in-out infinite}
   .dial,.jewel {transform-box:fill-box;transform-origin:center}
   .dial {animation:ink-clock 160s linear infinite}
-  .jewel {animation:ink-jewel var(--period) ease-in-out var(--phase) infinite}
-  .hand a {
-    --offset:30px;
-    --angle:-4deg;
-    --deal-delay:.18s;
-    animation:ink-deal .56s var(--settle) var(--deal-delay) backwards;
+  .dial [pathLength] {animation-delay:var(--deal)}
+  .dial circle:nth-child(2) {--direction:-1}
+  .jewel {
+    animation:ink-star .51s var(--float) calc(var(--deal) + var(--step)*.06s) backwards,
+      ink-jewel var(--period) ease-in-out var(--phase) infinite;
   }
-  .hand a:nth-child(n+3) {--offset:-30px;--angle:4deg}
-  .hand a:nth-child(even) {--deal-delay:.245s}
+  @keyframes ink-star {
+    from {scale:0;rotate:-65deg}
+    58% {scale:1.55;filter:drop-shadow(0 0 7px #ffcb72)}
+    to {scale:1;rotate:0deg}
+  }
+  .hand a {
+    --offset:64%;--angle:-32deg;
+    --deal-delay:calc(var(--deal) + .54s);
+    animation:ink-deal .64s var(--settle) var(--deal-delay) backwards;
+  }
+  .hand a:nth-child(n+3) {--offset:-64%;--angle:32deg}
+  .hand a:nth-child(even) {--deal-delay:calc(var(--deal) + .66s)}
+  .hand .card-type small,.hand .card-type strong {
+    animation:ink-part .48s var(--float) calc(var(--deal-delay) + .16s) backwards;
+  }
+  .hand .card-type strong {animation-delay:calc(var(--deal-delay) + .22s)}
   .hand a,.minor a,#arcana .major {
     transition:translate .28s var(--float),scale .28s var(--float),box-shadow .35s ease,
       color .24s ease,border-color .3s ease,outline-color .3s;
@@ -96,16 +173,16 @@
     #arcana .major:hover {translate:0 -5px}
     .hand a:hover::after,#arcana .major:hover::after {animation:ink-gleam .72s ease-out}
   }
-  .veiled .tableau {scale:.96}
-  .tableau {transition:scale .55s var(--float)}
-  .spread {transition:opacity .42s ease}
+  .veiled .spread {clip-path:inset(0 50%)}
+  .spread {clip-path:inset(0);transition:opacity .42s ease,clip-path .58s var(--float)}
   .sky .spark {animation:ink-twinkle 3.7s ease-in-out alternate infinite}
   .sky .spark:nth-child(3n+1) {animation-delay:-1.7s}
   .sky .spark:nth-child(4n) {animation-delay:-3s}
   .seal {transition:translate .36s var(--settle),rotate .42s var(--settle),filter .35s ease}
   .gate::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
-  .minor {animation:ink-appear .42s ease-out backwards}
-  .leaf article {animation:ink-rise .38s var(--settle) backwards}
+  .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
+  .leaf article {animation:ink-rise .42s var(--settle) calc(var(--deal) + .1s) backwards}
+  .folio-top,.leaf h2 {animation:ink-part .5s var(--float) calc(var(--deal) + .15s) backwards}
   .works a,.turn button,#arcana .folio-top a,#go-next,.legend a,.legend button,
   #leave-ink,#society-toggle,.leaf p a,.visiting a {transition:color .22s ease}
   .work-fan a {transition:translate .42s var(--settle),filter .3s}
@@ -124,8 +201,8 @@
   @keyframes ink-menu {from{opacity:0;transform:scale(.96)}}
   @keyframes ink-appear {from{opacity:0}to{opacity:1}}
   @keyframes ink-rise {from{opacity:0;translate:0 12px}}
-  @keyframes ink-centre {from{opacity:0;transform:perspective(900px) translateY(18px) rotateX(9deg) scale(.93)}}
-  @keyframes ink-compass {from{opacity:0;transform:rotate(-22deg) scale(.82)}}
+  @keyframes ink-centre {from{visibility:hidden;opacity:0;transform:perspective(900px) rotateY(-56deg) scale(.68)}}
+  @keyframes ink-compass {from{opacity:0;transform:rotate(-35deg) scale(.38)}}
   @keyframes ink-clock {to{transform:rotate(360deg)}}
   @keyframes ink-drift {
     0%,100% {translate:-3% 0}
@@ -147,7 +224,7 @@
     45% {transform:translate(3px,-8px) scale(1.12);opacity:1}
     73% {transform:translate(6px,-1px) scale(.96);opacity:.9}
   }
-  @keyframes ink-deal {from{opacity:0;transform:translateX(var(--offset)) rotate(var(--angle)) scale(.94)}}
+  @keyframes ink-deal {from{visibility:hidden;opacity:0;transform:perspective(750px) translateX(var(--offset)) rotateY(var(--angle)) scale(.82)}}
   @keyframes ink-gleam {
     0%{background-position:100% 0;opacity:0}
     25%,65%{opacity:1}

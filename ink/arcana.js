@@ -54,7 +54,7 @@ KX.arcana = (() => {
     });
     // These rules and compass markings are drawn at display size, independently of the scans.
     const corner=`<svg viewBox="0 0 104 104" aria-hidden="true">
-      <path d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
+      <path pathLength="1" d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
       <path class="filled" d="M55 5l9-3 9 3-9 3zM5 55l3 9-3 9-3-9zM29 29Q26 42 42 42Q42 26 29 29"/>
       <circle cx="16" cy="16" r="3" class="red"/>
     </svg>`;
@@ -73,12 +73,12 @@ KX.arcana = (() => {
     }
     const jewel=`<path d="M0-16 3-3 12 0 3 3 0 16-3 3-12 0-3-3Z" class="filled"/>`;
     find('.orbit').innerHTML=`<svg viewBox="-255 -255 510 510">
-      <g class="dial" opacity=".86"><circle r="208"/><circle r="213"/><circle r="231"/>
+      <g class="dial" opacity=".86"><circle pathLength="1" r="208"/><circle pathLength="1" r="213"/><circle pathLength="1" r="231"/>
         <circle r="189" stroke-dasharray="2 6"/>${ticks}
-        <path d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
+        <path pathLength="1" d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
       </g>
       ${[0,60,90,120,180,240,270,300].map((angle,i)=>`<g transform="rotate(${angle}) translate(0 -231)">
-        <g class="jewel" style="--period:${6.4+Math.random()*3.2}s;--phase:${-i*2.3}s">
+        <g class="jewel" style="--period:${6.4+Math.random()*3.2}s;--phase:${-i*2.3}s;--step:${Math.min(i,8-i)}">
           <circle r="8"/>${jewel}<circle r="3" class="red"/>
         </g></g>`).join('')}
     </svg>`;
@@ -142,23 +142,33 @@ KX.arcana = (() => {
     };
     find('#reveal-sky').onclick=()=>veil(!root.classList.contains('veiled'));
   }
+  function caption(text,href){
+    const link=find('.caption');
+    // Replay the rules when changing cards, keeping focus on the link.
+    if(link.hash===href && link.textContent===text && link.querySelector('.inscription'))return;
+    link.href=href;
+    const title=element('span',null,'inscription');
+    title.append(element('span',text));
+    link.replaceChildren(title);
+  }
   function veil(on){
+    if(root.classList.contains('veiled')===on)return;
+    if(on)root.classList.remove('opening');
     root.classList.toggle('veiled',on);
     find('.spread').inert=on;
     find('#reveal-sky').setAttribute('aria-pressed',on);
     find('#reveal-sky').textContent=on?'Reveal cards':'Veil cards';
-    find('.caption span').textContent=on?'The Star':'The Fool';
-    find('.caption').href=on?'#fractals':'#profile';
+    caption(on?'The Star':'The Fool',on?'#fractals':'#profile');
   }
 
   // The nine works have corresponding Minor Arcana. Existing destinations live in index.html.
   const works=[
     ['bta','bta-rust','BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
-    ['monte','monte carlo option pricing','Monte Carlo','Pents02','Two of Pentacles','Pricing European puts by simulating many possible futures.'],
+    ['monte','monte carlo option pricing','Monte Carlo','Pents02','Two of Pentacles','european put pricing with monte carlo sim'],
     ['anywhere','bta anywhere','BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
     ['budget','sdf budget lab','SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
-    ['squid','squid ink','Squid Ink','Cups11','Page of Cups','I wanted to turn my handwritten notes into editable text, equations and all.'],
-    ['shotlab','shotlab','Shotlab','Wands06','Six of Wands','Point a camera at your jump shot and let a computer tell you what went wrong.'],
+    ['squid','squid ink','Squid Ink','Cups11','Page of Cups','handwritten notes -> LaTeX'],
+    ['shotlab','shotlab','Shotlab','Wands06','Six of Wands','small project to criticise your jumpshot'],
     ['neural','neural geometry','Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
     ['fracta','fracta','Fracta','Cups07','Seven of Cups','My A-level project was a 3D fractal viewer. I lost the code, but the demo survived.'],
     ['fly','fly-jumpshot','Fly Jumpshot','Wands08','Eight of Wands','I gave a fly brain a basketball and tried to teach it to shoot.']
@@ -283,14 +293,15 @@ KX.arcana = (() => {
     term(0);
   }
 
-  function open(id,modules){
+  function open(id,modules,entering){
     if(list.matches(':popover-open'))list.hidePopover();
     if(!ready)init();
     const card=deck.find(c=>c[0]===id);
-    const previous=active;
+    const previous=entering?null:active;
     active=card?id:id==='sources'?'sources':'home';
     const home=active==='home';
     root.dataset.card=active;
+    root.classList.toggle('opening',entering);
     veil(false);
     find('.spread').hidden=!home;
     find('.reading').hidden=home;
@@ -298,13 +309,12 @@ KX.arcana = (() => {
     if(!home && active!==previous && active!=='fractals' &&
        matchMedia('(prefers-reduced-motion: no-preference)').matches){
       find('.scroll').animate([
-        {clipPath:'inset(0 0 98%)',transform:'translateY(9px) rotate(-1deg)'},
+        {clipPath:'inset(0 50%)',transform:'scale(.96)'},
         {clipPath:'inset(-4% -5% -5%)',transform:'none'}
-      ],{duration:650,easing:'cubic-bezier(.24,.72,.18,1)'});
+      ],{duration:560,delay:entering?690:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
     }
     find('#reveal-sky').hidden=!home;
-    find('.caption span').textContent=card?.[2]||(home?'The Fool':'Colophon');
-    find('.caption').href=home?'#profile':'#home';
+    caption(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
     find('.arc-key').textContent=card?card[1]+'  ·  '+card[3]:'Colophon';
     document.title=(card?.[3]||'Ink Edition')+' · Kenar Narayaka';
     all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==active);
