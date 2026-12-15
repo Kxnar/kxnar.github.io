@@ -170,7 +170,9 @@
 
   // Keep the desktop headings static and let filters hide whole groups independently.
   const mobile=matchMedia('(max-width:620px)');
+  const smallReading=matchMedia('(max-width:620px), (max-height:570px) and (orientation:landscape)');
   KX.mobileGroup=heading=>{
+    const compact=heading.closest('#term')?mobile:smallReading;
     const label=heading.textContent;
     const button=document.createElement('button');
     button.className='group-toggle';
@@ -178,9 +180,9 @@
     button.setAttribute('aria-expanded','false');
     button.onclick=()=>button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
     function update(){
-      heading.replaceChildren(mobile.matches?button:label);
+      heading.replaceChildren(compact.matches?button:label);
     }
-    mobile.addEventListener('change',update);
+    compact.addEventListener('change',update);
     update();
   };
   all('.project-group,.modules-title,.module-heading').forEach(KX.mobileGroup);
@@ -309,6 +311,12 @@
     const from=$('#arcana').dataset.card;
     const to=location.hash.slice(1).split('/')[0]||'home';
     if(ink() && from && from!==to && to!=='fractals' && from!=='fractals' && !document.querySelector('dialog[open]')){
+      // The Fool turns in place across both scenes, with the same caption.
+      if(from==='home' && to==='profile'){
+        transition?.skipTransition();
+        show();
+        return;
+      }
       if(!reducedMotion.matches)await KX.arcana.closeCaption();
       if(request===navigation && ink())dissolve('read',show);
     } else show();

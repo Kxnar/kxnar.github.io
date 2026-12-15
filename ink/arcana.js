@@ -132,20 +132,44 @@ KX.arcana = (() => {
       a.append(seal,labels[source.textContent.trim()]);
       find('.visiting').append(a);
     }
-    const turn=find('#turn-card');
     turn.querySelector('.front').src=art('00.webp');
     turn.querySelector('.reverse').src=art('fool.jpg');
     turn.onclick=()=>{
-      const flipped=turn.getAttribute('aria-pressed')!=='true';
-      turn.setAttribute('aria-pressed',flipped);
-      turn.querySelector('.front').setAttribute('aria-hidden',flipped);
-      turn.querySelector('.reverse').setAttribute('aria-hidden',!flipped);
+      land();
+      turnCard(turn.getAttribute('aria-pressed')!=='true');
     };
     find('#go-next').onclick=()=>{
       const i=deck.findIndex(card=>card[0]===active);
       location.hash=deck[(i+1)%deck.length][0];
     };
     find('#reveal-sky').onclick=()=>veil(!root.classList.contains('veiled'));
+    // On compact screens keep one list open and return to the chosen work.
+    const leaf=find('.leaf');
+    leaf.addEventListener('click',e=>{
+      if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      const group=e.target.closest('.group-toggle');
+      if(group){
+        closeGroups(group);
+        if(group.getAttribute('aria-expanded')==='true'){
+          group.scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});
+        }else leaf.scrollTop=0;
+      }else if(e.target.closest('.works a') && find('.works .group-toggle')){
+        closeGroups();
+        leaf.focus({preventScroll:true});
+        leaf.scrollTop=0;
+      }
+    });
+  }
+  function closeGroups(except){
+    for(const button of all('.group-toggle[aria-expanded=true]')){
+      if(button!==except)button.setAttribute('aria-expanded','false');
+    }
+  }
+  const turn=find('#turn-card');
+  function turnCard(flipped){
+    turn.setAttribute('aria-pressed',flipped);
+    turn.querySelector('.front').setAttribute('aria-hidden',flipped);
+    turn.querySelector('.reverse').setAttribute('aria-hidden',!flipped);
   }
   async function closeCaption(){
     const title=find('.inscription');
@@ -156,8 +180,8 @@ KX.arcana = (() => {
   function caption(text,href){
     const link=find('.caption');
     // Replay the rules when changing cards, keeping focus on the link.
-    if(link.hash===href && link.textContent===text && link.querySelector('.inscription:not(.closing)'))return;
     link.href=href;
+    if(link.textContent===text && link.querySelector('.inscription:not(.closing)'))return;
     const title=element('span',null,'inscription');
     title.append(element('span',text));
     link.replaceChildren(title);
@@ -320,6 +344,7 @@ KX.arcana = (() => {
     const activities=find('#societies');
     for(const item of document.querySelectorAll('#academics li')) activities.append(item.cloneNode(true));
     find('#society-toggle').onclick=()=>{
+      closeGroups();
       activities.hidden=!activities.hidden;
       find('#term-pages').hidden=!activities.hidden;
       find('#society-toggle').textContent=activities.hidden?'Extracurriculars':'Back to my subjects';
@@ -327,7 +352,46 @@ KX.arcana = (() => {
     term(0);
   }
 
+  // Keep the live spread above the paper until its centre card meets the print.
+  const spread=find('.spread'),major=find('.major');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let flight;
+  function land(){
+    if(!flight)return;
+    flight.cancel();
+    flight=null;
+    spread.hidden=true;
+    spread.inert=false;
+    root.classList.remove('drawing');
+  }
+  window.addEventListener('resize',land);
+  reduced.addEventListener('change',land);
+  function drawFool(start){
+    const base=major.getBoundingClientRect();
+    const end=turn.querySelector('.front').getBoundingClientRect();
+    const x=base.x+base.width/2,y=base.y+base.height/2;
+    const dx=innerWidth/2-x,dy=innerHeight/2-y;
+    const lens=base.height*2.6;
+    const close=Math.min(innerHeight*.91,innerWidth*1.34);
+    // Move in depth around the card's own centre, then match both edges of
+    // the slightly wider historic illustration, including on stacked layouts.
+    const pose=(left,top,depth,roll,yaw,pitch,sx=1,sy=1)=>
+      `translate(${left}px,${top}px) perspective(${lens}px) translateZ(${depth}px) `+
+      `rotateZ(${roll}deg) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${sx},${sy})`;
+    const fit=(box,pitch)=>pose(box.x+box.width/2-x,box.y+box.height/2-y,0,0,0,pitch,
+      box.width/base.width,box.height/base.height);
+    flight=major.animate([
+      {transform:fit(start,0),easing:'cubic-bezier(.42,0,.73,.55)'},
+      {offset:.24,transform:pose(dx,dy-base.height*.14,-lens*.3,-9,-16,66),
+        easing:'cubic-bezier(.28,.4,.34,1)'},
+      {offset:.53,transform:pose(dx,dy,lens*(1-base.height/close),3,4,185),
+        easing:'cubic-bezier(.43,0,.19,1)'},
+      {transform:fit(end,180)}
+    ],{duration:1320,fill:'forwards'});
+    flight.onfinish=land;
+  }
   function open(id,modules,entering){
+    land();
     if(list.matches(':popover-open'))list.hidePopover();
     // Keep the current spread or reading in place beneath the moving aperture.
     if(id==='fractals'){
@@ -340,15 +404,23 @@ KX.arcana = (() => {
     const card=deck.find(c=>c[0]===id);
     const previous=entering?null:active;
     active=card?id:id==='sources'?'sources':'home';
+    if(active!==previous)closeGroups();
     const home=active==='home';
+    const draw=previous==='home' && active==='profile' && !reduced.matches &&
+      !root.classList.contains('veiled') && !KX.astral.visible() && turn.querySelector('.front').naturalWidth>0;
+    const start=draw && major.getBoundingClientRect();
+    if(draw){
+      spread.inert=true;
+      turnCard(false);
+      root.classList.add('drawing');
+    }
     root.dataset.card=active;
     root.classList.toggle('opening',entering);
     veil(false);
-    find('.spread').hidden=!home;
+    spread.hidden=!home && !draw;
     find('.reading').hidden=home;
     // Leave the page open when changing terms or projects within a card.
-    if(!home && active!==previous &&
-       matchMedia('(prefers-reduced-motion: no-preference)').matches){
+    if(!home && !draw && active!==previous && !reduced.matches){
       find('.scroll').animate([
         {clipPath:'inset(0 50%)',transform:'scale(.96)'},
         {clipPath:'inset(-4% -5% -5%)',transform:'none'}
@@ -368,6 +440,7 @@ KX.arcana = (() => {
     find('.leaf').scrollTop=0;
     if(!home && !(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
     window.scrollTo(0,0);
+    if(draw)drawFool(start);
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;

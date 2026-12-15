@@ -234,6 +234,78 @@
   #subjects li:nth-child(4){animation-delay:75ms}
   #subjects li:nth-child(5){animation-delay:100ms}
   #turn-card .card-faces {transition:transform .65s cubic-bezier(.48,.02,.22,1)}
+
+  #arcana.drawing {overflow:clip}
+  .drawing .vista {z-index:5}
+  .drawing .spread {
+    position:absolute;inset:0;z-index:4;clip-path:none;transition:none;
+  }
+  .drawing .sky::after {transition:background-color .42s}
+  .drawing .caption {animation:ink-hush 1.2s both}
+  @keyframes ink-hush {30%,70%{opacity:0}}
+  .drawing .mast,.drawing .hand,.drawing #tendrils,.drawing .about-tag {
+    animation:ink-withdraw .33s ease-in forwards;
+  }
+  @keyframes ink-withdraw {to{opacity:0;scale:.88}}
+  .drawing .spread::before {
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse closest-side,#ffd88870,#10080650 72%,transparent);
+    animation:ink-halo .96s both;
+  }
+  .drawing .orbit svg {animation:ink-ring .84s var(--float) both,ink-appear .4s ease-in .34s reverse forwards}
+  @keyframes ink-halo {0%,100%{opacity:0}38%,52%{opacity:1}}
+  @keyframes ink-ring {to{transform:translateY(-9%) rotate(38deg) scale(1.34)}}
+  #arcana.drawing .major {
+    transform-style:preserve-3d;transition:none;translate:none;scale:none;
+    animation:ink-shadow 1.32s both;
+  }
+  @keyframes ink-shadow {
+    27% {box-shadow:0 24px 45px #0009;outline-color:transparent}
+    53% {box-shadow:0 -20px 70px #000b,0 0 46px #f5bd6344;outline-color:transparent}
+    100% {box-shadow:0 -10px 22px #0007;outline-color:transparent}
+  }
+  .drawing .portrait-card,.drawing .about-tag,
+  #arcana.drawing .major::before,#arcana.drawing .major::after {backface-visibility:hidden}
+  #arcana.drawing .major::before {
+    /* Rasterise the reverse at double size so the close-up stays sharp. */
+    content:"";position:absolute;inset:calc(-50% - 2px);transform:rotateX(180deg) translateZ(.5px) scale(.5);
+    background:#ecd197 url(cards/00.webp) center/100% 100%;filter:sepia(.23) saturate(.8);
+  }
+  #arcana.drawing .major::after {
+    inset:-1px;transform:rotateX(180deg) translateZ(1px);
+    background:linear-gradient(115deg,transparent 35%,#ffedbe70 48%,#fffbe880 50%,transparent 62%) 100% 0/300% 100%;
+    animation:ink-gleam .56s ease-out .39s;
+  }
+
+  /* The two highlighted folds travel with the edges of the paper mask. */
+  .drawing .reading {--deal:.78s}
+  .drawing .scroll {
+    --unroll:.64s cubic-bezier(.32,.02,.14,1) .63s both;
+    animation:ink-unroll var(--unroll);
+  }
+  @keyframes ink-unroll {
+    from {clip-path:inset(-5% 50%)}
+    to {clip-path:inset(-5%)}
+  }
+  .drawing .folio {position:relative}
+  .drawing .folio::before,.drawing .folio::after {
+    content:"";position:absolute;inset:0 auto 0 0;width:50%;z-index:1;pointer-events:none;
+    background:linear-gradient(90deg,#351604b3,#a36c2870 9%,#fff3cda6 26%,#fff1bf55 35%,
+      #63300f88 57%,#3917018c 62%,transparent) left/ clamp(26px,4vw,70px) 100% no-repeat;
+    animation:ink-curl var(--unroll);
+  }
+  .drawing .folio::after {left:auto;right:0;scale:-1 1}
+  @keyframes ink-curl {
+    from {transform:translateX(100%)}
+    78% {opacity:1}
+    to {transform:translateX(-10%);opacity:0}
+  }
+  .drawing .leaf article {animation-duration:0s;animation-delay:0s}
+  .drawing .leaf h2 {animation-delay:.82s}
+  .drawing .biography>div {animation:ink-rise .4s var(--settle) .88s backwards}
+  .drawing #turn-card .card-faces {visibility:hidden}
+  .drawing #turn-card>span:last-child {animation:ink-appear .22s ease-out 1.08s backwards}
+
   #term-list:popover-open {animation:ink-menu .22s var(--settle)}
   @keyframes ink-menu {from{opacity:0;transform:scale(.96)}}
   @keyframes ink-appear {from{opacity:0}to{opacity:1}}

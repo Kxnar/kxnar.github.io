@@ -188,7 +188,8 @@
 
 /* A reading stays in the same mount, with the rest of the deck along the edge. */
 .reading {display:flex;align-items:stretch;justify-content:center;gap:2.1vw;padding:clamp(24px,5.5vh,68px) 5%;min-height:0}
-.vista:has(.reading:not([hidden])) .sky::before {background:#0e0c0e82}
+.vista:has(.reading:not([hidden])) .sky::before {opacity:0}
+.vista:has(.reading:not([hidden])) .sky::after {background:#0e0c0e82}
 .minor {flex:none; display:flex;flex-direction:column;align-self:center;gap:9px;margin:0;flex-wrap:nowrap}
 .minor a {height:clamp(45px,8dvh,100px);padding:6px;gap:.36em;justify-content:center}
 .minor a[aria-current]::before {content:"";width:4px;height:35%;background:#f4d699;position:absolute;left:-3px}
@@ -417,7 +418,11 @@
   #arcana .legend .caption {font-size:clamp(14px,2.7vw,22px);letter-spacing:.07em;--rail:4vw;--gap:.45em}
 }
 @media(max-width:620px) {
-  #arcana {--frame:12px;min-height:max(650px,100dvh);height:auto;grid-template-rows:max(45px,env(safe-area-inset-top)) 1fr max(55px,env(safe-area-inset-bottom))}
+  /* Keep the header and the card title visible while the parchment scrolls. */
+  #arcana {
+    --frame:12px;min-height:0;grid-template-rows:45px minmax(0,1fr) 50px;
+    padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
   #arcana .almanac,#arcana .legend {font-size:11px;letter-spacing:.035em}
   .phases svg {width:6vw}
   .filigree {inset:4px}
@@ -426,7 +431,7 @@
   #arcana h1 {font-size:8.2vw}
   .mast p {font-size:clamp(14px,3.9vw,18px);line-height:1.2}
   .mast p span {display:block;height:0;overflow:hidden}
-  .spread {justify-content:space-evenly;gap:clamp(20px,3.1dvh,35px);padding:3.6vh 0}
+  .spread {justify-content:space-evenly;gap:clamp(12px,3.1dvh,35px);padding:2dvh 0}
   .tableau {--height:clamp(180px,min(33dvh,70vw),340px);gap:clamp(30px,4.4dvh,50px);width:89%}
   .orbit {height:calc(var(--height)*1.16);top:calc(var(--height)*-.08)}
   #arcana .major {padding:3px}
@@ -438,39 +443,51 @@
   .card-type strong {font-size:clamp(12px,3.4vw,18px);letter-spacing:0}
   .card-type small {font-size:11px}
   #arcana .legend .caption {font-size:clamp(12px,3.7vw,17px);--rail:3.2vw}
-  #arcana .reading {padding:23px 11px 24px;gap:21px}
+}
+@media(max-width:620px) and (orientation:portrait), (max-width:620px) and (min-height:571px) {
+  #arcana .reading {padding:clamp(12px,2dvh,22px) 10px;gap:clamp(10px,1.8dvh,20px)}
   .minor {width:100%;gap:2vw}
-  .minor a {padding:4px;height:clamp(44px,14vw,75px);box-shadow:0 0 0 2px #191410}
-  .folio-top {margin-inline:1.75em;font-size:clamp(11px,3.18vw,15px);letter-spacing:0}
+  .minor a {padding:4px;height:clamp(44px,7dvh,68px);min-width:40px;box-shadow:0 0 0 2px #191410}
+  .folio-top {margin:.5em .8em 0;padding:0;min-height:44px;font-size:clamp(11px,3.18vw,15px);letter-spacing:0}
+  .folio-top a,#go-next {line-height:44px}
   .arc-key {letter-spacing:.03em}
-  .leaf {margin:12px;padding:1em;font-size:17px}
-  .leaf article {display:flex;flex-direction:column;align-items:stretch;gap:1em}
-  #arcana[data-card=projects] .leaf {padding:1em .58em}
-  .leaf .workshop {flex-direction:column-reverse;gap:1.5em}
+  #arcana[data-card] .leaf {
+    margin:5px 11px 10px;padding:6px 9px 10px;overscroll-behavior:contain;
+    font-size:clamp(15px,min(4.2vw,2.25dvh),18px);line-height:1.32;
+  }
+  .leaf article {display:flex;flex-direction:column;align-items:stretch;gap:.65em}
+  .leaf .imprint {gap:0;font-size:.94em}
+  .leaf p+p {margin-top:.65em}
+  .leaf .workshop,.leaf .biography {flex:1 0 auto;justify-content:center}
+  .leaf .workshop {flex-direction:column-reverse;gap:.4em}
+  .workshop:has([aria-expanded=true]) .work-description {display:none}
+  .college:has([aria-expanded=true],#societies:not([hidden])) .gate {display:none}
   .work-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35em .25em}
-  .module-heading {display:block;font:600 14px var(--display);letter-spacing:.12em;margin:.5em 0 0}
-  #arcana .leaf .works h2:not(:first-child) {margin-top:.35em}
-  #arcana .leaf .works h2 {grid-column:1/-1;margin:0 0 .4em}
+  #arcana .leaf .works h2:not(:first-child) {margin-top:0}
+  #arcana .leaf .works h2 {grid-column:1/-1;margin:0}
   .works a {min-height:44px;overflow-wrap:anywhere;font-size:clamp(13px,3.7vw,17px);padding:.35em;gap:.52em}
   .works a span::after,.works small,.works a[aria-current]::before {display:none}
   .works img {width:clamp(22px,6.5vw,32px)}
-  .work-fan {width:min(92%,40vh);margin-bottom:.92em}
-  .work-description small {font-size:.91em;width:95%}
-  .historic img {max-height:24dvh}
-  #subjects li {padding:.6em 0}
+  .historic {container-type:size;flex:1 0 112px;max-height:31dvh}
+  #arcana #turn-card .card-faces {height:calc(100cqh - 1.7em);width:auto;aspect-ratio:548/982;margin-bottom:.38em}
+  .historic img {max-height:none}
+  .historic .front {height:100%}
+  #subjects li {padding:.46em 0}
+  #societies li {margin-block:.45em}
+  .college:has(#societies:not([hidden])) .college-info p {display:none}
   .turn {gap:0}
   #term-picker {font-size:1.05em;padding-inline:0}
   .college-info p+p {text-wrap:balance}
   .gate {width:min(72%,205px);margin:8px auto 1.4em}
-  .gate .etching {height:clamp(132px,21vh,220px);object-fit:cover;object-position:50% 6%}
+  .gate .etching {height:clamp(92px,44dvh - 155px,220px);object-fit:cover;object-position:50% 6%}
   .arms {width:29%;bottom:-1.4em}
   #arcana .leaf :is(.biography,.college,.writing) h2 {font-size:clamp(29px,8.6vw,46px);text-align:center}
   .college-info p:first-child {font-size:.7em;margin-bottom:.5em}
   #society-toggle {margin-top:.7em}
-  .visiting {justify-content:center;gap:2.4vw;margin:1.35em auto 0}
+  .visiting {justify-content:center;gap:2.4vw;margin:1em auto 0}
   .visiting a {font-size:clamp(10px,3vw,13px)}
   .seal {width:3.9em}
-  .imprint,.writing {gap:.3em}
+  .writing {gap:.3em}
   #arcana .leaf h2 {font-size:clamp(21px,6.4vw,32px)}
 }
 @media(min-width:621px) and (max-width:900px) and (max-height:780px) {
@@ -482,15 +499,95 @@
 }
 @media(max-height:570px) and (orientation:landscape),
        (min-width:730px) and (max-width:900px) and (max-height:780px) and (orientation:landscape) {
-  #arcana {min-height:500px;grid-template-rows:41px 1fr 47px}
-  #arcana .spread {gap:1.2em}
-  .tableau {width:88%;height:var(--height);display:grid;--height:clamp(240px,42dvh,290px)}
+  #arcana {min-height:0;grid-template-rows:41px minmax(0,1fr) 47px}
+  #arcana .spread {gap:3dvh;padding-block:1dvh}
+  .tableau {width:88%;height:var(--height);display:grid;--height:min(46dvh,290px)}
   .hand {position:absolute;grid-template-rows:repeat(2,auto);gap:14px}
   #arcana .hand a {width:26vw;height:calc(var(--height)*.286)}
   .hand a::before {display:none}
   #arcana h1 {font-size:34px}
   .card-type strong {font-size:14px}
   .mast p {font-size:15px}
+}
+@media(max-width:620px), (max-height:570px) and (orientation:landscape) {
+  .module-heading {display:block;font:600 14px var(--display);letter-spacing:.12em;margin:.5em 0 0}
+  /* Give the text and menus their natural height, then use the remaining
+     space for artwork. Size each fan from its height to keep the cards aligned. */
+  .selected-work {display:flex;flex-direction:column;flex:1 0 auto;justify-content:center}
+  .work-fan {
+    container-type:size;flex:1 0 86px;max-height:min(26dvh,49vw);
+    width:100%;aspect-ratio:auto;margin:0 auto .65em;
+  }
+  .work-fan .work-face {left:calc(50% - 29cqh);width:58cqh}
+  .work-fan a {width:50cqh}
+  .earlier-work {left:calc(50% - 57cqh)}
+  .later-work {right:calc(50% - 57cqh)}
+  .work-description small {font-size:.91em;width:95%}
+  .work-description p {margin-bottom:.55em}
+  .work-description .renderer-links {gap:.45em 1em;font-size:clamp(13px,4vw,18px)}
+  .work-description a {font-size:.78em;font-variant-emoji:text}
+}
+@media(max-width:620px) and (orientation:portrait) and (max-height:680px) {
+  #arcana {grid-template-rows:41px minmax(0,1fr) 43px}
+  #arcana .reading {padding-block:10px;gap:8px}
+  .leaf .biography {display:grid;grid-template-columns:1fr 1.5fr;align-items:center;gap:.5em}
+  .biography>div {display:contents}
+  .historic {height:clamp(96px,20dvh,126px)}
+  .biography p,.visiting {grid-column:1/-1}
+  .biography p+p,.biography .visiting {margin-top:0}
+  .workshop:has(.works h2:first-child [aria-expanded=true]) .selected-work {display:none}
+  .college-info {margin-bottom:.25em}
+  #society-toggle {margin-top:.25em}
+}
+@media(max-width:620px) and (orientation:portrait) and (max-height:600px) {
+  #arcana[data-card] .leaf {
+    font-size:14px;line-height:1.24;padding:4px 5px 6px;
+  }
+  .historic {height:96px}
+  .leaf .biography {gap:.35em}
+  .leaf .workshop {gap:0}
+  .work-fan {flex-basis:78px}
+  .leaf .imprint h2 {display:none}
+  .leaf .imprint p+p {margin-top:.4em}
+}
+@media(max-height:570px) and (orientation:landscape) {
+  #arcana {
+    padding-inline:max(var(--frame),env(safe-area-inset-left),env(safe-area-inset-right));
+    padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  #arcana .reading {flex-direction:row;gap:2.5vw;padding:10px 3vw}
+  .minor {flex-direction:column;width:auto;gap:5px}
+  .minor a {height:min(11dvh,54px);padding:3px;min-width:0}
+  .minor a[aria-current]::before {left:-3px;top:32%;height:36%;width:4px}
+  .folio-top {min-height:32px;margin:4px 1em 0;padding:0}
+  .folio-top a,#go-next {line-height:32px}
+  #arcana[data-card] .leaf {margin:4px 10px 8px;padding:6px;font-size:15px;line-height:1.24}
+  .sky {background-size:cover}
+  .about-tag {width:100%;font-size:10px}
+  #arcana h1 {font-size:min(7dvh,34px)}
+  .mast p {font-size:13px}
+  #arcana .hand a {padding:4px}
+  .card-type strong {font-size:12px}
+  .biography,.college,.workshop {grid-template-columns:minmax(0,32fr) minmax(0,64fr);gap:4%}
+  .workshop,.selected-work {height:100%}
+  .workshop {grid-template-rows:minmax(0,1fr)}
+  .works,.selected-work {max-height:100%;overflow:auto}
+  .works img {width:18px}
+  .works a {font-size:14px}
+  .selected-work {justify-content:safe center;padding:0}
+  .work-fan {flex-basis:64px;max-height:23dvh;margin-bottom:.35em}
+  #arcana .leaf :is(.biography,.college,.work-description) h2 {font-size:24px;margin:.15em 0 .3em}
+  .work-description p {line-height:1.2}
+  .work-description .renderer-links {font-size:1em}
+  .leaf p+p {margin-top:.4em}
+  .visiting {margin:.55em 0 0}
+  .seal {width:2.8em}
+  .visiting a {gap:.25em;font-size:11px}
+  .gate .etching {max-height:36dvh;object-fit:cover}
+  .college-info {margin:0}
+  .module-heading,#society-toggle {margin-top:0}
+  .leaf .imprint {width:100%;font-size:14px}
+  .leaf .imprint p+p {margin-top:.4em}
 }
 @media (prefers-reduced-motion:no-preference){
   .sky::before,.spread,.spark {transition:opacity .42s}
@@ -503,7 +600,6 @@
 #turn-card span {display:block;font-style:italic;color:var(--accent)}
 @media(max-width:620px) {
   #arcana .almanac {letter-spacing:0}
-  #arcana .folio-top {margin-inline:.8em}
   .timezone {white-space:nowrap}
   .timezone span {margin-inline:.1em}
   .phases svg {width:40px;height:11px}

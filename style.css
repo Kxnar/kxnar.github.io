@@ -140,7 +140,7 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   nav a,.links a {min-height:32px;}
   .frac-arrow {padding:.15em;}
 }
-@media(max-width:620px) {
+@media(max-width:620px), (max-height:570px) and (orientation:landscape) {
   .group-toggle {min-height:44px;letter-spacing:inherit;text-transform:inherit;}
   .group-toggle::after {
     content:"";display:inline-block;width:.42em;height:.42em;margin:0 .2em .2em .8em;
