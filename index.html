@@ -24,8 +24,11 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap">
 
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ink/ink.css">
   <script>
+    if (location.hash === '#ink') document.documentElement.dataset.design='ink';
     try {
+      if (localStorage.getItem('design') === 'ink') document.documentElement.dataset.design = 'ink';
       if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
     } catch {}
   </script>
@@ -33,7 +36,11 @@
   <script defer src="fractals.js"></script>
   <link rel="stylesheet" href="games/games.css">
   <script defer src="games/games.js"></script>
+  <link rel="stylesheet" href="ink/astral.css">
+  <script defer src="ink/astral.js"></script>
+  <script defer src="ink/arcana.js"></script>
   <script defer src="script.js"></script>
+  <script defer src="ink/flight.js"></script>
 </head>
 <body>
   <noscript>This terminal needs JavaScript. <a href="cv.pdf">Read my CV</a> or <a href="https://github.com/kxnar">visit GitHub</a>.</noscript>
@@ -41,7 +48,12 @@
     <header class="bar">
       <a href="#home" class="host" aria-label="Return home"><span data-icon="terminal"></span>guest@kxnar<span id="path">:~</span></a>
       <span class="session"><span data-icon="lock"></span> ssh · kxnar.github.io</span>
-      <button id="theme-toggle" title="Switch theme"></button>
+      <div class="editions">
+        <button id="enter-ink" type="button"><span class="ink-ticket">Ink edition</span>
+          <span class="quill" aria-hidden="true"></span>
+          <span class="pen-sparks" aria-hidden="true">✧</span></button>
+        <button id="theme-toggle" title="Switch theme"></button>
+      </div>
     </header>
     <div id="scroll">
       <a class="parent" href="#home">← cd ~</a>
@@ -106,6 +118,27 @@
           <div class="project-card">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">monte carlo option pricing</span>
+            </div>
+            <p class="project-desc">
+              pricing european puts
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">python</span>
+                <span class="tag">numpy</span>
+                <span class="tag">monte carlo</span>
+                <span class="tag">importance sampling</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/monte-carlo-pricing" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">bta anywhere</span>
             </div>
             <p class="project-desc">
@@ -128,25 +161,6 @@
           <div class="project-card">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">fly-jumpshot</span>
-            </div>
-            <p class="project-desc">
-              gave a fly brain a basketball and tried to teach it to shoot.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">javascript</span>
-                <span class="tag">simulation</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">sdf budget lab</span>
             </div>
             <p class="project-desc">
@@ -158,64 +172,6 @@
               </div>
               <div class="project-links">
                 <a href="https://github.com/Kxnar/sdf-budget-lab" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">neural geometry</span>
-            </div>
-            <p class="project-desc">
-              making tiny neural nets rebuild 3d shapes
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">python</span>
-                <span class="tag">pytorch</span>
-                <span class="tag">cuda</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/neural-geometry" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">monte carlo option pricing</span>
-            </div>
-            <p class="project-desc">
-              pricing european puts
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">python</span>
-                <span class="tag">numpy</span>
-                <span class="tag">monte carlo</span>
-                <span class="tag">importance sampling</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/monte-carlo-pricing" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">shotlab</span>
-            </div>
-            <p class="project-desc">
-              point a camera at your jumpshot and let a computer tell you what's wrong with it
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">onnx runtime</span>
-                <span class="tag">ffmpeg</span>
               </div>
             </div>
           </div>
@@ -243,6 +199,43 @@
           <div class="project-card">
             <div class="project-header">
               <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">shotlab</span>
+            </div>
+            <p class="project-desc">
+              point a camera at your jumpshot and let a computer tell you what's wrong with it
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">onnx runtime</span>
+                <span class="tag">ffmpeg</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">neural geometry</span>
+            </div>
+            <p class="project-desc">
+              making tiny neural nets rebuild 3d shapes
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">python</span>
+                <span class="tag">pytorch</span>
+                <span class="tag">cuda</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/neural-geometry" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
               <span class="project-name">fracta</span>
             </div>
             <p class="project-desc">
@@ -257,6 +250,25 @@
               </div>
               <div class="project-links">
                 <a href="https://youtu.be/foJNU14CKbQ" class="project-link" target="_blank" rel="noopener">nea project demo &#8599;</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">fly-jumpshot</span>
+            </div>
+            <p class="project-desc">
+              gave a fly brain a basketball and tried to teach it to shoot.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">javascript</span>
+                <span class="tag">simulation</span>
+              </div>
+              <div class="project-links">
+                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
               </div>
             </div>
           </div>
@@ -346,7 +358,7 @@
           </div>
       </section>
       <section class="page" id="fractals" hidden>
-        <h1>fractals/</h1>
+        <div class="fractal-heading"><h1>fractals/</h1><button type="button" id="open-sky">✦ Enter The Star</button></div>
             <figure class="frac-frame" data-no-type>
               <button class="frac-arrow prev" type="button" aria-label="previous fractal">&lsaquo;</button>
               <pre class="ascii-art fractal" id="frac-art" aria-hidden="true"></pre>
@@ -393,5 +405,129 @@
       <span class="connection">connected</span>
     </footer>
   </main>
+  <main id="arcana" aria-label="Ink edition">
+    <header class="almanac">
+      <button id="leave-ink" type="button"><span aria-hidden="true">←</span> Leave Ink</button>
+      <button class="phases" type="button" title="The Tarot Club" aria-label="Enter the Tarot Club" aria-haspopup="dialog"></button>
+      <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time></div>
+    </header>
+    <div class="vista">
+      <div class="sky" aria-hidden="true"></div>
+      <div class="filigree" aria-hidden="true"></div>
+      <section class="spread" aria-label="Tarot spread">
+        <div class="mast">
+          <h1>Kenar Narayaka</h1>
+          <p>Computer Science &amp; Philosophy <span>✦</span> Christ Church, Oxford</p>
+        </div>
+        <canvas id="tendrils" aria-hidden="true"></canvas>
+        <div class="tableau">
+          <div class="orbit" aria-hidden="true"></div>
+          <a class="major" href="#profile" aria-label="The Fool — About me">
+            <span class="portrait-card"></span>
+            <span class="about-tag">About me</span>
+          </a>
+          <nav class="hand" aria-label="Choose a card"></nav>
+        </div>
+      </section>
+      <section class="reading" hidden>
+        <nav class="minor" aria-label="Other cards"></nav>
+        <div class="folio">
+          <div class="folio-top">
+            <a class="to-spread" href="#home">← All cards</a>
+            <span class="arc-key"></span>
+            <button id="go-next" aria-label="Next card">Next →</button>
+          </div>
+          <div class="leaf" tabindex="-1">
+            <article data-leaf="profile" class="biography">
+              <figure class="historic">
+                <button id="turn-card"><img alt="The Fool by Pamela Colman Smith"><span>Turn the card</span></button>
+              </figure>
+              <div>
+                <h2>Kenar Narayaka</h2>
+                <p>I study computer science and philosophy at Christ Church, Oxford. I’m from Jakarta, and I like building random things.</p>
+                <p>One of them is a <a href="#projects/fly">fly that shoots hoops</a>. Another turns my <a href="#projects/squid">handwritten maths</a> into editable notes.</p>
+                <p><i>Lord of the Mysteries</i> is my favourite book. That’s why The Fool has the seat at the head of this table.</p>
+                <div class="visiting"></div>
+              </div>
+            </article>
+            <article data-leaf="projects" class="workshop">
+              <div class="works"></div>
+              <div class="selected-work" aria-live="polite"></div>
+            </article>
+            <article data-leaf="academics" class="college">
+              <div class="college-info">
+                <h2>Christ Church</h2>
+                <p>Computer Science &amp; Philosophy<br>University of Oxford</p>
+                <p>BA expected in 2028<br>MCompPhil expected in 2029</p>
+                <button id="society-toggle">Outside tutorials</button>
+              </div>
+              <div class="tutorials">
+                <div id="term-pages">
+                  <div class="turn">
+                    <button id="prev-term" aria-label="Previous term">‹</button>
+                    <select id="term-picker" aria-label="Term"></select>
+                    <button id="next-term" aria-label="Next term">›</button>
+                  </div>
+                  <div id="subjects"></div>
+                </div>
+                <ul id="societies" hidden></ul>
+              </div>
+            </article>
+            <article data-leaf="blog" class="writing">
+              <div class="lantern" aria-hidden="true">✧</div>
+              <h2>Letters from Oxford</h2>
+              <p>My first letter will be about my first year at Oxford. It’s still in the works.</p>
+              <a href="#academics">Browse my term notes →</a>
+            </article>
+            <article data-leaf="games" id="ink-games"></article>
+            <article data-leaf="sources" class="imprint">
+              <h2>Colophon</h2>
+              <p>My nod to the Tarot Club in <a href="https://www.lotmworld.com/en/lom">Lord of the Mysteries</a> by Cuttlefish That Loves Diving.</p>
+              <p><a href="https://shop.lomworld.com/products/the-seer-pathway-series-double-flash-shikishi-board">The Fool</a> · © Yuewen. The historical cards are Pamela Colman Smith’s illustrations for the <a href="https://commons.wikimedia.org/wiki/Category:Rider-Waite_tarot_deck">Rider–Waite–Smith deck</a>.</p>
+              <p>Landscape from <a href="https://wallpapers-clan.com/desktop-wallpapers/the-star-tarot-card-on-a-grassy-hill/">The Star</a>, in the night colours of <a href="https://www.reddit.com/r/unixporn/comments/1yfq7mh/arcane_niri/">Aetherizedd’s Arcane</a>. Also inspired by <a href="https://github.com/diinki/linux-antiquity">Linux Antiquity</a> and <a href="https://steve-p.org/cards/RWSa.html">the Pam-A deck</a>.</p>
+              <p>Set in Cinzel and Newsreader.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </div>
+    <dialog id="gathering" aria-labelledby="gathering-title">
+      <button id="dismiss" aria-label="Leave the gathering">×</button>
+      <small>Monday &nbsp; ✧ &nbsp; Three o’clock</small>
+      <h2 id="gathering-title">Above the Grey Fog</h2>
+      <div class="deal"></div>
+      <p id="invitation" aria-live="polite">Choose a seat at the Tarot Club.</p>
+    </dialog>
+    <div class="legend">
+      <a href="#sources">Colophon</a>
+      <a class="caption" href="#profile"><span>The Fool</span></a>
+      <button id="reveal-sky" aria-pressed="false">Veil cards</button>
+    </div>
+  </main>
+  <dialog id="astral" aria-labelledby="sky-name" aria-describedby="sky-help">
+    <canvas id="field" aria-label="Interactive fractal. Drag to pan and scroll or pinch to zoom."></canvas>
+    <canvas id="growth" aria-hidden="true"></canvas>
+    <div class="sky-top">
+      <button id="sky-return" aria-label="Leave the fractal viewer">← Return</button>
+      <span>XVII &nbsp; ✧ &nbsp; The Star</span>
+      <button id="sky-motion">Pause</button>
+    </div>
+    <div class="sky-zoom">
+      <button id="sky-in" aria-label="Zoom in">+</button>
+      <button id="sky-reset" aria-label="Restore the original view" title="Reset view">⟲</button>
+      <button id="sky-out" aria-label="Zoom out">−</button>
+    </div>
+    <div class="sky-bottom">
+      <div class="sky-switch">
+        <button id="prev-plate" aria-label="Previous fractal">‹</button>
+        <div aria-live="polite">
+          <span id="sky-count"></span>
+          <h2 id="sky-name"></h2>
+        </div>
+        <button id="next-plate" aria-label="Next fractal">›</button>
+      </div>
+      <p id="sky-help">Tap to grow stars &nbsp; · &nbsp; Drag to move &nbsp; · &nbsp; Pinch or scroll to zoom</p>
+    </div>
+  </dialog>
 </body>
 </html>

@@ -157,7 +157,10 @@
     save('theme',next);
   }
   const toggle = () => theme(document.documentElement.dataset.theme === 'dark'?'light':'dark');
-  $('#theme-toggle').onclick = toggle;
+  $('#theme-toggle').onclick = () => {
+    if(ink() && current==='games') games.classList.toggle('parchment');
+    else toggle();
+  };
   theme(document.documentElement.dataset.theme);
   const last = Number(read('kx-last'));
   if(last && Number.isFinite(last)) $('#welcome').textContent = 'Last login: '+new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+' from this browser';
@@ -204,9 +207,29 @@
   modules();
   KX.fractals.init();
 
+  const ink = () => document.documentElement.dataset.design === 'ink';
+  const games = $('#games');
+  const gameAnchor = games.nextElementSibling;
+  function switchEdition(next) {
+    document.documentElement.dataset.design=next;
+    save('design',next);
+    if(!ink() && ['#ink','#profile','#sources'].includes(location.hash)){
+      window.history.replaceState(null,'','#home');
+    }
+    show();
+    if(!ink()) $('#enter-ink').focus({preventScroll:true});
+  }
+  $('#enter-ink').onclick=()=>switchEdition('ink');
+  $('#leave-ink').onclick=()=>switchEdition('terminal');
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
-    const id=location.hash.startsWith('#games/')?'games':alias(location.hash.slice(1));
+    KX.astral.stop();
+    if(location.hash==='#ink'){
+      window.history.replaceState(null,'','#home');
+      document.documentElement.dataset.design='ink';
+      save('design','ink');
+    }
+    const id=alias(location.hash.slice(1).split('/')[0]);
     $('#home').classList.toggle('login',!current && !location.hash);
     current=dirs.includes(id)?id:'home';
     path=current==='home'?'~':'~/'+current;
@@ -215,12 +238,19 @@
     $('#path').textContent=':'+path;
     $('#ps1').textContent=':'+path+'$';
     document.title='kxnar · '+path;
-    all('nav a').forEach(a=>a.toggleAttribute('hidden',a.hash==='#'+current));
+    all('#files nav a').forEach(a=>a.toggleAttribute('hidden',a.hash==='#'+current));
     log.replaceChildren();
     scroll.scrollTop=0;
     cmd.blur();
+    if(ink()){
+      if(games.parentElement!==$('#ink-games')) $('#ink-games').append(games);
+      KX.arcana.open(id,MODULES);
+    } else {
+      if(games.parentElement!==scroll) scroll.insertBefore(games,gameAnchor);
+      window.scrollTo(0,0);
+    }
     if(current==='games') KX.games.show();
-    if(current==='fractals') KX.fractals.refresh();
+    if(!ink() && current==='fractals') KX.fractals.refresh();
   }
   function go(id){
     if(id===current) show();
@@ -242,7 +272,7 @@
     'fastfetch     profile',
     'cat           about · contact · cv      |   open   github · linkedin · cv · fracta',
     'fractal       list · next · prev · <name>',
-    'theme         dark · light              |   ls · pwd · whoami · date · echo · clear',
+    'theme         dark · light · ink        |   ls · pwd · whoami · date · echo · clear',
     'keys          1 home   2 projects   3 academics   4 blog   5 games   6 fractals',
     '              i insert   esc normal   ↑↓ history   tab complete'
   ].join('\n');
@@ -288,9 +318,10 @@
       else print('open: unknown target');
     },
     theme:([t])=>{
-      if(!t) toggle();
+      if(t==='ink') switchEdition('ink');
+      else if(!t) toggle();
       else if(['light','dark','l','d'].includes(t)) theme(t.startsWith('l')?'light':'dark');
-      else print('theme: choose light or dark');
+      else print('theme: choose light, dark or ink');
     },
     fractal:([arg])=>{
       const f=KX.fractals;
@@ -324,7 +355,7 @@
   $('#help').onclick=()=>{run('help');cmd.focus()};
   cmd.onfocus=()=>{ $('#mode').textContent='INSERT'; };
   cmd.onblur=()=>{ $('#mode').textContent='NORMAL'; };
-  const completions={cd:dirs,ls:dirs,cat:['about','contact','cv'],open:Object.keys(links),theme:['dark','light'],
+  const completions={cd:dirs,ls:dirs,cat:['about','contact','cv'],open:Object.keys(links),theme:['dark','light','ink'],
     fractal:['next','prev','list',...KX.fractals.list().map(f=>f.id)]};
   let cycle;
   cmd.onkeydown=e=>{
@@ -350,7 +381,7 @@
     }
   };
   document.addEventListener('keydown',e=>{
-    if(e.target.matches('input,textarea,select,dialog *')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+    if(ink()||KX.astral.visible()||e.target.matches('input,textarea,select,dialog *')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
     if(e.key==='i'||e.key===':'){e.preventDefault();cmd.focus();}
     else if(e.key==='?') $('#help').click();
     else if(shortcuts[e.key])go(shortcuts[e.key]);

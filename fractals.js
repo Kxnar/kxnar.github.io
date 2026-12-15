@@ -407,7 +407,7 @@ window.KX = window.KX || {};
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       var viewer = document.getElementById('fractals');
-      if (!viewer || viewer.hidden) return;
+      if (!viewer || viewer.hidden || KX.astral.visible() || document.documentElement.dataset.design === 'ink') return;
       if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     });
