@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-design="ink">
 <head>
   <meta charset="UTF-8">
   <!-- viewport-fit=cover is what makes env(safe-area-inset-*) resolve to
@@ -27,9 +27,10 @@
   <link rel="stylesheet" href="ink/ink.css">
   <link rel="stylesheet" href="ink/motion.css">
   <script>
-    if (location.hash === '#ink') document.documentElement.dataset.design='ink';
+    // Game links belong to the terminal, even on a first visit.
+    if (location.hash.split('/')[0] === '#games') document.documentElement.dataset.design = 'terminal';
     try {
-      if (localStorage.getItem('design') === 'ink') document.documentElement.dataset.design = 'ink';
+      if (location.hash !== '#ink' && localStorage.getItem('design') === 'terminal') document.documentElement.dataset.design = 'terminal';
       if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
     } catch {}
   </script>
@@ -39,7 +40,9 @@
   <script defer src="games/games.js"></script>
   <link rel="stylesheet" href="ink/astral.css">
   <script defer src="ink/astral.js"></script>
+  <link rel="stylesheet" href="ink/castle.css">
   <script defer src="ink/arcana.js"></script>
+  <script defer src="ink/castle.js"></script>
   <script defer src="script.js"></script>
   <script defer src="ink/flight.js"></script>
 </head>
@@ -407,8 +410,11 @@
   </main>
   <main id="arcana" aria-label="Ink edition">
     <header class="almanac">
-      <button id="leave-ink" type="button"><span aria-hidden="true">←</span> Leave Ink</button>
-      <button class="phases" type="button" title="The Tarot Club" aria-label="Enter the Tarot Club" aria-haspopup="dialog"></button>
+      <button id="leave-ink" type="button">
+        <span class="binary" aria-hidden="true"></span>
+        <span class="terminal-label">Terminal Mode</span>
+      </button>
+      <button class="phases" type="button" aria-label="Enter Sefirah Castle" aria-haspopup="dialog" title="Sefirah Castle · Above the Grey Fog"></button>
       <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time></div>
     </header>
     <div class="vista">
@@ -431,7 +437,7 @@
       </section>
       <section class="reading" hidden>
         <nav class="minor" aria-label="Other cards"></nav>
-        <div class="folio">
+        <div class="scroll"><div class="folio">
           <div class="folio-top">
             <a class="to-spread" href="#home">← All cards</a>
             <span class="arc-key"></span>
@@ -450,66 +456,102 @@
               </figure>
               <div>
                 <h2>Kenar Narayaka</h2>
-                <p>I study computer science and philosophy at Christ Church, Oxford. I’m from Jakarta, and I like building random things.</p>
-                <p>One of them is a <a href="#projects/fly">fly that shoots hoops</a>. Another turns my <a href="#projects/squid">handwritten maths</a> into editable notes.</p>
-                <p><i>Lord of the Mysteries</i> is my favourite book. That’s why The Fool has the seat at the head of this table.</p>
-                <div class="visiting"></div>
+                <p>Hi! I am reading computer science and philosophy at Christ Church, University of Oxford. I grew up between Jakarta and Loughborough.</p>
+                <p>I have a broad interest across AI, computer graphics, and human computer interaction - especially in the world of AI.</p>
+                <nav class="visiting" aria-label="Contact and profiles"></nav>
               </div>
             </article>
             <article data-leaf="projects" class="workshop">
-              <div class="works"></div>
-              <div class="selected-work" aria-live="polite"></div>
+              <nav class="works" aria-label="Index of works"></nav>
+              <div class="selected-work">
+                <div class="work-fan">
+                  <a class="earlier-work"></a>
+                  <a class="later-work"></a>
+                  <img class="work-face" alt="">
+                </div>
+                <div class="work-description" aria-live="polite"></div>
+              </div>
             </article>
             <article data-leaf="academics" class="college">
-              <div class="college-info">
-                <h2>Christ Church</h2>
-                <p>Computer Science &amp; Philosophy<br>University of Oxford</p>
-                <p>BA expected in 2028<br>MCompPhil expected in 2029</p>
-                <button id="society-toggle">Outside tutorials</button>
-              </div>
+              <figure class="gate">
+                <img class="etching" src="ink/tom-gate.webp" loading="lazy" alt="J. Whessell’s etching of Tom Gate, Christ Church">
+                <img class="arms" src="ink/christ-church.webp" loading="lazy" alt="Christ Church coat of arms">
+              </figure>
               <div class="tutorials">
+                <header class="college-info">
+                  <p>University of Oxford</p>
+                  <h2>Christ Church</h2>
+                  <p>Computer Science &amp; Philosophy</p>
+                  <p>BA 2028 <span>✦</span> MCompPhil 2029</p>
+                </header>
                 <div id="term-pages">
                   <div class="turn">
                     <button id="prev-term" aria-label="Previous term">‹</button>
-                    <select id="term-picker" aria-label="Term"></select>
+                    <button id="term-picker" popovertarget="term-list" aria-label="Choose academic term"></button>
+                    <div id="term-list" popover aria-label="Academic terms" role="group"></div>
                     <button id="next-term" aria-label="Next term">›</button>
                   </div>
-                  <div id="subjects"></div>
+                  <ul id="subjects" aria-live="polite"></ul>
                 </div>
                 <ul id="societies" hidden></ul>
+                <button id="society-toggle" aria-controls="societies term-pages">Extracurriculars</button>
               </div>
             </article>
             <article data-leaf="blog" class="writing">
               <div class="lantern" aria-hidden="true">✧</div>
               <h2>Letters from Oxford</h2>
               <p>My first letter will be about my first year at Oxford. It’s still in the works.</p>
-              <a href="#academics">Browse my term notes →</a>
+              <a href="#academics">Browse my subjects →</a>
             </article>
-            <article data-leaf="games" id="ink-games"></article>
             <article data-leaf="sources" class="imprint">
               <h2>Colophon</h2>
-              <p>My nod to the Tarot Club in <a href="https://www.lotmworld.com/en/lom">Lord of the Mysteries</a> by Cuttlefish That Loves Diving.</p>
+              <p>Inspired by <a href="https://www.lotmworld.com/en/lom">Lord of the Mysteries</a> by Cuttlefish That Loves Diving.</p>
               <p><a href="https://shop.lomworld.com/products/the-seer-pathway-series-double-flash-shikishi-board">The Fool</a> · © Yuewen. The historical cards are Pamela Colman Smith’s illustrations for the <a href="https://commons.wikimedia.org/wiki/Category:Rider-Waite_tarot_deck">Rider–Waite–Smith deck</a>.</p>
               <p>Landscape from <a href="https://wallpapers-clan.com/desktop-wallpapers/the-star-tarot-card-on-a-grassy-hill/">The Star</a>, in the night colours of <a href="https://www.reddit.com/r/unixporn/comments/1yfq7mh/arcane_niri/">Aetherizedd’s Arcane</a>. Also inspired by <a href="https://github.com/diinki/linux-antiquity">Linux Antiquity</a> and <a href="https://steve-p.org/cards/RWSa.html">the Pam-A deck</a>.</p>
-              <p>Set in Cinzel and Newsreader.</p>
+              <p><a href="https://wellcomecollection.org/works/wxq4wtv3">Tom Gate</a>, etched by J. Whessell, courtesy of Wellcome Library, London (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). <a href="https://commons.wikimedia.org/wiki/File:Coat_of_arms_of_Christ_Church_Oxford.svg">Christ Church arms</a> by Jonas Magnus Lystad and SemperAdiuvans (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Both resized and toned for this edition.</p>
+              <p>Sefirah Castle uses a <a href="https://www.pinterest.com/pin/598767712990087418/">Yuewen illustration</a> with a ripple animation adapted for the web, inspired by <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2910504694">Above the Grey Fog</a>.</p>
+              <p>Printed on <a href="https://commons.wikimedia.org/wiki/File:Old_paper1.jpg">old paper</a> from Digital Yard Sale. Set in Cinzel and Newsreader.</p>
             </article>
           </div>
-        </div>
+        </div></div>
       </section>
     </div>
-    <dialog id="gathering" aria-labelledby="gathering-title">
-      <button id="dismiss" aria-label="Leave the gathering">×</button>
-      <small>Monday &nbsp; ✧ &nbsp; Three o’clock</small>
-      <h2 id="gathering-title">Above the Grey Fog</h2>
-      <div class="deal"></div>
-      <p id="invitation" aria-live="polite">Choose a seat at the Tarot Club.</p>
-    </dialog>
     <div class="legend">
       <a href="#sources">Colophon</a>
       <a class="caption" href="#profile"><span>The Fool</span></a>
       <button id="reveal-sky" aria-pressed="false">Veil cards</button>
     </div>
   </main>
+  <dialog id="castle" aria-labelledby="castle-title" aria-describedby="castle-hint">
+    <div class="hall" aria-hidden="true">
+      <video muted loop playsinline preload="none" disablepictureinpicture></video>
+    </div>
+    <div class="constellation">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <header>
+      <button id="descend" type="button" autofocus>← Return</button>
+      <button id="chimes" type="button" aria-pressed="false">Chimes off</button>
+    </header>
+    <div class="castle-title">
+      <p>Above the Grey Fog</p>
+      <h2 id="castle-title">Sefirah Castle</h2>
+    </div>
+    <div class="oracle">
+      <div aria-live="polite" aria-atomic="true">
+        <h3 id="vision"></h3>
+        <p id="castle-hint"></p>
+      </div>
+      <button id="wish-action" type="button" hidden>Make a wish</button>
+      <form id="wish-form" hidden>
+        <label for="wish">A wish for the fog</label>
+        <input id="wish" maxlength="120" required autocomplete="off" spellcheck="false" />
+        <button type="submit">Seal wish</button>
+        <button type="button" id="cancel-wish">Cancel</button>
+        <small>Kept in this browser until you release it.</small>
+      </form>
+    </div>
+  </dialog>
   <dialog id="astral" aria-labelledby="sky-name" aria-describedby="sky-help">
     <canvas id="field" aria-label="Interactive fractal. Drag to pan and scroll or pinch to zoom."></canvas>
     <canvas id="growth" aria-hidden="true"></canvas>

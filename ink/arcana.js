@@ -16,7 +16,6 @@ KX.arcana = (() => {
     ['projects','I','The Magician','Projects','01.webp'],
     ['academics','II','The High Priestess','Academics','02.webp'],
     ['blog','IX','The Hermit','Letters','09.webp'],
-    ['games','X','Wheel of Fortune','Games','10.webp'],
     ['fractals','XVII','The Star','Fractals','17.webp'],
   ];
   const art=file=>'ink/cards/'+file;
@@ -39,6 +38,20 @@ KX.arcana = (() => {
     return a;
   }
   function decorations(){
+    // Encode the prompt in broken rows that taper into the corner of the frame.
+    const bits=Array.from('ssh guest@kxnar',c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('');
+    const binary=find('.binary');
+    const lengths=[20,14,17,9,6,8,4,2,3,1];
+    lengths.forEach((length,row)=>{
+      const line=element('span');
+      for(let x=0;x<length;x++){
+        const i=(row*23+x)%bits.length;
+        const bit=element('i',bits[i]);
+        bit.style.setProperty('--delay',-((i*17+row)%61)/10+'s');
+        line.append(bit);
+      }
+      binary.append(line);
+    });
     // These rules and compass markings are drawn at display size, independently of the scans.
     const corner=`<svg viewBox="0 0 104 104" aria-hidden="true">
       <path d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
@@ -76,51 +89,6 @@ KX.arcana = (() => {
       find('.sky').append(s);
     });
   }
-  // A concealed second spread behind the moons. Each seat is a different way into the site.
-  const club=find('#gathering');
-  function deal(){
-    const seats=[...deck];
-    const table=find('.deal');
-    const invite=find('#invitation');
-    table.replaceChildren();
-    invite.textContent='Choose a seat at the Tarot Club.';
-    for(let seat=1;seat<=3;seat++){
-      const button=element('button');
-      const [id,number,name,title,file]=seats.splice(Math.floor(Math.random()*seats.length),1)[0];
-      button.setAttribute('aria-label','Draw card '+seat);
-      button.innerHTML='<span aria-hidden="true">✧</span>';
-      button.onclick=()=>{
-        const face=element('img');
-        face.src=art(file);
-        face.alt=name;
-        button.append(face);
-        button.classList.add('drawn');
-        button.setAttribute('aria-label','Open '+title);
-        const destination=element('a',title+' →');
-        destination.href='#'+id;
-        const enter=()=>{
-          club.close();
-          if(location.hash===destination.hash) find('.leaf').focus({preventScroll:true});
-        };
-        destination.onclick=enter;
-        button.onclick=()=>destination.click();
-        invite.replaceChildren(number+' · '+name+'   ',destination);
-        destination.focus({preventScroll:true});
-      };
-      table.append(button);
-    }
-  }
-  find('.phases').onclick=()=>{
-    deal();
-    club.showModal();
-    find('.deal button').focus({preventScroll:true});
-  };
-  find('#dismiss').onclick=()=>club.close();
-  club.onclick=e=>{
-    const bounds=club.getBoundingClientRect();
-    if(e.target===club && (e.clientX<bounds.left||e.clientX>bounds.right||
-        e.clientY<bounds.top||e.clientY>bounds.bottom))club.close();
-  };
   // Decode the artwork on the way to the quill, ahead of the first deal.
   function prepare(){
     if(ready)return;
@@ -150,15 +118,13 @@ KX.arcana = (() => {
       if(card[0]!=='profile')find('.hand').append(cardLink(card,false));
       find('.minor').append(cardLink(card,true));
     }
-    const moon=cardLink(['gathering','XVIII','The Moon','Tarot Club','18.webp'],false);
-    moon.setAttribute('aria-haspopup','dialog');
-    moon.onclick=e=>{e.preventDefault();find('.phases').click()};
-    find('.hand').append(moon);
     const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
     for(const source of document.querySelectorAll('#home .links a')){
       const a=source.cloneNode(false);
       a.removeAttribute('data-icon');
-      a.textContent=labels[source.textContent.trim()];
+      const seal=element('span',null,'seal');
+      seal.append(source.querySelector('svg').cloneNode(true));
+      a.append(seal,labels[source.textContent.trim()]);
       find('.visiting').append(a);
     }
     const turn=find('#turn-card');
@@ -198,65 +164,83 @@ KX.arcana = (() => {
     ['fly','fly-jumpshot','Fly Jumpshot','Wands08','Eight of Wands','I gave a fly brain a basketball and tried to teach it to shoot.']
   ];
   function projects(key){
-    const selected=works.find(w=>w[0]===key)||works[0];
+    const index=Math.max(0,works.findIndex(w=>w[0]===key));
     const list=find('.works');
     if(!list.children.length){
-      for(const [slug,,title] of works){
-        const a=element('a',title);
+      const numerals=['I','II','III','IV','V','VI','VII','VIII','IX'];
+      const heading=element('h2','Index of works');
+      list.append(heading);
+      works.forEach(([slug,,title,file],i)=>{
+        const a=element('a');
         a.href='#projects/'+slug;
+        const detail=element('img');
+        detail.src=art(file+'.webp');
+        detail.alt='';
+        const number=element('small',numerals[i]);
+        number.setAttribute('aria-hidden','true');
+        a.append(detail,element('span',title),number);
         list.append(a);
-      }
+      });
     }
     all('.works a').forEach((a,i)=>{
-      if(works[i]===selected)a.setAttribute('aria-current','true');
+      if(i===index)a.setAttribute('aria-current','true');
       else a.removeAttribute('aria-current');
     });
-    const [,original,title,file,caption,copy]=selected;
-    const card=element('img');
-    card.src=art(file+'.webp');
-    card.alt=caption;
+    const [,original,title,file,caption,copy]=works[index];
+    const face=element('img',null,'work-face');
+    face.alt='';
+    face.src=art(file+'.webp');
+    find('.work-face').replaceWith(face);
+    // The two exposed cards are also links. Keep the anchors in place for keyboard users.
+    all('.work-fan a').forEach((a,i)=>{
+      const offset=i===0?-1:1;
+      const [slug,,name,image]=works[(index+offset+works.length)%works.length];
+      a.href='#projects/'+slug;
+      a.setAttribute('aria-label',(i===0?'Previous project, ':'Next project, ')+name);
+      const img=element('img');
+      img.src=art(image+'.webp');
+      img.alt='';
+      a.replaceChildren(img);
+    });
     const text=element('div');
     text.append(element('small',caption),element('h2',title),element('p',copy));
     const source=[...document.querySelectorAll('.project-name')].find(n=>n.textContent===original);
     const link=source?.closest('.project-card').querySelector('a');
     if(link){
-      const a=link.cloneNode(false);
+      const a=element('a');
+      a.href=link.href;
+      a.target='_blank';
+      a.rel='noopener';
       a.textContent=original==='fracta'?'Watch the film ↗':'View project ↗';
       text.append(a);
     }
-    find('.selected-work').replaceChildren(card,text);
+    find('.work-description').replaceChildren(text);
   }
-  const notes = {
-    'cs.prob':'Discrete probability spaces, independence and the difference between an average and a likely outcome.',
-    'cs.dm':'Proof by induction, counting, graphs and modular arithmetic.',
-    'cs.fp':'Working in Haskell with recursion, algebraic types and lazy evaluation.',
-    'phil.gen':'Can I know something without being certain? Scepticism, induction, free will and personal identity.',
-    'phil.logic':'Translating arguments into formal sentences and testing them with truth tables and natural deduction.',
-    'cs.daa':'Divide and conquer, greedy choices, and how to measure the cost of a search.',
-    'cs.ip':'Loops, changing state and the problem of showing that a program does what it should.',
-    'phil.ptlp':'What does a conditional mean? How much should a new observation change my mind?',
-    'cs.ips':'Natural deduction and sequent calculus. Which truths are provable, and how do we know?',
-    'phil.turing':'Reading Turing’s papers of 1936 and 1950 alongside the question of what it would mean for a machine to think.',
-    'cs.mc':'A return to the question of what can be computed.',
-    'cs.la':'Eigenvectors and the directions that a transformation leaves unchanged.',
-    'A8':'Continuous distributions, convergence and Markov chains.'
-  };
-  const names = {'phil.turing':'Turing on computability and intelligence','phil.ptlp':'Logic and probability in philosophy',
+  const names = {'A8':'Probability (A8)','phil.turing':'Turing on computability and intelligence','phil.ptlp':'Logic and probability in philosophy',
     'phil.logic':'Introduction to logic','cs.ips':'Introduction to proof systems'};
   const terms = new Map();
-  const picker = find('#term-picker');
-  function term(index) {
-    const group = [...terms.values()][index];
-    picker.selectedIndex = index;
+  const picker=find('#term-picker'), list=find('#term-list');
+  let selectedTerm=0;
+  function term(index){
+    selectedTerm=index;
+    const [label,group]=[...terms][index];
+    picker.textContent=label;
+    picker.setAttribute('aria-label','Choose academic term, '+label);
+    [...list.children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
     find('#prev-term').disabled=index===0;
     find('#next-term').disabled=index===terms.size-1;
-    find('#subjects').replaceChildren(...group.map(m=>{
-      const item=element('details');
-      item.name='subject';
-      item.append(element('summary', names[m.code] || m.name.charAt(0).toUpperCase()+m.name.slice(1)),
-        element('p', notes[m.code] || 'No notes in the margins yet.'));
-      return item;
-    }));
+    find('#subjects').replaceChildren(...group.map(m=>
+      element('li',names[m.code] || m.name.charAt(0).toUpperCase()+m.name.slice(1))));
+  }
+  // The paper is masked and scrolls independently. Place the menu above it in the top layer.
+  function placeTerms(){
+    if(!list.matches(':popover-open'))return;
+    const box=picker.getBoundingClientRect();
+    const above=box.top-12,below=innerHeight-box.bottom-12;
+    const up=below<list.scrollHeight && above>below;
+    list.style.maxHeight=Math.max(0,up?above:below)+'px';
+    list.style.top=(up?box.top-list.offsetHeight-5:box.bottom+5)+'px';
+    list.style.left=(box.left+(box.width-list.offsetWidth)/2)+'px';
   }
   function academics(modules) {
     for (const m of modules) {
@@ -264,30 +248,60 @@ KX.arcana = (() => {
       if(!terms.has(label)) terms.set(label,[]);
       terms.get(label).push(m);
     }
-    for(const label of terms.keys()) picker.add(new Option(label));
-    picker.onchange=()=>term(picker.selectedIndex);
-    find('#prev-term').onclick=()=>term(picker.selectedIndex-1);
-    find('#next-term').onclick=()=>term(picker.selectedIndex+1);
+    [...terms.keys()].forEach((label,index)=>{
+      const option=element('button',label);
+      option.onclick=()=>{
+        term(index);
+        list.hidePopover();
+        picker.focus({preventScroll:true});
+      };
+      list.append(option);
+    });
+    list.ontoggle=()=>{
+      if(!list.matches(':popover-open'))return;
+      placeTerms();
+      list.children[selectedTerm].focus();
+    };
+    list.onkeydown=e=>{
+      const i=[...list.children].indexOf(e.target);
+      const next={ArrowUp:i-1,ArrowDown:i+1,Home:0,End:terms.size-1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();
+      list.children[(next+terms.size)%terms.size].focus();
+    };
+    window.addEventListener('resize',placeTerms);
+    document.addEventListener('scroll',placeTerms,true);
+    find('#prev-term').onclick=()=>term(selectedTerm-1);
+    find('#next-term').onclick=()=>term(selectedTerm+1);
     const activities=find('#societies');
     for(const item of document.querySelectorAll('#academics li')) activities.append(item.cloneNode(true));
     find('#society-toggle').onclick=()=>{
       activities.hidden=!activities.hidden;
       find('#term-pages').hidden=!activities.hidden;
-      find('#society-toggle').textContent=activities.hidden?'Outside tutorials':'Back to my subjects';
+      find('#society-toggle').textContent=activities.hidden?'Extracurriculars':'Back to my subjects';
     };
     term(0);
   }
 
   function open(id,modules){
-    if(club.open)club.close();
+    if(list.matches(':popover-open'))list.hidePopover();
     if(!ready)init();
     const card=deck.find(c=>c[0]===id);
+    const previous=active;
     active=card?id:id==='sources'?'sources':'home';
     const home=active==='home';
     root.dataset.card=active;
     veil(false);
     find('.spread').hidden=!home;
     find('.reading').hidden=home;
+    // Leave the page open when changing terms or projects within a card.
+    if(!home && active!==previous && active!=='fractals' &&
+       matchMedia('(prefers-reduced-motion: no-preference)').matches){
+      find('.scroll').animate([
+        {clipPath:'inset(0 0 98%)',transform:'translateY(9px) rotate(-1deg)'},
+        {clipPath:'inset(-4% -5% -5%)',transform:'none'}
+      ],{duration:650,easing:'cubic-bezier(.24,.72,.18,1)'});
+    }
     find('#reveal-sky').hidden=!home;
     find('.caption span').textContent=card?.[2]||(home?'The Fool':'Colophon');
     find('.caption').href=home?'#profile':'#home';
@@ -302,12 +316,12 @@ KX.arcana = (() => {
     if(active==='academics'&&!terms.size)academics(modules);
     find('.leaf').scrollTop=0;
     if(active==='fractals') KX.astral.open();
-    else if(!home)find('.leaf').focus({preventScroll:true});
+    else if(!home && !(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
     window.scrollTo(0,0);
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
-    if(club.open||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
+    if(document.querySelector('#castle[open]')||list.matches(':popover-open')||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
     if(e.key==='Escape'){
       if(root.classList.contains('veiled'))veil(false);
       else if(active!=='home')location.hash='home';

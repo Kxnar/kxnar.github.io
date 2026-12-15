@@ -148,7 +148,7 @@
     const next=randomBoard(pack,puzzle);
     window.history.replaceState(null,'',url(currentSeed));
     try { sessionStorage.setItem(sessionKey(),url(currentSeed)); } catch {}
-    root.innerHTML = `<div class="game-head"><a href="#games">← games<span class="game-slash">/</span></a><strong>${games[kind][0]}</strong>
+    root.innerHTML = `<div class="game-head"><a href="#games">← games/</a><strong>${games[kind][0]}</strong>
       <form id="seed-form"><label for="seed">#</label><input id="seed" aria-label="Seed" placeholder="seed"
         autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
         <button aria-label="Load seed">↵</button></form><time></time><button id="settings">settings</button></div>
@@ -949,7 +949,7 @@
     if (!tracing() && e.target.matches('.tile')) cursor=+e.target.dataset.index;
   });
   document.addEventListener('keydown',e=>{
-    if (root.hidden||document.querySelector('#gathering[open]')||e.altKey||e.metaKey||e.isComposing||e.target.matches('#cmd,textarea')) return;
+    if (root.hidden||e.altKey||e.metaKey||e.isComposing||e.target.matches('#cmd,textarea')) return;
     const ctrl={z:'u',n:'n',r:'r',t:'t',s:'#',d:'q',c:'q'};
     let key=e.ctrlKey?ctrl[e.key]:directions[e.key]||e.key;
     if (!key) return;

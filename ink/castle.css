@@ -1,0 +1,102 @@
+/* Above the Grey Fog */
+html:has(#castle[open]) {overflow:hidden}
+#castle {
+  --gold:#f7d399;--light:#fff3db;
+  position:fixed;inset:0;margin:0;padding:0;border:0;
+  width:100%;max-width:none;height:100dvh;max-height:none;
+  background:#0a0b0e;color:var(--light);overflow:hidden;
+  font:500 clamp(12px,1vw,16px)/1.3 var(--display);text-align:center;
+}
+#castle::backdrop {background:#0a0b0e}
+#castle::after {
+  content:"";position:absolute;inset:clamp(8px,1.6vmin,22px);
+  border:1px solid #eecb8644;pointer-events:none;
+}
+#castle button {min-height:44px;letter-spacing:.075em}
+#castle button:is(:hover,:focus-visible) {color:#fff;text-shadow:0 0 10px var(--gold)}
+.hall,.constellation {position:absolute;inset:0;pointer-events:none}
+.hall {background:url(sefirah.webp) 51% 50% / cover no-repeat}
+.hall video {display:block;width:100%;height:100%;object-fit:cover;object-position:51% 50%}
+.hall::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(#09080bdf,transparent 36% 57%,#08080bd9 85%,#09090c),
+    radial-gradient(ellipse at 51% 51%,transparent 20%,#09090ca6 83%);
+}
+#castle header {
+  position:absolute;inset:3.4vh 4vw auto;display:flex;justify-content:space-between;
+  color:var(--gold);
+}
+.castle-title {position:absolute;top:8%;width:100%;text-shadow:0 2px 12px #050405;pointer-events:none}
+.castle-title p {letter-spacing:.32em;color:var(--gold);font-size:1.02em}
+#castle-title {margin:.08em 0 0;color:inherit;font:480 clamp(36px,min(5.8vw,9dvh),102px)/1.23 var(--display);letter-spacing:.034em}
+.constellation {inset-inline:max(0px,(100vw - 165dvh)/2)}
+.constellation svg {position:absolute;inset:0;width:100%;height:100%;stroke:#ffd798aa;stroke-width:1}
+.constellation path {stroke-width:.11;stroke-dasharray:1 1;stroke-dashoffset:1;opacity:0}
+.constellation path.lit {stroke-dashoffset:0;opacity:.65}
+.ember {
+  position:absolute;translate:-50% -50%;width:clamp(48px,7vmin,96px);aspect-ratio:1;
+  display:grid;place-items:center;pointer-events:auto;border-radius:50%;
+  --fire:#f32a36;--core:#fff0dc;
+  background:radial-gradient(circle,#fff1d6 1%,var(--fire) 7%,transparent 39%);
+  filter:drop-shadow(0 0 8px var(--fire));
+}
+.ember::before,.ember::after {content:"";position:absolute}
+.ember::before {
+  inset:15%;background:var(--core);
+  clip-path:polygon(50% 0,55% 43%,89% 50%,55% 56%,50% 100%,45% 56%,11% 50%,45% 43%);
+}
+.ember::after {
+  inset:21%;border:1px solid #ffc4b599;rotate:45deg;
+  box-shadow:0 0 0 4px #21080c30,inset 0 0 8px #2d020680;
+}
+.ember[aria-pressed=true] {--fire:#ffb443;--core:#fffbd0}
+.ember[aria-pressed=true]::after {border-color:#ffdb8d}
+.ember:is(:focus-visible,:hover) {scale:1.22}
+.ember[aria-current]::after {inset:10%;border:1px solid var(--light);border-radius:50%}
+.oracle {
+  position:absolute;inset:auto 5% max(6%,24px);min-height:18%;
+  display:grid;justify-items:center;align-content:center;gap:.55em;
+  text-shadow:0 2px 7px #000,0 0 20px #000;
+}
+#vision,#wish-form label {font:500 clamp(17px,2vw,32px)/1.28 var(--display);color:var(--gold);letter-spacing:.09em;margin:0 0 .45em}
+#castle-hint {font:italic 400 clamp(18px,1.63vw,29px)/1.32 var(--book);max-width:46ch;margin:auto;text-wrap:balance;overflow-wrap:anywhere}
+#wish-action,#wish-form button {color:var(--gold);border-bottom:1px solid #e8c1837d;padding-inline:.6em}
+#wish-form {width:min(100%,35em)}
+#wish-form :is(label,small,input) {display:block}
+#wish-form input {
+  border-bottom:1px solid var(--gold);width:100%;padding:.28em;color:#fff;background:#09080a55;
+  font:italic 400 clamp(18px,1.6vw,24px) var(--book);text-align:center;
+}
+#wish-form small {margin-top:.8em;font:400 15px var(--book);color:#dacfbf}
+#castle:has(#wish-form:not([hidden])) .oracle {
+  inset:0;background:#08090dd9;padding:1em;z-index:1;
+}
+@media(max-aspect-ratio:1/1) {
+  .hall {inset:12% 0 15%;mask-image:linear-gradient(transparent,#000 27% 70%,transparent)}
+  .castle-title {top:15%}
+  #castle header {inset:3vh 6vw auto}
+  #castle-title {font-size:clamp(28px,8.6vw,60px)}
+  .castle-title p {font-size:.9em}
+  .oracle {bottom:5%;min-height:22%}
+  #castle-hint {max-height:15dvh;overflow:auto}
+}
+@media(max-height:520px) {
+  #castle header {top:1vh}
+  .castle-title {top:4%}
+  #castle-title {font-size:6.5dvh}
+  .castle-title p {font-size:10px}
+  .oracle {bottom:4%;gap:.1em}
+  #vision {font-size:16px;margin-bottom:.12em}
+  #castle-hint {font-size:16px;max-width:64ch;max-height:16dvh;overflow:auto}
+  #castle #wish-action {min-height:34px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #castle[open] {animation:ascend .8s ease-out}
+  .ember {transition:filter .6s,scale .28s;animation:kindle .65s var(--settle) var(--delay) backwards}
+  .ember::before {animation:shimmer 2.9s ease-in-out var(--delay) infinite alternate}
+  .ember::after {transition:inset .45s,border-radius .5s}
+  .constellation path {transition:stroke-dashoffset 1.2s ease-out,opacity .45s}
+  @keyframes ascend {from{opacity:0;filter:brightness(2.8)}}
+  @keyframes kindle {from{opacity:0;scale:.12}}
+  @keyframes shimmer {from{scale:.68;opacity:.63}to{scale:1.08}}
+}

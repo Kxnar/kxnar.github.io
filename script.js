@@ -157,10 +157,7 @@
     save('theme',next);
   }
   const toggle = () => theme(document.documentElement.dataset.theme === 'dark'?'light':'dark');
-  $('#theme-toggle').onclick = () => {
-    if(ink() && current==='games') games.classList.toggle('parchment');
-    else toggle();
-  };
+  $('#theme-toggle').onclick = toggle;
   theme(document.documentElement.dataset.theme);
   const last = Number(read('kx-last'));
   if(last && Number.isFinite(last)) $('#welcome').textContent = 'Last login: '+new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+' from this browser';
@@ -208,8 +205,6 @@
   KX.fractals.init();
 
   const ink = () => document.documentElement.dataset.design === 'ink';
-  const games = $('#games');
-  const gameAnchor = games.nextElementSibling;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let transition;
   function dissolve(effect,update) {
@@ -265,7 +260,7 @@
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
     KX.astral.stop();
-    if(location.hash==='#ink'){
+    if(location.hash==='#ink' || (ink() && location.hash.split('/')[0]==='#games')){
       window.history.replaceState(null,'','#home');
       document.documentElement.dataset.design='ink';
       save('design','ink');
@@ -283,13 +278,8 @@
     log.replaceChildren();
     scroll.scrollTop=0;
     cmd.blur();
-    if(ink()){
-      if(games.parentElement!==$('#ink-games')) $('#ink-games').append(games);
-      KX.arcana.open(id,MODULES);
-    } else {
-      if(games.parentElement!==scroll) scroll.insertBefore(games,gameAnchor);
-      window.scrollTo(0,0);
-    }
+    if(ink()) KX.arcana.open(id,MODULES);
+    else window.scrollTo(0,0);
     if(current==='games') KX.games.show();
     if(!ink() && current==='fractals') KX.fractals.refresh();
   }
