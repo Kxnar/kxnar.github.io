@@ -168,6 +168,23 @@
   clock();
   setInterval(clock,10000);
 
+  // Keep the desktop headings static and let filters hide whole groups independently.
+  const mobile=matchMedia('(max-width:620px)');
+  KX.mobileGroup=heading=>{
+    const label=heading.textContent;
+    const button=document.createElement('button');
+    button.className='group-toggle';
+    button.textContent=label;
+    button.setAttribute('aria-expanded','false');
+    button.onclick=()=>button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
+    function update(){
+      heading.replaceChildren(mobile.matches?button:label);
+    }
+    mobile.addEventListener('change',update);
+    update();
+  };
+  all('.project-group,.modules-title,.module-heading').forEach(KX.mobileGroup);
+
   function projects() {
     const cards = all('.project-card');
     $('#try-renderer').onclick=()=>KX.astral.open();

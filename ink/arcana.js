@@ -192,11 +192,14 @@ KX.arcana = (() => {
     const index=Math.max(0,works.findIndex(w=>w.slug===key));
     const list=find('.works');
     if(!list.children.length){
-      let group;
+      let group,links;
       works.forEach(({slug,title,file,card})=>{
         if(group!==card.parentElement){
           group=card.parentElement;
-          list.append(element('h2',group.previousElementSibling.textContent));
+          const heading=element('h2',group.previousElementSibling.textContent);
+          KX.mobileGroup(heading);
+          links=element('div',null,'work-links');
+          list.append(heading,links);
         }
         const a=element('a');
         a.href='#projects/'+slug;
@@ -206,7 +209,7 @@ KX.arcana = (() => {
         const number=element('small');
         number.setAttribute('aria-hidden','true');
         a.append(detail,element('span',title),number);
-        list.append(a);
+        links.append(a);
       });
     }
     all('.works a').forEach((a,i)=>{
