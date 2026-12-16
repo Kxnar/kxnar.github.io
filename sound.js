@@ -38,7 +38,7 @@ KX.sound = (() => {
       if(enabled)unlock();
       if(!context)return;
       master.gain.setTargetAtTime(enabled?1:0,context.currentTime,.006);
-      if(enabled)play('on');
+      if(!enabled)phrase?.gain.setTargetAtTime(0,context.currentTime,.006);
     };
   }
   sync();
@@ -48,18 +48,14 @@ KX.sound = (() => {
     },true);
   }
 
-  // Keep rolls of keys, board strokes and continuous zoom below a single trill.
-  const gaps={hover:100,key:45,move:64,zoom:130,pan:320,tap:45,page:70,on:95};
+  const gaps={hover:100,zoom:130,pan:320,page:70,sweep:70};
   const last={};
-  const themes={
-    profile:[294,440,587], projects:[330,494,740], academics:[220,330,440],
-    blog:[392,587,784], sources:[247,370,494], home:[587,440,294],
-    veil:[880,659,440,294], unveil:[294,440,659,880],
-    enter:[220,440,554,659], leave:[659,440,220], win:[392,494,587,784],
-    stars:[294,440,659,988], return:[988,659,440,294]
-  };
   function play(cue,pitch=1){
     if(!enabled||!context||document.hidden)return;
+    if(cue==='leave'){
+      phrase?.gain.setTargetAtTime(0,context.currentTime,.012);
+      return;
+    }
     const now=context.currentTime;
     if(gaps[cue] && now-last[cue]<gaps[cue]/1000)return;
     last[cue]=now;
@@ -90,19 +86,22 @@ KX.sound = (() => {
       source.connect(filter);
       voice(source,filter,delay,length,volume,length*.24);
     }
-    if(themes[cue]){
-      // Drop any notes still due from a turn the visitor just reversed.
+    if(cue==='enter'){
+      // Only the trip from the terminal to the Ink home page gets a chord.
       phrase?.gain.setTargetAtTime(0,now,.012);
       phrase=output=context.createGain();
       output.connect(master);
       const quick=matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const beat=quick ? .053 : cue==='win' ? .09 : .135;
+      const beat=quick ? .053 : .135;
       brush(0,beat*3.5,600,3400,.07);
-      themes[cue].forEach((hz,i)=>{
+      [220,440,554,659].forEach((hz,i)=>{
         note(hz,i*beat,.78,.057);
         note(hz*2.003,i*beat,.38,.013);
       });
       if(!quick)brush(beat*3,.48,2300,320,.07);
+    }else if(cue==='sweep'){
+      brush(0,.47,600,3400,.07);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)brush(.405,.48,2300,320,.07);
     }else if(cue==='page'){
       brush(0,.21,1000,4300,.105);
       brush(.065,.27,2500,460,.08);
@@ -111,38 +110,21 @@ KX.sound = (() => {
       brush(0,.17,600,1700,.036);
       if(cue==='zoom')note(392,0,.22,.03,pitch>1?494:330);
     }else if(cue==='hover'){
-      note(660,0,.19,.018);
       brush(0,.1,1800,900,.039);
-    }else if(cue==='key'||cue==='tap'||cue==='move'){
-      const key=cue==='key';
-      brush(0,.048,2700,1250,key ? .065 : .099);
-      note(key?440:620,0,key ? .045 : .084,key ? .026 : .042,190);
-    }else{
-      note(440,0,.21,.047);
-      note(660,.048,.32,.04);
     }
   }
 
-  // Semantic cues are driven by the action itself (also covers shortcuts).
-  // Ordinary controls share a lighter touch, including dynamically built lists.
   document.addEventListener('click',e=>{
-    const item=e.target.closest('a,button,summary');
-    if(!item||item.matches('.sound,.tile,#toggle-modules,#reveal-sky,#enter-ink,#leave-ink,#sky-return,#open-sky,#try-renderer,.frac-arrow,.sky-zoom button,.sky-switch button'))return;
-    if(item.closest('#arcana')&&item.matches('a[href^="#"]')&&!item.closest('.works,.work-fan'))return;
-    if(item.matches('#turn-card,.group-toggle,#society-toggle,#prev-term,#next-term')||item.closest('.works,.work-fan,#term-list'))play('page');
-    else if(item.matches('a:not([href^="#"]),#theme-toggle,#sky-motion,#apply'))play('on');
-    else play('tap');
+    if(e.target.closest('#turn-card,.group-toggle,#society-toggle,#prev-term,#next-term,.works a,.work-fan a,#term-list button'))play('page');
   },true);
   function hover(e){
     if(!enabled||!context||e.pointerType==='touch')return;
-    const item=e.target.closest('.hand a,.minor a,.major,.works a,.work-fan a,.phases,.visiting a,#files a,.arcade a,#term-list button');
+    const item=e.target.closest('.hand a,.minor a,.major,.works a,.work-fan a');
     if(!item||item.contains(e.relatedTarget)||e.type==='focusin'&&!item.matches(':focus-visible'))return;
-    const scale=[1,1.125,1.333,1.5,1.667];
-    play('hover',scale[[...item.parentNode.children].indexOf(item)%scale.length]);
+    play('hover');
   }
   document.addEventListener('pointerover',hover);
   document.addEventListener('focusin',hover);
-  document.addEventListener('input',e=>play(e.target.matches('input[type=range],select')?'move':'key'));
-  document.addEventListener('cancel',()=>play('tap'),true);
+  document.querySelector('#frac-detail').addEventListener('input',()=>play('pan'));
   return play;
 })();

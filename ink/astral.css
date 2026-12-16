@@ -48,7 +48,7 @@
 #open-sky {font:550 1.1em Cinzel,Georgia,serif;color:var(--accent);border-bottom:1px solid var(--line);padding:.25em}
 
 /* The Star occupies the entire viewport, outside the edition's usual frame. */
-html:has(#astral[open]) {overflow:hidden}
+html.astral-open {overflow:hidden}
 #astral {
   --accent:#e6bc81;--bright:#fff1c8;
   position:fixed;inset:0;
@@ -85,7 +85,9 @@ html:has(#astral[open]) {overflow:hidden}
   background:radial-gradient(ellipse 85% 78% at 50% 45%,transparent 48%,#0404114d 85%,#040410b0),
     linear-gradient(#040813e0,transparent 18%,transparent 68%,#050718d4 89%,#050711f5)
 }
-.sky-window::after {inset:14px;width:auto;height:auto;border:1px solid #ecd29b42;mix-blend-mode:screen}
+.sky-window::after {inset:14px;width:auto;height:auto;border:1px solid #f5dfa852}
+#astral.sky-transit .sky-window {will-change:clip-path}
+#astral.sky-transit :is(.sky-dial,.sky-flare,.sky-image,.sky-dusk) {will-change:transform,opacity}
 #astral button {font:inherit;color:inherit;cursor:pointer;text-shadow:0 1px 5px #05060a;padding:.65em;min-height:44px;min-width:44px}
 #astral button:enabled:hover,#astral button:focus-visible {color:#fff4d7;text-shadow:0 0 16px #ffcc55}
 #astral button:disabled {opacity:.42;cursor:default}

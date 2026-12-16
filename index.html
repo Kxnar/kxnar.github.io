@@ -17,11 +17,17 @@
   <meta property="og:image" content="https://kxnar.github.io/logo.jpeg">
   <meta name="twitter:card" content="summary">
 
-  <link rel="icon" type="image/jpeg" href="logo.jpeg">
+  <link rel="icon" type="image/webp" href="favicon.webp">
+
+  <link rel="preload" as="image" href="ink/valley.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="ink/cards/fool.webp" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" href="ink/fonts/cinzel-latin-wght-normal.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="ink/fonts/newsreader-latin-standard-normal.woff2" crossorigin>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap"></noscript>
 
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="ink/ink.css">
@@ -41,8 +47,6 @@
   <script defer src="sound.js"></script>
   <script defer src="portrait.js"></script>
   <script defer src="fractals.js"></script>
-  <link rel="stylesheet" href="games/games.css">
-  <script defer src="games/games.js"></script>
   <link rel="stylesheet" href="ink/astral.css">
   <script defer src="ink/astral-gpu.js"></script>
   <script defer src="ink/astral.js"></script>
@@ -549,8 +553,8 @@
               <figure class="historic">
                 <button id="turn-card" aria-pressed="false">
                   <span class="card-faces">
-                    <img class="front" alt="The Fool by Pamela Colman Smith">
-                    <img class="reverse" loading="lazy" alt="The Fool from Lord of Mysteries" aria-hidden="true">
+                    <img class="front" decoding="async" width="460" height="824" alt="The Fool by Pamela Colman Smith">
+                    <img class="reverse" loading="lazy" decoding="async" width="560" height="1068" alt="The Fool from Lord of Mysteries" aria-hidden="true">
                   </span>
                   <span>Turn the card</span>
                 </button>
@@ -578,10 +582,10 @@
             <article data-leaf="academics" class="college">
               <figure class="gate">
                 <div class="gate-print">
-                  <img class="etching" src="ink/tom-gate.webp" loading="lazy" alt="J. Whessell’s etching of Tom Gate, Christ Church">
+                  <img class="etching" src="ink/tom-gate.webp" loading="lazy" decoding="async" width="560" height="902" alt="J. Whessell’s etching of Tom Gate, Christ Church">
                 </div>
                 <div class="arms">
-                  <img src="ink/christ-church.webp" loading="lazy" alt="Christ Church coat of arms">
+                  <img src="ink/christ-church.webp" loading="lazy" decoding="async" width="220" height="257" alt="Christ Church coat of arms">
                   <button id="toggle-modules" aria-label="Toggle modules" aria-controls="module-content"></button>
                 </div>
               </figure>
@@ -696,7 +700,7 @@
         <p id="sky-help">Drag to move &nbsp; · &nbsp; Pinch, scroll or press <kbd>+</kbd> / <kbd>−</kbd> to zoom</p>
       </div>
     </div>
-    <img class="sky-dial" src="ink/astrolabe.svg" alt="">
+    <img class="sky-dial" src="ink/astrolabe.svg" loading="lazy" decoding="async" width="600" height="600" alt="">
     <div class="sky-flare" aria-hidden="true"></div>
   </dialog>
 </body>

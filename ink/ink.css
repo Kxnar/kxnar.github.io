@@ -9,7 +9,7 @@
   --fg:#e8d9bc;--bright:#ffedc9;--dim:#b5a68f;--hover:#fff2db;--shadow:#050301b0;
   --brass:#be9964;--rule:#ad8958a6;
   --display:Cinzel,Georgia,serif;--book:Newsreader,Georgia,serif;
-  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cfilter id='paper'%3E%3CfeTurbulence baseFrequency='.59' type='fractalNoise' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23paper)' opacity='.15' d='M0 0h192v192H0z'/%3E%3C/svg%3E");
+  --grain:url(grain.webp);
   background:var(--outer);
 }
 [data-design=ink] body {
@@ -49,7 +49,7 @@
   position:absolute;left:calc(-1 * var(--frame));top:0;opacity:.5;
   font:500 clamp(8px,.6vw,10px)/1 var(--mono);text-align:left;
   mask-image:radial-gradient(ellipse at top left,black 12%,transparent 89%);
-  pointer-events:none;user-select:none;
+  pointer-events:none;user-select:none;contain:layout style;
 }
 .terminal-bits span {display:flex;width:max-content;pointer-events:auto}
 .terminal-bits i {font-style:normal;color:#5cf575;opacity:.55}
@@ -92,7 +92,7 @@
   border:1px solid #d9b989;
 }
 .sky {
-  position:absolute;inset:0;z-index:-2;overflow:hidden;
+  position:absolute;inset:0;z-index:-2;overflow:hidden;contain:strict;
   background:#121518 url(valley.webp) center 29% /116.9% 119.8% no-repeat;
 }
 .sky::before {
@@ -106,7 +106,7 @@
   background:currentColor;clip-path:polygon(50% 0,60% 41%,100% 50%,60% 59%,50% 100%,40% 59%,0 50%,40% 41%);
 }
 .sky .spark:nth-child(3n) {color:#ce776a}
-.filigree {position:absolute;inset:6px;border:1px solid #ae906075;pointer-events:none;z-index:3}
+.filigree {position:absolute;inset:6px;border:1px solid #ae906075;pointer-events:none;z-index:3;contain:layout style}
 .filigree svg {width:min(7.6vmin,91px);height:auto;position:absolute;stroke:var(--accent);stroke-width:1.45;filter:drop-shadow(1px 1px 2px #100a04)}
 .filigree svg:nth-child(1){left:-1px;top:-1px}
 .filigree svg:nth-child(2){right:-1px;top:-1px;transform:scaleX(-1)}
@@ -144,7 +144,7 @@
   background:#1c1614;box-shadow:0 0 0 5px #191411,0 12px 45px #000c,0 0 85px #d7a96526;
 }
 .portrait-card {display:block;position:relative;width:100%;height:100%;
-  background:url(cards/fool.jpg) center /100% 100% no-repeat;filter:sepia(.19) saturate(.89);
+  background:url(cards/fool.webp) center /100% 100% no-repeat;filter:sepia(.19) saturate(.89);
 }
 .about-tag {
   position:absolute;bottom:-1.36em;left:50%;transform:translateX(-50%);
@@ -208,8 +208,8 @@
   display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);
 }
 .scroll::before,.folio {
-  /* Keep the deckled mask inline for local file previews. */
-  mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="none"><filter id="edge" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".043" numOctaves="5" seed="17" result="fibres"/><feDisplacementMap in="SourceGraphic" in2="fibres" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter><rect x="8" y="9" width="984" height="682" fill="white" filter="url(%23edge)"/></svg>') center/100% 100% no-repeat;
+  /* Pre-baked deckled contour (no runtime feTurbulence/feDisplacementMap) kept inline for file:// previews. */
+  mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="none"><path fill="white" d="M8 8l6 2l6 1h6l6-1h6l6 1l6-1h30l6 2l6 2l6-1l6-1l6 1l6-1l6-1l6-4l6 2h12l6 1l6-3l6 1l6 2l6 2h12l6-1h6l6-1l6-1l6 2l6-1l6-2h12l6-1l6 1h6l6 2l6 2h6l6 1h6l6 1h6l6-3l6-5h6l6 1h6l6 2l6-1h12l6 1h6l6 1l6 1l6 1l6-1l6 1l6-3l6-3l6-1h6l6 4l6 3h12l6-2l6-2l6-3l6 1l6 3l6 1l6-2h6l6 1l6 1l6 3l6-2l6-1l6 1l6 2l6-3l6-2l6 3h6l6-1l6-1h24l6 4l6-1l6-4l6-1l6 1h6l6 2l6 2l6-1l6-1l6 3h12l6-1l6-2l6-1l6-3h18l6 1l6-2l6 1l6 1l6 1h6l6 2l6-1h18l6 3h6l6-2l6-2l6-2l6-1l6 2l6 1h6l6-1l6 2l6 1l6 3h6l6-2l6-1h24l6-2h12l6-1l6-1l6 2l6 2l6-2h6l6 1l6 1h12l6-2h6l-2 7l-1 6v6l2 6l1 6v12l2 6v12l-1 6v6l-2 6l-1 6v6l1 6v6l1 6v6l1 6l1 6l1 6l1 6l-2 6l-2 6v18l-2 6v6l1 6l-1 6l-1 6l1 6l3 6l2 6l3 6l-2 6l-2 6l-2 6l-4 6l2 6l2 6l-2 6v6l-1 6l-1 6l2 6v6l2 6l1 6l1 6l1 6l-2 6v6l-2 6v18l-2 6l-1 6l1 6l2 6l4 6l-2 6l-1 6l1 6l1 6l-1 6v6l-2 6l-1 6v12l3 6l1 6l-2 6l1 6l1 6v12l-3 6v12l-1 6l1 6l3 6l-2 6v6l-1 6l-2 6v6l1 6l-1 6l-1 6v6l1 6l1 6l1 6l1 6l-2 6v6l3 6l-1 6v6l1 6l4 6l-3 6l-2 6v12l-2 6l-1 6l-3 1l-6 1h-12l-6 1h-6l-6-1l-6 1h-12l-6-1l-6-1h-6l-6 1h-6l-6 1l-6 3l-6 2l-6-2l-6-1l-6 2l-6 1l-6-1l-6-1h-6l-6-2h-6l-6-1l-6-2h-12l-6-1l-6 1l-6 1h-6l-6 2l-6 3h-6l-6-3l-6-3l-6 1l-6-1h-6l-6 3l-6 2h-6l-6-2l-6-1h-6l-6-1l-6-1l-6 2h-6l-6-1l-6 1l-6-2l-6 1l-6 1h-6l-6 1l-6 1l-6 1l-6 2l-6-3h-6l-6 1l-6 2l-6 1h-6l-6-1l-6-2l-6-1l-6 1l-6-1l-6 1l-6 1l-6-1l-6-2h-24l-6-3l-6-1h-6l-6 3h-6l-6-2l-6 2l-6 2l-6 1l-6-1l-6-1h-18l-6 1l-6 2h-12l-6-2l-6-1h-6l-6-1l-6-1l-6-1h-6l-6 2l-6 1l-6 3l-6 1l-6 1l-6-3h-6l-6-1h-6l-6-2l-6-4h-6l-6 3l-6 3h-12l-6 1l-6-1l-6-1l-6-1l-6-2l-6 1l-6 2h-6l-6-1h-18l-6-1l-6 1l-6-2h-6l-6-2l-6 3l-6 1h-6l-6 4l-6-3l-6 1l-6-1l-6 1l-6-1l-6 1l-6-2h-6l-6 1h-6l-6-1l-6-1l-6-1l-6 1l-6 2l-6 1l-6 1h-6l-6 1l-6-3l1-6v-12l-2-6v-6l-2-6v-6l1-6l1-6l-1-6v-12l3-6l4-6v-6l-5-6l-1-6l2-6v-6l-2-6v-6l1-6l1-6l-2-6l-1-6l3-6v-30l1-6l-1-6v-6l-1-6v-30l1-6l-1-6l-1-6v-6l1-6l-1-6l-1-6l2-6l1-6v-6l-2-6l-1-6v-24l1-6l-1-6v-6l1-6l-1-6l2-6l-1-6l1-6l1-6l-3-6l1-6v-18l1-6l1-6l1-6v-6l-1-6v-18l-2-6l-1-6v-6l2-6v-18l-2-6l-1-6l1-6l-1-6v-6l1-6l2-6l-3-6l1-6l1-6l1-6v-12l1-6l1-6l-1-6v-30l1-6v-6l-1-6l-1-6l1-6v-12Z"/></svg>') center/100% 100% no-repeat;
 }
 .scroll::before {
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
@@ -229,7 +229,7 @@
 .folio-top a {white-space:nowrap;justify-self:start}
 #go-next {justify-self:end}
 .arc-key {letter-spacing:.15em}
-.leaf {flex:1;min-height:0;overflow:auto;outline:none;display:flex;flex-direction:column;
+.leaf {flex:1;min-height:0;overflow:auto;outline:none;display:flex;flex-direction:column;contain:layout style;
   margin:18px;padding:clamp(20px,3vh,46px) clamp(28px,4vw,65px);scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 .leaf article {margin:auto 0;flex:none}
 #arcana .leaf h2 {font:540 clamp(31px,3.45vw,58px)/1.05 var(--book);letter-spacing:-.035em;color:var(--bright);margin:0 0 .6em;}
@@ -651,7 +651,7 @@
   .hand a,.minor a {transition:color .15s,box-shadow .2s}
   .sky .spark:nth-child(3n) {animation:glimmer 4.5s ease-in-out infinite alternate}
   .sky .spark:nth-child(2n) {animation-delay:-3.1s}
-  @keyframes glimmer {from{filter:brightness(.65)}to{filter:brightness(1.55)}}
+  @keyframes glimmer {from{opacity:.48;scale:.82}to{opacity:1;scale:1.08}}
 }
 
 #turn-card span {display:block;font-style:italic;color:var(--accent)}

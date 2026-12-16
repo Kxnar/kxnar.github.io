@@ -128,7 +128,8 @@
     fractal:'M12 2L1 21h22zM6.5 11.5h11L12 21z'
   };
   const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
-  all('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+  // Only icons needed by Ink visiting seals are injected eagerly; the rest defer until Terminal opens.
+  all('#home .links [data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
 
   const cmd = $('#cmd'), scroll = $('#scroll'), log = $('#transcript');
   $('#shell').onclick = () => cmd.focus();
@@ -146,7 +147,7 @@
   } catch {}
   let at = history.length, draft = '';
 
-  KX.portrait($('#portrait'));
+  let terminalReady = false;
   function theme(next) {
     document.documentElement.dataset.theme = next;
     const night = next === 'dark';
@@ -158,15 +159,28 @@
   }
   const toggle = () => theme(document.documentElement.dataset.theme === 'dark'?'light':'dark');
   $('#theme-toggle').onclick = toggle;
-  theme(document.documentElement.dataset.theme);
-  const last = Number(read('kx-last'));
-  if(last && Number.isFinite(last)) $('#welcome').textContent = 'Last login: '+new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+' from this browser';
-  save('kx-last',Date.now());
   function clock() {
     $('#clock').textContent = new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   }
-  clock();
-  setInterval(clock,10000);
+  function initTerminal() {
+    if (terminalReady) return;
+    terminalReady = true;
+    all('[data-icon]').forEach(el => {
+      if (!el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
+    });
+    KX.portrait($('#portrait'));
+    theme(document.documentElement.dataset.theme);
+    const last = Number(read('kx-last'));
+    if (last && Number.isFinite(last)) $('#welcome').textContent = 'Last login: '+new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+' from this browser';
+    save('kx-last', Date.now());
+    clock();
+    setInterval(() => { if (!ink() && !document.hidden) clock(); }, 10000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !ink()) clock(); });
+    all('.project-group,.modules-title').forEach(KX.mobileGroup);
+    projects();
+    modules();
+    KX.fractals.init();
+  }
 
   // Keep the desktop headings static and let filters hide whole groups independently.
   const mobile=matchMedia('(max-width:620px)');
@@ -188,7 +202,7 @@
     compact.addEventListener('change',update);
     update();
   };
-  all('.project-group,.modules-title,.module-heading').forEach(KX.mobileGroup);
+  all('.module-heading').forEach(KX.mobileGroup);
 
   function projects() {
     const cards = all('.project-card');
@@ -212,24 +226,47 @@
   }
   function modules(){
     let term;
+    const frag=document.createDocumentFragment();
     for(const m of MODULES){
       if(term!==m.term){
         term=m.term;
         const heading=document.createElement('h3');
         heading.textContent=term;
-        $('#module-list').append(heading);
+        frag.append(heading);
       }
       const entry=document.createElement('details');
       entry.innerHTML='<summary><b></b> <span></span></summary><p></p>';
       entry.querySelector('b').textContent=m.code;
       entry.querySelector('span').textContent=m.name;
       entry.querySelector('p').textContent=m.desc;
-      $('#module-list').append(entry);
+      frag.append(entry);
     }
+    $('#module-list').append(frag);
   }
-  projects();
-  modules();
-  KX.fractals.init();
+  const GAME_NAMES = ['Tango','Queens','Zip','Patches','Mini Sudoku','Sumbreak','Wordle'];
+  let gamesLoading;
+  function openGames() {
+    if (KX.games) { KX.games.show(); return; }
+    const area = $('#games');
+    area.textContent = 'Loading games…';
+    if (gamesLoading) return;
+    gamesLoading = true;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'games/games.css';
+    document.head.append(link);
+    const script = document.createElement('script');
+    script.src = 'games/games.js';
+    script.onload = () => {
+      gamesLoading = false;
+      if (current === 'games' && !ink()) KX.games.show();
+    };
+    script.onerror = () => {
+      gamesLoading = false;
+      area.textContent = 'Could not load games.';
+    };
+    document.head.append(script);
+  }
 
   const ink = () => document.documentElement.dataset.design === 'ink';
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -258,7 +295,8 @@
   // Keep the previous content visible while the replacement takes its place.
   KX.crossfade=update=>dissolve('read',update);
   function switchEdition(next) {
-    KX.sound(next==='ink'?'enter':'leave');
+    if(next==='terminal')KX.sound('leave');
+    else if(current==='home'||current==='games')KX.sound('enter');
     KX.arcana.settle();
     const root=document.documentElement;
     const quill=$('#enter-ink');
@@ -304,9 +342,12 @@
     scroll.scrollTop=0;
     cmd.blur();
     if(ink()) KX.arcana.open(id,MODULES,entering);
-    else window.scrollTo(0,0);
+    else {
+      initTerminal();
+      window.scrollTo(0,0);
+    }
     if(!ink() || id!=='fractals') KX.astral.stop();
-    if(current==='games') KX.games.show();
+    if(!ink() && current==='games') openGames();
     if(!ink() && current==='fractals') KX.fractals.refresh();
   }
   function go(id){
@@ -377,7 +418,7 @@
       dir=alias(dir.replace(/^~\/?/,'').replace(/\/$/,''));
       if(dir==='projects') print(all('.project-name').map(n=>n.textContent).join('   '));
       else if(dir==='academics') print(MODULES.map(m=>m.code).join('   '));
-      else if(dir==='games') print(KX.games.list().join('   '));
+      else if(dir==='games') print((KX.games?KX.games.list():GAME_NAMES).join('   '));
       else if(dir==='fractals') commands.fractal(['list']);
       else print('projects/   academics/   blog/   games/   fractals/   cv.pdf   about.txt   contact.txt');
     },
@@ -411,7 +452,6 @@
   };
   const aliases={'?':'help',man:'help',dir:'ls',neofetch:'fastfetch'};
   function run(raw){
-    KX.sound('tap');
     const [word,...args]=raw.split(/\s+/);
     const name=Object.hasOwn(aliases,word)?aliases[word]:word;
     print('guest@kxnar:'+path+'$ '+raw,'echo');
@@ -437,7 +477,6 @@
     fractal:['next','prev','list',...KX.fractals.list().map(f=>f.id)]};
   let cycle;
   cmd.onkeydown=e=>{
-    if(['Escape','ArrowUp','ArrowDown','Tab'].includes(e.key))KX.sound('tap');
     if(e.key!=='Tab') cycle=null;
     if(e.key==='Escape'){e.preventDefault();cmd.blur();return;}
     if(e.key==='ArrowUp'||e.key==='ArrowDown'){
@@ -461,7 +500,6 @@
   };
   document.addEventListener('keydown',e=>{
     if(ink()||KX.astral.visible()||e.target.matches('input,textarea,select,dialog *')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
-    if(shortcuts[e.key]||['i',':','Escape'].includes(e.key))KX.sound('tap');
     if(e.key==='i'||e.key===':'){e.preventDefault();cmd.focus();}
     else if(e.key==='?') $('#help').click();
     else if(shortcuts[e.key])go(shortcuts[e.key]);

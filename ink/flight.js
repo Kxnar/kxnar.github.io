@@ -13,10 +13,16 @@
   const ctx=trail.getContext('2d');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const pointer={x:-500,y:-500,at:0};
-  let animation,timer,home,size,points,started,elapsed,previous,lap=0,pressed=false;
+  let animation,timer,home,size,points,started,elapsed,previous,lap=0,pressed=false,hovered=false,dark=true;
+  let dirty={x0:0,y0:0,x1:0,y1:0,valid:false};
   const motes=[];
   const stroke=[];
   const trailLife=980;
+  const starCos=new Float64Array(8),starSin=new Float64Array(8);
+  for(let j=0;j<8;j++){
+    const a=j*Math.PI/4,m=j%2?.25:1;
+    starCos[j]=Math.cos(a)*m;starSin[j]=Math.sin(a)*m;
+  }
 
   // Soft, looping paths through the open part of the window. The controls
   // beneath it are kept clear even when the terminal is quite short.
@@ -42,61 +48,92 @@
   }
 
   function dust(x,y,now,writing){
-    ctx.clearRect(0,0,innerWidth,innerHeight);
-    const dark=document.documentElement.dataset.theme==='dark';
+    if(dirty.valid){
+      ctx.clearRect(dirty.x0,dirty.y0,dirty.x1-dirty.x0,dirty.y1-dirty.y0);
+      dirty.valid=false;
+    }
     if(writing){
       stroke.push({x,y,now});
       motes.push({x,y,now,vx:Math.random()*48-24,vy:Math.random()*48+8,
         r:Math.random()<.2?Math.random()*4+3:Math.random()*1.7+.6,life:900+Math.random()*1000});
     }
     while(stroke.length && now-stroke[0].now>trailLife)stroke.shift();
-    for(let i=1;i<stroke.length;i++){
-      const a=stroke[i-1],b=stroke[i];
-      const strength=1-(now-b.now)/trailLife;
-      ctx.globalAlpha=strength*.84;
-      ctx.lineWidth=.35+1.8*strength;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    const expand=(px,py,pad)=>{
+      if(px-pad<minX)minX=px-pad;
+      if(py-pad<minY)minY=py-pad;
+      if(px+pad>maxX)maxX=px+pad;
+      if(py+pad>maxY)maxY=py+pad;
+    };
+    const n=stroke.length;
+    if(n>1){
       ctx.strokeStyle=dark?'#ffd883':'#a6592a';
-      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      const bands=4;
+      for(let b=0;b<bands;b++){
+        const i0=Math.max(1,Math.floor(b*(n-1)/bands)+1);
+        const i1=Math.floor((b+1)*(n-1)/bands)+1;
+        if(i0>=i1)continue;
+        const mid=stroke[(i0+i1)>>1];
+        const strength=Math.max(0,1-(now-mid.now)/trailLife);
+        ctx.globalAlpha=strength*.84;
+        ctx.lineWidth=.35+1.8*strength;
+        ctx.beginPath();
+        const first=stroke[i0-1];
+        ctx.moveTo(first.x,first.y);
+        expand(first.x,first.y,4);
+        for(let i=i0;i<i1;i++){
+          const p=stroke[i];
+          ctx.lineTo(p.x,p.y);
+          expand(p.x,p.y,4);
+        }
+        ctx.stroke();
+      }
     }
     for(let i=motes.length-1;i>=0;i--){
       const s=motes[i],f=(now-s.now)/s.life;
       if(f>=1){motes.splice(i,1);continue}
       const xx=s.x+f*s.vx,yy=s.y+f*s.vy;
       const radius=s.r*(1-f*.75);
+      expand(xx,yy,radius+2);
       ctx.globalAlpha=(1-f)*(.8+.2*Math.sin(f*20));
       ctx.fillStyle=dark ? (i%3?'#ffdf93':'#deb065') : (i%3?'#ad5b24':'#843c60');
       if(s.r<3)ctx.fillRect(xx,yy,radius,radius);
       else{
         ctx.beginPath();
-        for(let j=0;j<8;j++){
-          const len=radius*(j%2 ? .25 : 1);
-          ctx.lineTo(xx+Math.cos(j*Math.PI/4)*len,yy+Math.sin(j*Math.PI/4)*len);
-        }
+        ctx.moveTo(xx+starCos[0]*radius,yy+starSin[0]*radius);
+        for(let j=1;j<8;j++)ctx.lineTo(xx+starCos[j]*radius,yy+starSin[j]*radius);
+        ctx.closePath();
         ctx.fill();
       }
     }
     ctx.globalAlpha=1;
+    if(minX<maxX){
+      dirty.x0=Math.max(0,Math.floor(minX));
+      dirty.y0=Math.max(0,Math.floor(minY));
+      dirty.x1=Math.min(innerWidth,Math.ceil(maxX));
+      dirty.y1=Math.min(innerHeight,Math.ceil(maxY));
+      dirty.valid=true;
+    }
   }
   function glide(now){
     animation=requestAnimationFrame(glide);
     if(now-previous<16)return;
     const dt=Math.min(50,now-previous);
     previous=now;
-    // Approach to catch. A forgotten pointer never traps the feather.
-    const box=feather.getBoundingClientRect();
-    const distance=Math.hypot(box.x+box.width/2-pointer.x,box.y+box.height/2-pointer.y);
-    const close=now-pointer.at<2000 ? Math.max(0,Math.min(1,(distance-48)/90)) : 1;
-    const hovered=feather.matches(':hover')&&now-pointer.at<2400;
-    const pace=pressed||hovered||quill.matches(':focus-visible') ? 0 : close;
-    elapsed+=dt*pace;
     const t=Math.min(1,elapsed/(innerWidth<720?11800:15600));
     const eased=t-Math.sin(t*Math.PI*2)*.047;
     const f=spline(eased);
     const lift=Math.min(1,t*12,(1-t)*12);
     const bob=Math.sin(elapsed*.004)*lift;
     const x=f.x,y=f.y+bob*6;
-    const tilt=(Math.sin(elapsed*.00164)*17+bob*5)*lift;
     const scale=1+lift*(Math.max(1,Math.min(innerWidth*.19,88)/size)-1);
+    // Estimate feather centre without forcing layout via getBoundingClientRect().
+    const distance=Math.hypot(x+size*scale*.42-pointer.x,y-size*scale*.43-pointer.y);
+    const close=now-pointer.at<2000 ? Math.max(0,Math.min(1,(distance-48)/90)) : 1;
+    const over=hovered&&now-pointer.at<2400;
+    const pace=pressed||over||document.activeElement===quill ? 0 : close;
+    elapsed+=dt*pace;
+    const tilt=(Math.sin(elapsed*.00164)*17+bob*5)*lift;
     quill.style.translate=(x-home.x)+'px '+(y-home.y)+'px';
     quill.style.transform='rotate('+tilt+'deg) scale('+scale+')';
     dust(x,y,now,pace>.1);
@@ -106,10 +143,16 @@
       points=course();
     }
   }
+  function onMove(event){
+    pointer.x=event.clientX;pointer.y=event.clientY;pointer.at=performance.now();
+  }
   function dock(){
     cancelAnimationFrame(animation);
     clearTimeout(timer);
+    if(started)document.removeEventListener('pointermove',onMove);
     started=false;
+    hovered=false;
+    dirty.valid=false;
     motes.length=stroke.length=0;
     trail.width=trail.height=1;
     quill.classList.remove('flying');
@@ -119,26 +162,28 @@
     if(started||reduced.matches||document.hidden||document.documentElement.dataset.design==='ink'||
       term.dataset.page==='games'||scroll.clientHeight<180||document.querySelector('dialog[open]')||
       document.activeElement===document.getElementById('cmd'))return;
-    if(pressed||quill.matches(':focus-visible')){
+    if(pressed||document.activeElement===quill){
       timer=setTimeout(launch,800);
       return;
     }
     started=true;
+    dark=document.documentElement.dataset.theme==='dark';
     const dpi=Math.min(1.5,devicePixelRatio);
-    trail.width=innerWidth*dpi;trail.height=innerHeight*dpi;
+    trail.width=Math.round(innerWidth*dpi);trail.height=Math.round(innerHeight*dpi);
     ctx.scale(dpi,dpi);
     points=course();
     previous=performance.now();elapsed=0;
     quill.classList.add('flying');
+    document.addEventListener('pointermove',onMove,{passive:true});
     animation=requestAnimationFrame(glide);
   }
   function restart(){
     dock();
+    if(document.documentElement.dataset.design==='ink'||document.hidden)return;
     timer=setTimeout(launch,360);
   }
-  document.addEventListener('pointermove',event=>{
-    pointer.x=event.clientX;pointer.y=event.clientY;pointer.at=performance.now();
-  },{passive:true});
+  feather.addEventListener('pointerenter',()=>{hovered=true});
+  feather.addEventListener('pointerleave',()=>{hovered=false});
   quill.addEventListener('pointerdown',()=>{pressed=true});
   for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>{pressed=false});
   document.getElementById('cmd').addEventListener('focus',dock);
@@ -146,8 +191,11 @@
   window.addEventListener('resize',restart);
   reduced.addEventListener('change',restart);
   document.addEventListener('visibilitychange',restart);
-  const changes=new MutationObserver(restart);
-  changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-design']});
+  const changes=new MutationObserver(records=>{
+    dark=document.documentElement.dataset.theme==='dark';
+    if(records.some(r=>r.attributeName!=='data-theme'))restart();
+  });
+  changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-design','data-theme']});
   changes.observe(term,{attributes:true,attributeFilter:['data-page']});
   changes.observe(document.getElementById('astral'),{attributes:true,attributeFilter:['open']});
   restart();

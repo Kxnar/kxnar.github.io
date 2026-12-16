@@ -934,15 +934,26 @@ KX.astral=(()=>{
     ['sierpinski','Sierpiński Triangle',0,0,3.25],
     ['newton','Newton’s Basins',0,0,2.05]
   ];
+  const lowEnd=(navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4)||
+    (navigator.deviceMemory>0&&navigator.deviceMemory<=4);
   let workerFailed=false;
   let idx=0,view,worker,inFlight,queued,refineTimer,glintTimer,request=0;
-  let width,height,paused=false,time=0,frame,previous=0,stars=[],edges=[],dust=[];
+  let width,height,overlayDpi=1,paused=false,time=0,frame,previous=0,smallGold=[],smallTeal=[],bigStars=[],edges=[],dust=[];
   const pointers=new Map();
   const tau=2*Math.PI;
-  const starX=new Float64Array(16),starY=new Float64Array(16);
-  for(let i=0;i<16;i++){
-    const r=i%2 ? .14 : i%4 ? .45 : 1,a=tau*i/16;
-    starX[i]=r*Math.cos(a);starY[i]=r*Math.sin(a);
+  const starSprite=document.createElement('canvas');
+  starSprite.width=starSprite.height=64;
+  {
+    const sctx=starSprite.getContext('2d');
+    sctx.fillStyle='#ffe2a3';
+    sctx.beginPath();
+    for(let i=0;i<16;i++){
+      const r=(i%2?.14:i%4?.45:1)*30,a=tau*i/16;
+      const sx=32+r*Math.cos(a),sy=32+r*Math.sin(a);
+      if(i===0)sctx.moveTo(sx,sy);else sctx.lineTo(sx,sy);
+    }
+    sctx.closePath();
+    sctx.fill();
   }
   let cache=document.createElement('canvas'),spare=document.createElement('canvas');
   let cacheCtx=cache.getContext('2d'),sharp;
@@ -1094,12 +1105,14 @@ KX.astral=(()=>{
     return x<=1&&y<=1&&x+w>=width-1&&y+h>=height-1;
   }
   function makeCPUJob(preview,req){
-    let budget=preview?(worker?previewBudget:18000):worker?2350000:850000;
+    const fullMax=lowEnd?1400000:2350000;
+    let budget=preview?(worker?previewBudget:18000):worker?fullMax:850000;
     if(view.fx!==undefined){
       if(preview)budget=deepBudget;
       else if(!worker)budget=Math.min(36000,deepBudget*4);
     }
-    const ratio=Math.min(2,devicePixelRatio,Math.sqrt(budget/(width*height)));
+    const maxDpr=lowEnd?1.5:2;
+    const ratio=Math.min(maxDpr,devicePixelRatio,Math.sqrt(budget/(width*height)));
     return {...view,preview,request:req,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
   }
   // Insert a fast intermediate pass before costly multi-megapixel CPU renders.
@@ -1311,13 +1324,18 @@ KX.astral=(()=>{
   // the seed so that each fork grows only after its parent has reached it.
   function plant(x,y,direction,size){
     const lines=Array.from({length:7},()=>[]);
+    let maxWhen=0,minX=x,maxX=x,minY=y,maxY=y;
     function fork(x,y,angle,length,depth,delay){
       const bend=(Math.random()-.5)*.84;
       const pieces=5;
       for(let i=0;i<pieces;i++){
         angle+=bend/pieces;
         const x1=x+Math.cos(angle)*length/pieces,y1=y+Math.sin(angle)*length/pieces;
-        lines[depth].push({x,y,x1,y1,when:delay+i*length/pieces});
+        const when=delay+i*length/pieces;
+        if(when>maxWhen)maxWhen=when;
+        if(x1<minX)minX=x1;if(x1>maxX)maxX=x1;
+        if(y1<minY)minY=y1;if(y1>maxY)maxY=y1;
+        lines[depth].push({x,y,x1,y1,when});
         x=x1;y=y1;
       }
       if(depth>0){
@@ -1327,7 +1345,7 @@ KX.astral=(()=>{
       }
     }
     fork(x,y,direction,size,6,0);
-    return {x,y,lines,size,born:time-(paused?2500:0)};
+    return {x,y,lines,size,maxWhen,bounds:{minX:minX-8,minY:minY-8,maxX:maxX+8,maxY:maxY+8},baked:null,born:time-(paused?2500:0)};
   }
   function resetEdges(){
     const d=Math.min(width,height);
@@ -1338,34 +1356,53 @@ KX.astral=(()=>{
   }
   function star(x,y,size,alpha,brush=g){
     brush.globalAlpha=alpha;
-    brush.fillStyle='#ffe2a3';
-    brush.beginPath();
-    brush.moveTo(x+size*starX[0],y+size*starY[0]);
-    for(let i=1;i<16;i++)brush.lineTo(x+size*starX[i],y+size*starY[i]);
-    brush.fill();
+    const d=size*2;
+    brush.drawImage(starSprite,x-size,y-size,d,d);
   }
-  function filaments(g,v,age){
+  function drawFilamentGeometry(brush,v,head,fade){
+    brush.strokeStyle='#ffc572';
+    brush.lineCap='round';
+    v.lines.forEach((segments,d)=>{
+      brush.globalAlpha=fade*(.48+d*.062);
+      brush.lineWidth=.52+d*.18;
+      brush.beginPath();
+      for(const s of segments){
+        if(s.when>head)continue;
+        brush.moveTo(s.x,s.y);brush.lineTo(s.x1,s.y1);
+      }
+      brush.stroke();
+      for(let i=4;i<segments.length;i+=5){
+        const s=segments[i], distance=head-s.when;
+        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,distance<10?5:2,fade*.92,brush);
+      }
+    });
+  }
+  function bakeFilament(v){
+    const {minX,minY,maxX,maxY}=v.bounds;
+    const bw=Math.max(1,Math.ceil(maxX-minX)),bh=Math.max(1,Math.ceil(maxY-minY));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(bw*overlayDpi));
+    c.height=Math.max(1,Math.round(bh*overlayDpi));
+    const bctx=c.getContext('2d');
+    bctx.scale(overlayDpi,overlayDpi);
+    bctx.translate(-minX,-minY);
+    bctx.globalCompositeOperation='lighter';
+    drawFilamentGeometry(bctx,v,v.maxWhen+20,.96);
+    v.baked={canvas:c,x:minX,y:minY,w:bw,h:bh};
+  }
+  function filaments(brush,v,age,allowBake=false){
     const fade=.96;
     const head=v.size*age/520;
     const curl=Math.sin(age*.00056+v.y)*.028;
-    g.save();g.translate(v.x,v.y);g.rotate(curl);g.translate(-v.x,-v.y);
-    g.strokeStyle='#ffc572';
-    g.lineCap='round';
-    v.lines.forEach((segments,d)=>{
-      g.globalAlpha=fade*(.48+d*.062);
-      g.lineWidth=.52+d*.18;
-      g.beginPath();
-      for(const s of segments){
-        if(s.when>head)continue;
-        g.moveTo(s.x,s.y);g.lineTo(s.x1,s.y1);
-      }
-      g.stroke();
-      for(let i=4;i<segments.length;i+=5){
-        const s=segments[i], distance=head-s.when;
-        if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,distance<10?5:2,fade*.92,g);
-      }
-    });
-    g.restore();
+    brush.save();brush.translate(v.x,v.y);brush.rotate(curl);brush.translate(-v.x,-v.y);
+    if(allowBake && head>=v.maxWhen+12){
+      if(!v.baked)bakeFilament(v);
+      brush.globalAlpha=1;
+      brush.drawImage(v.baked.canvas,v.baked.x,v.baked.y,v.baked.w,v.baked.h);
+    }else{
+      drawFilamentGeometry(brush,v,head,fade);
+    }
+    brush.restore();
   }
 
   let source,closing=false;
@@ -1380,51 +1417,69 @@ KX.astral=(()=>{
     const scene=preview.getBoundingClientRect();
     const x=rect.left-scene.left, y=rect.top-scene.top+rect.height/2;
     if(!scene.width||!scene.height||!rect.width)return;
-    const scale=Math.min(2,devicePixelRatio);
-    preview.width=scene.width*scale;preview.height=scene.height*scale;
+    const scale=Math.min(lowEnd?1:1.5,devicePixelRatio);
+    preview.width=Math.round(scene.width*scale);preview.height=Math.round(scene.height*scale);
     const brush=preview.getContext('2d');
     brush.scale(scale,scale);
     const len=Math.min(scene.height,scene.width)*.127;
     const roots=[plant(x,y,2.38,len),plant(x,y,3.86,len)];
     cancelAnimationFrame(previewFrame);
     const start=performance.now();
+    let prevDraw=0;
     function grow(now){
       const age=now-start;
-      brush.clearRect(0,0,scene.width,scene.height);
-      if(age>3200)return;
-      preview.style.opacity=Math.min(1,(3200-age)/800);
-      for(const root of roots)filaments(brush,root,age*1.5);
+      if(age>3200){
+        preview.style.opacity=0;
+        preview.width=preview.height=1;
+        return;
+      }
       previewFrame=requestAnimationFrame(grow);
+      if(now-prevDraw<28)return;
+      prevDraw=now;
+      brush.clearRect(0,0,scene.width,scene.height);
+      preview.style.opacity=Math.min(1,(3200-age)/800);
+      for(const root of roots)filaments(brush,root,age*1.5,false);
     }
     previewFrame=requestAnimationFrame(grow);
   }
   function paint(){
     g.clearRect(0,0,width,height);
     g.globalCompositeOperation='lighter';
-    for(const s of stars){
-      const phase=time*.001*s.speed+s.phase;
-      const light=.61+.36*Math.sin(phase);
-      const x=s.x+Math.sin(phase*.5)*5,y=s.y+Math.cos(phase*.36)*6;
-      if(s.r>2)star(x,y,s.r,light);
-      else{
-        g.fillStyle=s.color;g.globalAlpha=light*.69;
-        g.fillRect(x,y,s.r,s.r);
-      }
+    const tSec=time*.001;
+    g.fillStyle='#f6c17a';
+    for(let i=0;i<smallGold.length;i++){
+      const s=smallGold[i],phase=tSec*s.speed+s.phase;
+      g.globalAlpha=(.61+.36*Math.sin(phase))*.69;
+      g.fillRect(s.x+Math.sin(phase*.5)*5,s.y+Math.cos(phase*.36)*6,s.r,s.r);
     }
-    for(const edge of edges)filaments(g,edge,time-edge.born);
-    for(const s of glints){
-      const shine=Math.sin(time*.0015+s.phase+s.x*.004);
+    g.fillStyle='#7fcac4';
+    for(let i=0;i<smallTeal.length;i++){
+      const s=smallTeal[i],phase=tSec*s.speed+s.phase;
+      g.globalAlpha=(.61+.36*Math.sin(phase))*.69;
+      g.fillRect(s.x+Math.sin(phase*.5)*5,s.y+Math.cos(phase*.36)*6,s.r,s.r);
+    }
+    for(let i=0;i<bigStars.length;i++){
+      const s=bigStars[i],phase=tSec*s.speed+s.phase;
+      star(s.x+Math.sin(phase*.5)*5,s.y+Math.cos(phase*.36)*6,s.r,.61+.36*Math.sin(phase));
+    }
+    for(let i=0;i<edges.length;i++)filaments(g,edges[i],time-edges[i].born,true);
+    for(let i=0;i<glints.length;i++){
+      const s=glints[i],shine=Math.sin(time*.0015+s.phase+s.x*.004);
       if(shine>.965)star(s.x,s.y,3+85*(shine-.965),25*(shine-.965));
     }
-    dust=dust.filter(s=>time-s.t<980);
-    for(const s of dust){
-      const f=(time-s.t)/980;
+    let write=0;
+    for(let i=0;i<dust.length;i++){
+      const s=dust[i],age=time-s.t;
+      if(age>=980)continue;
+      dust[write++]=s;
+      const f=age/980;
       star(s.x+f*s.vx,s.y-f*31,s.r*(1-f),1-f);
     }
+    dust.length=write;
     g.globalAlpha=1;
   }
   function animate(now){
-    if(paused||!sky.open)return;
+    if(paused||!sky.open||document.hidden)return;
     // Keep the stars still while the lens is moving over them.
     if(!moving && !passage.length && now-previous>=32){
       time+=Math.min(50,now-previous);previous=now;paint();
@@ -1447,18 +1502,23 @@ KX.astral=(()=>{
   function resize(){
     if(!sky.open)return;
     const w=sky.clientWidth,h=sky.clientHeight;
-    const dpi=Math.min(2,devicePixelRatio,Math.sqrt(3500000/(w*h)));
+    const dpi=Math.min(lowEnd?1.25:1.5,devicePixelRatio,Math.sqrt((lowEnd?1200000:2200000)/(w*h)));
     const ow=Math.round(w*dpi),oh=Math.round(h*dpi);
     if(view&&w===width&&h===height&&overlay.width===ow&&overlay.height===oh)return;
     if(passage.length)settle();
     if(!sky.open)return;
-    width=w;height=h;
+    width=w;height=h;overlayDpi=dpi;
     overlay.width=ow;overlay.height=oh;
     g.scale(dpi,dpi);
-    stars=Array.from({length:Math.min(1150,width*height/870)},(_,i)=>({
-      x:Math.random()*width,y:Math.random()*height,speed:.55+Math.random()*1.8,phase:Math.random()*tau,
-      color:i%3?'#f6c17a':'#7fcac4',r:i%23?Math.random()*1.45+.38:Math.random()*5+2
-    }));
+    smallGold=[];smallTeal=[];bigStars=[];
+    const count=Math.floor(Math.min(lowEnd?450:900,width*height/(lowEnd?1600:1050)));
+    for(let i=0;i<count;i++){
+      const s={x:Math.random()*width,y:Math.random()*height,speed:.55+Math.random()*1.8,phase:Math.random()*tau,
+        r:i%23?Math.random()*1.45+.38:Math.random()*5+2};
+      if(s.r>2)bigStars.push(s);
+      else if(i%3)smallGold.push(s);
+      else smallTeal.push(s);
+    }
     if(view){
       glints=[];resetEdges();if(!draw())showCache();paint();
     }
@@ -1566,13 +1626,14 @@ KX.astral=(()=>{
   // The same path drives the cutout and the engraved rim. Sample it once,
   // leaving playback (including a mid-flight reversal) to the browser.
   function transit(out){
-    KX.sound(out?'return':'stars');
+    KX.sound('sweep');
     closing=out;
     if(reduced.matches||document.hidden){settle();return}
     if(passage.length){
       for(const animation of passage)animation.reverse();
       return;
     }
+    sky.classList.add('sky-transit');
     const rect=source?.getBoundingClientRect();
     const dx=rect?.width?rect.left+rect.width/2-width/2:0;
     const dy=rect?.height?rect.top+rect.height/2-height/2:0;
@@ -1612,6 +1673,7 @@ KX.astral=(()=>{
     passage[0].onfinish=settle;
   }
   function settle(){
+    sky.classList.remove('sky-transit');
     for(const animation of passage)animation.cancel();
     passage.length=0;
     if(!closing){
@@ -1619,6 +1681,7 @@ KX.astral=(()=>{
       return;
     }
     sky.close();
+    document.documentElement.classList.remove('astral-open');
     source?.focus({preventScroll:true});
     if(source?.closest('.hand')&&!source.matches(':focus-visible'))reach(source);
     source=null;
@@ -1650,6 +1713,7 @@ KX.astral=(()=>{
       return;
     }
     cancelAnimationFrame(previewFrame);
+    document.documentElement.classList.add('astral-open');
     sky.showModal();
     KX.fieldGPU?.start(onGPUReady);
     motion(reduced.matches);resize();
@@ -1685,7 +1749,13 @@ KX.astral=(()=>{
     if(sky.open)motion(true);
   });
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden&&passage.length)settle();
+    if(document.hidden){
+      cancelAnimationFrame(frame);
+      if(passage.length)settle();
+    }else if(sky.open&&!paused){
+      previous=performance.now();
+      frame=requestAnimationFrame(animate);
+    }
   });
   return {open,stop,reach,visible:()=>sky.open};
 })();

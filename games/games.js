@@ -245,7 +245,7 @@
   }
 
   function tick() {
-    if (root.hidden || !kind || !$('time')) return;
+    if (document.hidden || root.hidden || !kind || !$('time')) return;
     if (!state.done) elapsed=Math.floor((Date.now()-started)/1000);
     $('time').textContent=options.timer?Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0'):'';
   }
@@ -291,27 +291,40 @@
     $('#undo').disabled=!history.length;
   }
 
-  // Rasterise at a fixed low resolution and keep the text available to screen readers.
+  // Rasterise once per unique glyph into a cache and keep the text available to screen readers.
+  const pixelCache = new Map();
+  let pixelCanvas, pixelCtx;
+  function pixelGlyph(text) {
+    let entry = pixelCache.get(text);
+    if (entry) return entry;
+    if (!pixelCanvas) {
+      pixelCanvas = document.createElement('canvas');
+      pixelCanvas.height = 15;
+      pixelCtx = pixelCanvas.getContext('2d', {willReadFrequently: true});
+    }
+    const font = 'bold 12px monospace';
+    pixelCtx.font = font;
+    const width = Math.ceil(pixelCtx.measureText(text).width) + 2;
+    pixelCanvas.width = width;
+    pixelCtx.font = font;
+    pixelCtx.fillText(text, 1, 12);
+    const image = pixelCtx.getImageData(0, 0, width, 15);
+    for (let i = 3; i < image.data.length; i += 4) image.data[i] = image.data[i] > 80 ? 255 : 0;
+    pixelCtx.putImageData(image, 0, 0);
+    entry = {mask: 'url(' + pixelCanvas.toDataURL() + ')', width: width / 12 + 'em'};
+    pixelCache.set(text, entry);
+    return entry;
+  }
   function pixelLabels() {
     const labels=root.querySelectorAll('.tile:not(.pencil) span, .five span, .game-keys button');
     for (const label of labels) {
       const text=label.textContent;
       if (!text.trim()) continue;
-      const canvas=document.createElement('canvas');
-      const ctx=canvas.getContext('2d');
-      const font='bold 12px monospace';
-      ctx.font=font;
-      canvas.width=Math.ceil(ctx.measureText(text).width)+2;
-      canvas.height=15;
-      ctx.font=font;
-      ctx.fillText(text,1,12);
-      const image=ctx.getImageData(0,0,canvas.width,canvas.height);
-      for (let i=3;i<image.data.length;i+=4) image.data[i]=image.data[i]>80?255:0;
-      ctx.putImageData(image,0,0);
+      const {mask, width} = pixelGlyph(text);
       const glyph=document.createElement('span');
       glyph.className='pixels';
-      glyph.style.setProperty('--mask','url('+canvas.toDataURL()+')');
-      glyph.style.width=canvas.width/12+'em';
+      glyph.style.setProperty('--mask', mask);
+      glyph.style.width=width;
       glyph.textContent=text;
       label.replaceChildren(glyph);
     }
@@ -466,7 +479,6 @@
     else if (kind==='patches') note=patch(i);
     else if (kind==='fusion') note=merge(i);
     else paint(i,value??cycle(i),stroke);
-    KX.sound(state.done?'win':'move');
     render();
   }
 
@@ -755,7 +767,6 @@
       if (word===puzzle.answer) state.done='Solved!';
       else if (state.guesses.length===options.attempts) state.done='Answer · '+puzzle.answer;
     }
-    KX.sound(state.done==='Solved!'?'win':'tap');
     render();
     if (!options.keyboard || !matchMedia('(pointer:coarse)').matches) $('#guess')?.focus();
   }
@@ -958,12 +969,12 @@
     if (e.ctrlKey && (e.target.matches('input')||window.getSelection()?.toString()) && ['c','z'].includes(e.key)) return;
     if (!kind) {
       if (['Enter',' '].includes(key) && e.target.matches('button,a')) return;
-      if (menuKey(key)) {KX.sound('tap');e.preventDefault();}
+      if (menuKey(key)) e.preventDefault();
       return;
     }
     if (!$('#puzzle')) return;
     if ($('dialog').open) {
-      if (settingsKey(key)) {KX.sound('tap');e.preventDefault();}
+      if (settingsKey(key)) e.preventDefault();
       return;
     }
     if (e.target.id==='seed') {
@@ -984,7 +995,6 @@
             const input=$('#guess');
             input.focus();
             if (input.value.length<n) input.value+=e.key;
-            KX.sound('key');
             e.preventDefault();
           }
           return;
@@ -992,7 +1002,7 @@
       }
     }
     if (e.repeat && !['h','j','k','l','Backspace','u'].includes(key)) {e.preventDefault();return;}
-    if (gameKey(key,e.repeat)) {KX.sound('move');e.preventDefault();}
+    if (gameKey(key,e.repeat)) e.preventDefault();
   });
   document.addEventListener('keyup',e=>{ if (held?.key===e.key) held=null; });
   window.addEventListener('blur',()=>{ held=null; });

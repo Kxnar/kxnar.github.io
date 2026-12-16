@@ -42,19 +42,23 @@ window.KX = window.KX || {};
    * `iterate(px, py, maxIter)` returns the iteration count for one cell.
    */
   function escapeGrid(cols, rows, view, maxIter, chars, gamma, iterate) {
-    var out = '';
     var last = chars.length - 1;
-    for (var row = 0; row < rows; row++) {
-      for (var col = 0; col < cols; col++) {
-        var px = view.xMin + (col / cols) * (view.xMax - view.xMin);
-        var py = view.yMin + (row / rows) * (view.yMax - view.yMin);
-        var iter = iterate(px, py, maxIter);
-        var t = Math.pow(iter / maxIter, gamma);
-        out += chars[Math.floor(t * last)];
-      }
-      out += '\n';
+    var lut = new Array(maxIter + 1);
+    for (var i = 0; i <= maxIter; i++) {
+      lut[i] = chars[Math.floor(Math.pow(i / maxIter, gamma) * last)];
     }
-    return out;
+    var dx = (view.xMax - view.xMin) / cols;
+    var dy = (view.yMax - view.yMin) / rows;
+    var lines = new Array(rows);
+    for (var row = 0; row < rows; row++) {
+      var py = view.yMin + row * dy;
+      var line = '';
+      for (var col = 0; col < cols; col++) {
+        line += lut[iterate(view.xMin + col * dx, py, maxIter)];
+      }
+      lines[row] = line;
+    }
+    return lines.join('\n') + '\n';
   }
 
   /** Small deterministic PRNG, so chaos-game fractals redraw identically. */
@@ -83,11 +87,11 @@ window.KX = window.KX || {};
   function mandelbrot(el, cols, rows) {
     var view = viewFor(cols, rows, -0.7, 0, 1.2);
     el.textContent = escapeGrid(cols, rows, view, 80, RAMP_FINE, 0.55, function (cx, cy, maxIter) {
-      var zx = 0, zy = 0, iter = 0;
-      while (zx * zx + zy * zy <= 4 && iter < maxIter) {
-        var tmp = zx * zx - zy * zy + cx;
+      var zx = 0, zy = 0, zx2 = 0, zy2 = 0, iter = 0;
+      while (zx2 + zy2 <= 4 && iter < maxIter) {
         zy = 2 * zx * zy + cy;
-        zx = tmp;
+        zx = zx2 - zy2 + cx;
+        zx2 = zx * zx; zy2 = zy * zy;
         iter++;
       }
       return iter;
@@ -99,11 +103,11 @@ window.KX = window.KX || {};
     return function (el, cols, rows) {
       var view = viewFor(cols, rows, 0, 0, 1.15);
       el.textContent = escapeGrid(cols, rows, view, 60, RAMP_SOFT, 0.5, function (zx, zy, maxIter) {
-        var iter = 0;
-        while (zx * zx + zy * zy <= 4 && iter < maxIter) {
-          var tmp = zx * zx - zy * zy + jx;
+        var zx2 = zx * zx, zy2 = zy * zy, iter = 0;
+        while (zx2 + zy2 <= 4 && iter < maxIter) {
           zy = 2 * zx * zy + jy;
-          zx = tmp;
+          zx = zx2 - zy2 + jx;
+          zx2 = zx * zx; zy2 = zy * zy;
           iter++;
         }
         return iter;
@@ -115,13 +119,13 @@ window.KX = window.KX || {};
   function burningShip(el, cols, rows) {
     var view = viewFor(cols, rows, -0.5, 0.5, 1.4);
     el.textContent = escapeGrid(cols, rows, view, 80, RAMP_FINE, 0.5, function (cx, cy, maxIter) {
-      var zx = 0, zy = 0, iter = 0;
+      var zx = 0, zy = 0, zx2 = 0, zy2 = 0, iter = 0;
       var ci = -cy; // flip so the "ship" sits the right way up
-      while (zx * zx + zy * zy <= 4 && iter < maxIter) {
-        var ax = Math.abs(zx), ay = Math.abs(zy);
-        var tmp = ax * ax - ay * ay + cx;
+      while (zx2 + zy2 <= 4 && iter < maxIter) {
+        var ax = zx < 0 ? -zx : zx, ay = zy < 0 ? -zy : zy;
         zy = 2 * ax * ay + ci;
-        zx = tmp;
+        zx = zx2 - zy2 + cx;
+        zx2 = zx * zx; zy2 = zy * zy;
         iter++;
       }
       return iter;
@@ -132,11 +136,11 @@ window.KX = window.KX || {};
   function tricorn(el, cols, rows) {
     var view = viewFor(cols, rows, -0.25, 0, 1.7);
     el.textContent = escapeGrid(cols, rows, view, 70, RAMP_FINE, 0.55, function (cx, cy, maxIter) {
-      var zx = 0, zy = 0, iter = 0;
-      while (zx * zx + zy * zy <= 4 && iter < maxIter) {
-        var tmp = zx * zx - zy * zy + cx;
+      var zx = 0, zy = 0, zx2 = 0, zy2 = 0, iter = 0;
+      while (zx2 + zy2 <= 4 && iter < maxIter) {
         zy = -2 * zx * zy + cy; // conjugate
-        zx = tmp;
+        zx = zx2 - zy2 + cx;
+        zx2 = zx * zx; zy2 = zy * zy;
         iter++;
       }
       return iter;
@@ -160,15 +164,28 @@ window.KX = window.KX || {};
     [-0.5, -Math.sqrt(3) / 2]
   ];
 
+  var NEWTON_LUTS = NEWTON_RAMPS.map(function (ramp) {
+    var lut = new Array(25);
+    for (var i = 0; i <= 24; i++) {
+      var t = 1 - i / 24;
+      lut[i] = ramp[Math.floor(Math.pow(t, 0.7) * (ramp.length - 1))];
+    }
+    return lut;
+  });
+
   function newton(el, cols, rows) {
     var view = viewFor(cols, rows, 0, 0, 1.4);
     var maxIter = 24;
-    var out = '';
+    var dxStep = (view.xMax - view.xMin) / cols;
+    var dyStep = (view.yMax - view.yMin) / rows;
+    var lines = new Array(rows);
 
     for (var row = 0; row < rows; row++) {
+      var line = '';
+      var ry = view.yMin + row * dyStep;
       for (var col = 0; col < cols; col++) {
-        var zx = view.xMin + (col / cols) * (view.xMax - view.xMin);
-        var zy = view.yMin + (row / rows) * (view.yMax - view.yMin);
+        var zx = view.xMin + col * dxStep;
+        var zy = ry;
 
         var iter = 0;
         for (; iter < maxIter; iter++) {
@@ -196,14 +213,12 @@ window.KX = window.KX || {};
           if (d < best) { best = d; basin = r; }
         }
 
-        var ramp = NEWTON_RAMPS[basin];
-        var t = 1 - iter / maxIter;                // converge fast => dense glyph
-        out += ramp[Math.floor(Math.pow(t, 0.7) * (ramp.length - 1))];
+        line += NEWTON_LUTS[basin][iter];
       }
-      out += '\n';
+      lines[row] = line;
     }
 
-    el.textContent = out;
+    el.textContent = lines.join('\n') + '\n';
   }
 
   /* -----------------------------------------------------

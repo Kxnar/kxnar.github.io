@@ -53,9 +53,9 @@
     to {clip-path:inset(-100px)}
   }
   @keyframes terminal-scan {
-    0%,29% {opacity:1;inset-block:calc(50% - 2px)}
-    85% {opacity:.16;inset-block:0}
-    to {opacity:0}
+    0%,29% {opacity:1;transform:scaleY(.006)}
+    85% {opacity:.16;transform:scaleY(1)}
+    to {opacity:0;transform:scaleY(1)}
   }
 
   /* The frame grows over the bare paper. Only the landscape is cropped,
@@ -78,7 +78,7 @@
   }
   @keyframes ink-frame {
     from {inset:50%;opacity:0}
-    25% {inset:calc(50% - 2px) 33%;opacity:1;border-color:#fff2bd;box-shadow:0 0 14px #ffbf56a6}
+    25% {inset:calc(50% - 2px) 33%;opacity:1;border-color:#fff2bd}
     to {inset:-1px}
   }
   @keyframes ink-landscape {
@@ -113,7 +113,6 @@
   .phases:is(:hover,:focus-visible) > span {animation:star-glint 3.5s ease-out}
   @keyframes star-glint {
     0% {background-position:100% 0}
-    12% {text-shadow:0 0 9px #ffbf57}
     26%,100% {background-position:0 0}
   }
   @keyframes star-fork {
@@ -121,7 +120,8 @@
     26%,78% {stroke-dashoffset:0}
     98%,100% {stroke-dashoffset:1}
   }
-  @keyframes moonlight {to{fill:#fff6ce;filter:drop-shadow(0 0 5px #ffce70)}}
+  .phases circle {fill:#ffeec0}
+  @keyframes moonlight {from{opacity:.68}to{opacity:1}}
   .terminal-bits {transition:opacity .4s}
   .terminal-label::after {animation:blink 1.2s steps(1) infinite}
   .terminal-bits i:nth-child(3n+1),.terminal-bits i:nth-child(5n) {
@@ -133,7 +133,7 @@
   @keyframes bit-flux {
     0%,68%,100% {opacity:.28}
     31%,82% {opacity:.82}
-    35% {opacity:1;color:#a7ffba;background:#174125}
+    35% {opacity:1}
     48% {opacity:.5}
   }
   @keyframes bit-creep {from{clip-path:inset(0 19% 0 0)}to{clip-path:inset(0)}}
@@ -174,9 +174,9 @@
       ink-jewel var(--period) ease-in-out var(--phase) infinite;
   }
   @keyframes ink-star {
-    from {scale:0;rotate:-65deg}
-    58% {scale:1.55;filter:drop-shadow(0 0 7px #ffcb72)}
-    to {scale:1;rotate:0deg}
+    from {scale:0;rotate:-65deg;opacity:0}
+    58% {scale:1.55;opacity:1}
+    to {scale:1;rotate:0deg;opacity:1}
   }
   .hand a {
     --offset:64%;--angle:-32deg;
@@ -222,7 +222,7 @@
   }
   .card-light svg {
     display:block;width:100%;height:100%;overflow:visible;
-    stroke:#ffe1a5;stroke-width:.68;stroke-dasharray:1;filter:drop-shadow(0 0 4px #ffb651);
+    stroke:#ffe1a5;stroke-width:.68;stroke-dasharray:1;
   }
   .folio:has(.curl) {position:relative;overflow:clip}
   .folio .curl,.drawing .folio::before,.drawing .folio::after {
@@ -235,10 +235,18 @@
   .sky .spark {animation:ink-twinkle 3.7s ease-in-out alternate infinite}
   .sky .spark:nth-child(3n+1) {animation-delay:-1.7s}
   .sky .spark:nth-child(4n) {animation-delay:-3s}
-  /* Freeze the moving artwork under the lens, but allow a new page to finish its entrance. */
-  html:has(#astral[open]) #arcana :is(.terminal-bits span,.terminal-bits i,.sky .spark,.dial,.orbit svg,
-    .phases circle,.phases .branches path,.phases > span) {animation-play-state:paused}
-  html:has(#astral[open]) #arcana :is(.orbit,.jewel) {animation-play-state:running,paused,paused}
+  /* Freeze decorative loops under the fractal lens, during card flights, and when hidden behind a reading or veil. */
+  html.astral-open #arcana :is(.terminal-bits span,.terminal-bits i,.sky .spark,.dial,.orbit svg,
+    .phases circle,.phases .branches path,.phases > span),
+  #arcana:is(.drawing,.dealing) :is(.terminal-bits span,.terminal-bits i,.sky .spark,.dial,
+    .phases circle,.phases .branches path,.phases > span),
+  #arcana:is(.veiled,:not([data-card=home])) .sky .spark {animation-play-state:paused}
+  html.astral-open #arcana :is(.orbit,.jewel),
+  #arcana:is(.drawing,.dealing) :is(.orbit,.jewel) {animation-play-state:running,paused,paused}
+  /* Pre-promote active transition layers only while choreography is in flight. */
+  #arcana.dealing .scroll,#arcana.drawing .scroll {will-change:clip-path,transform}
+  #arcana.dealing .spread,#arcana.dealing .card-stage>img,#arcana.dealing .card-light,
+  #arcana.dealing .curl,#arcana.drawing .folio::before,#arcana.drawing .folio::after {will-change:transform,opacity}
   .seal {transition:translate .36s var(--settle),rotate .42s var(--settle),filter .35s ease}
   .gate-print::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
@@ -340,12 +348,7 @@
   @keyframes ink-ring {to{transform:translateY(-9%) rotate(38deg) scale(1.34)}}
   #arcana.drawing .major {
     transform-style:preserve-3d;transition:none;translate:none;scale:none;
-    animation:ink-shadow 1.32s both;
-  }
-  @keyframes ink-shadow {
-    27% {box-shadow:0 24px 45px #0009;outline-color:transparent}
-    53% {box-shadow:0 -20px 70px #000b,0 0 46px #f5bd6344;outline-color:transparent}
-    100% {box-shadow:0 -10px 22px #0007;outline-color:transparent}
+    outline-color:transparent;box-shadow:0 12px 32px #0009;will-change:transform;
   }
   .drawing .portrait-card,.drawing .about-tag,
   #arcana.drawing .major::before,#arcana.drawing .major::after {backface-visibility:hidden}

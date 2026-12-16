@@ -9,26 +9,32 @@ KX.deal = (() => {
   const frame=(offset,styles,easing=ease)=>({offset,easing,...styles});
   const fade=(a,b)=>[frame(a,{opacity:1}),frame(b,{opacity:0})];
   function timeline(duration,back,done){
+    root.classList.add('dealing');
     const stage=document.createElement('div');
     stage.className='card-stage';
     stage.setAttribute('aria-hidden','true');
     vista.append(stage);
     const tracks=[],temporary=[stage];
+    const finish=()=>{
+      root.classList.remove('dealing');
+      done();
+    };
     const play=(target,frames)=>{
       // Hold the last pose until the entire scene has finished.
       const last=frames.at(-1);
       if(last.offset<1)frames.push({...last,offset:1});
       const track=target.animate(frames,{duration,fill:'both',direction:back?'reverse':'normal'});
-      if(!tracks.length)track.onfinish=done;
+      if(!tracks.length)track.onfinish=finish;
       tracks.push(track);
     };
     return {stage,play,temporary,
       reverse(){
         // reverse() at time zero would jump to the end first.
-        if(!tracks[0].currentTime){done();return}
+        if(!tracks[0].currentTime){finish();return}
         for(const track of tracks)track.reverse();
       },
       cancel(){
+        root.classList.remove('dealing');
         tracks[0].onfinish=null;
         for(const track of tracks)track.cancel();
         for(const node of temporary)node.remove();
@@ -116,6 +122,7 @@ KX.deal = (() => {
     if(id==='projects'){
       [...find('.work-fan').querySelectorAll('a img')].forEach((art,i)=>{
         const card=art.cloneNode(),side=i?1:-1;
+        card.loading='eager';
         stage.append(card);
         const fan='translateX('+(side*68)+'%) rotate('+(side*22)+'deg) scale(.83)';
         play(card,[frame(0,{opacity:0}),frame(.26,{opacity:0,transform:'scale(.52)'}),
@@ -124,6 +131,7 @@ KX.deal = (() => {
       });
     }
     const card=to.cloneNode();
+    card.loading='eager';
     stage.append(card);
     const tilt=id==='blog'?-13:id==='academics'?0:10;
     const lift=id==='academics'?'translateY(12%) rotateX(28deg)':'rotate('+tilt+'deg) rotateY('+tilt*3+'deg)';

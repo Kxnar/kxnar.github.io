@@ -12,7 +12,7 @@ KX.arcana = (() => {
     return node;
   };
   const deck=[
-    ['profile','0','The Fool','About me','fool.jpg'],
+    ['profile','0','The Fool','About me','fool.webp'],
     ['projects','I','The Magician','Projects','01.webp'],
     ['academics','II','The High Priestess','Academics','02.webp'],
     ['blog','IX','The Hermit','Letters','09.webp'],
@@ -25,6 +25,10 @@ KX.arcana = (() => {
     a.href='#'+id;
     a.setAttribute('aria-label',section+' — '+name);
     const img=element('img');
+    img.decoding='async';
+    if(compact)img.loading='lazy';
+    img.width=id==='profile'?560:210;
+    img.height=id==='profile'?1068:362;
     img.src=art(file);
     img.alt='';
     const label=element('span',null,'card-type');
@@ -42,16 +46,18 @@ KX.arcana = (() => {
     const bits=Array.from('ssh guest@kxnar',c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('');
     const binary=find('.terminal-bits');
     const lengths=[20,14,17,9,6,8,4,2,3,1];
+    const bitsFrag=document.createDocumentFragment();
     lengths.forEach((length,row)=>{
       const line=element('span');
       for(let x=0;x<length;x++){
         const i=(row*23+x)%bits.length;
         const bit=element('i',bits[i]);
-        bit.style.setProperty('--delay',-((i*17+row)%61)/10+'s');
+        bit.style.setProperty('--delay',-((i*17+row)%8)*.75+'s');
         line.append(bit);
       }
-      binary.append(line);
+      bitsFrag.append(line);
     });
+    binary.append(bitsFrag);
     // These rules and compass markings are drawn at display size, independently of the scans.
     const corner=`<svg viewBox="0 0 104 104" aria-hidden="true">
       <path pathLength="1" d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
@@ -71,15 +77,16 @@ KX.arcana = (() => {
     </svg>`;
     find('.phases').insertAdjacentHTML('afterbegin',phases);
     find('.phases').insertAdjacentHTML('beforeend',phases);
-    let ticks='';
+    let tickPath='';
     for(let i=0;i<144;i++){
-      const long=i%12===0;
-      ticks+='<path transform="rotate('+i*2.5+')" d="M0 -213V-'+(long?245:i%3===0?226:218)+'"/>';
+      const a=i*2.5*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
+      const r2=i%12===0?245:i%3===0?226:218;
+      tickPath+=`M${(213*s).toFixed(1)} ${(-213*c).toFixed(1)}L${(r2*s).toFixed(1)} ${(-r2*c).toFixed(1)}`;
     }
     const jewel=`<path d="M0-16 3-3 12 0 3 3 0 16-3 3-12 0-3-3Z" class="filled"/>`;
     find('.orbit').innerHTML=`<svg viewBox="-255 -255 510 510">
       <g class="dial" opacity=".86"><circle pathLength="1" r="208"/><circle pathLength="1" r="213"/><circle pathLength="1" r="231"/>
-        <circle r="189" stroke-dasharray="2 6"/>${ticks}
+        <circle r="189" stroke-dasharray="2 6"/><path d="${tickPath}"/>
         <path pathLength="1" d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
       </g>
       ${[0,60,90,120,180,240,270,300].map((angle,i)=>`<g transform="rotate(${angle}) translate(0 -231)">
@@ -88,11 +95,13 @@ KX.arcana = (() => {
         </g></g>`).join('')}
     </svg>`;
     const stars=[[6,20],[9,37],[17,12],[22,29],[24,9],[32,30],[27,20],[43,4],[69,6],[62,4],[65,23],[72,14],[79,25],[88,11],[91,28],[96,6]];
+    const sparkFrag=document.createDocumentFragment();
     stars.forEach(([x,y],i)=>{
       const s=element('i',null,'spark');
       s.style.cssText='left:'+x+'%;top:'+y+'%;--size:'+(i%4===0?12:i%3===0?8:4)+'px';
-      find('.sky').append(s);
+      sparkFrag.append(s);
     });
+    find('.sky').append(sparkFrag);
   }
   // Decode the artwork on the way to the quill, ahead of the first deal.
   function prepare(){
@@ -118,22 +127,36 @@ KX.arcana = (() => {
     const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'});
     const update=()=>{find('#oxford-time').textContent=time.format(new Date())};
     update();
-    setInterval(()=>{if(document.documentElement.dataset.design==='ink')update()},15000);
+    setInterval(()=>{if(document.documentElement.dataset.design==='ink'&&!document.hidden)update()},15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.documentElement.dataset.design==='ink')update()});
+    const handFrag=document.createDocumentFragment(),minorFrag=document.createDocumentFragment();
     for(const card of deck){
-      if(card[0]!=='profile')find('.hand').append(cardLink(card,false));
-      find('.minor').append(cardLink(card,true));
+      if(card[0]!=='profile')handFrag.append(cardLink(card,false));
+      minorFrag.append(cardLink(card,true));
     }
+    find('.hand').append(handFrag);
+    find('.minor').append(minorFrag);
     const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
+    const visitFrag=document.createDocumentFragment();
     for(const source of document.querySelectorAll('#home .links a')){
       const a=source.cloneNode(false);
       a.removeAttribute('data-icon');
       const seal=element('span',null,'seal');
       seal.append(source.querySelector('svg').cloneNode(true));
       a.append(seal,labels[source.textContent.trim()]);
-      find('.visiting').append(a);
+      visitFrag.append(a);
     }
-    turn.querySelector('.front').src=art('00.webp');
-    turn.querySelector('.reverse').src=art('fool.jpg');
+    find('.visiting').append(visitFrag);
+    const frontCard=turn.querySelector('.front'),reverseCard=turn.querySelector('.reverse');
+    frontCard.fetchPriority='low';
+    const warmFool=()=>{
+      if(!frontCard.getAttribute('src'))frontCard.src=art('00.webp');
+    };
+    reverseCard.src=art('fool.webp');
+    major.addEventListener('pointerenter',warmFool,{once:true});
+    major.addEventListener('focus',warmFool,{once:true});
+    if(window.requestIdleCallback)requestIdleCallback(warmFool,{timeout:1500});
+    else setTimeout(warmFool,900);
     turn.onclick=()=>{
       land();
       turnCard(turn.getAttribute('aria-pressed')!=='true');
@@ -198,7 +221,7 @@ KX.arcana = (() => {
   }
   function veil(on){
     land();
-    KX.sound(on?'veil':'unveil');
+    KX.sound('sweep');
     setVeil(on);
     if(!reduced.matches){
       if(eclipse)eclipse.reverse();
@@ -244,6 +267,7 @@ KX.arcana = (() => {
     const list=find('.works');
     if(!list.children.length){
       let group,links;
+      const frag=document.createDocumentFragment();
       works.forEach(({slug,title,file,card})=>{
         if(group!==card.parentElement){
           group=card.parentElement;
@@ -252,11 +276,15 @@ KX.arcana = (() => {
           const fold=element('div',null,'fold');
           links=element('div',null,'work-links');
           fold.append(links);
-          list.append(heading,fold);
+          frag.append(heading,fold);
         }
         const a=element('a');
         a.href='#projects/'+slug;
         const detail=element('img');
+        detail.loading='lazy';
+        detail.decoding='async';
+        detail.width=300;
+        detail.height=518;
         detail.src=art(file+'.webp');
         detail.alt='';
         const number=element('small');
@@ -264,6 +292,7 @@ KX.arcana = (() => {
         a.append(detail,element('span',title),number);
         links.append(a);
       });
+      list.append(frag);
     }
     // Back from the viewer can restore the very same work.
     if(list.querySelector('[aria-current]')?.hash==='#projects/'+works[index].slug)return;
@@ -273,6 +302,9 @@ KX.arcana = (() => {
     });
     const {slug,title,file,caption,copy,card}=works[index];
     const face=element('img',null,'work-face');
+    face.decoding='async';
+    face.width=300;
+    face.height=518;
     face.alt='';
     face.src=art(file+'.webp');
     find('.work-face').replaceWith(face);
@@ -283,6 +315,9 @@ KX.arcana = (() => {
       a.href='#projects/'+slug;
       a.setAttribute('aria-label',(i===0?'Previous project, ':'Next project, ')+name);
       const img=element('img');
+      img.decoding='async';
+      img.width=300;
+      img.height=518;
       img.src=art(image+'.webp');
       img.alt='';
       a.replaceChildren(img);
@@ -357,7 +392,10 @@ KX.arcana = (() => {
       list.append(option);
     });
     list.ontoggle=()=>{
-      if(!list.matches(':popover-open'))return;
+      const open=list.matches(':popover-open');
+      window[open?'addEventListener':'removeEventListener']('resize',placeTerms);
+      document[open?'addEventListener':'removeEventListener']('scroll',placeTerms,{capture:true,passive:true});
+      if(!open)return;
       placeTerms();
       list.children[selectedTerm].focus();
     };
@@ -368,8 +406,6 @@ KX.arcana = (() => {
       e.preventDefault();
       list.children[(next+terms.size)%terms.size].focus();
     };
-    window.addEventListener('resize',placeTerms);
-    document.addEventListener('scroll',placeTerms,true);
     find('#toggle-modules').onclick=()=>find('.module-heading .group-toggle')?.click();
     find('#prev-term').onclick=()=>term(selectedTerm-1);
     find('#next-term').onclick=()=>term(selectedTerm+1);
@@ -458,6 +494,8 @@ KX.arcana = (() => {
       return;
     }
     if(!ready)init();
+    const frontImg=turn.querySelector('.front');
+    if(id==='profile'&&!frontImg.getAttribute('src'))frontImg.src=art('00.webp');
     const card=deck.find(c=>c[0]===id);
     const previous=entering?null:active;
     const next=card?id:id==='sources'?'sources':'home';
@@ -470,7 +508,7 @@ KX.arcana = (() => {
     const deal=reverse || (animate && (home || (previous==='home' && card && next!=='profile')));
     if(!reverse)land();
     active=next;
-    if(moving)KX.sound(active);
+    if(moving)KX.sound('sweep');
     if(!home && active!==previous)closeGroups();
     const start=draw && major.getBoundingClientRect();
     if(draw){
