@@ -370,6 +370,7 @@ window.KX = window.KX || {};
   }
 
   function go(i) {
+    KX.sound('page');
     index = ((i % FRACTALS.length) + FRACTALS.length) % FRACTALS.length;
     // A shell command may select a plate before the carousel is visible.
     if (art && art.clientWidth && KX.crossfade) KX.crossfade(paint);

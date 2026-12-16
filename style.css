@@ -78,6 +78,10 @@ footer { gap:1.4em; border-top:1px solid var(--line); color:var(--dim); padding-
 #mode { padding:.4em 1.45em; background:var(--accent); color:var(--bg); font-weight:bold; }
 #help,kbd,#clock {color:var(--fg);}
 #clock { margin-left:auto; }
+.sound {display:inline-grid;place-items:center;width:36px;min-height:32px;color:var(--accent)}
+.sound svg {width:18px;height:18px;stroke-width:1.5}
+.sound[aria-pressed=false] .waves,.sound[aria-pressed=true] .mute {display:none}
+.sound[aria-pressed=false] {color:var(--dim)}
 .connection::before {content:'●'; color:var(--accent);margin-right:.6em;}
 .page:not(#home) { margin-bottom:1em; }
 .page:not(#home) h1 { font-size:1.8em; }
@@ -151,6 +155,8 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   .terminal .group-toggle {width:100%;text-align:left;}
 }
 @media(max-width:380px) {
+  footer .connection {font-size:0}
+  footer .connection::before {font-size:12px;margin:0}
   body {font-size:12px;}
   .terminal {--inset:1em;}
   #connect {font-size:.93em;}

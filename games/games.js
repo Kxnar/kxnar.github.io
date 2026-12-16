@@ -466,6 +466,7 @@
     else if (kind==='patches') note=patch(i);
     else if (kind==='fusion') note=merge(i);
     else paint(i,value??cycle(i),stroke);
+    KX.sound(state.done?'win':'move');
     render();
   }
 
@@ -754,6 +755,7 @@
       if (word===puzzle.answer) state.done='Solved!';
       else if (state.guesses.length===options.attempts) state.done='Answer · '+puzzle.answer;
     }
+    KX.sound(state.done==='Solved!'?'win':'tap');
     render();
     if (!options.keyboard || !matchMedia('(pointer:coarse)').matches) $('#guess')?.focus();
   }
@@ -956,12 +958,12 @@
     if (e.ctrlKey && (e.target.matches('input')||window.getSelection()?.toString()) && ['c','z'].includes(e.key)) return;
     if (!kind) {
       if (['Enter',' '].includes(key) && e.target.matches('button,a')) return;
-      if (menuKey(key)) e.preventDefault();
+      if (menuKey(key)) {KX.sound('tap');e.preventDefault();}
       return;
     }
     if (!$('#puzzle')) return;
     if ($('dialog').open) {
-      if (settingsKey(key)) e.preventDefault();
+      if (settingsKey(key)) {KX.sound('tap');e.preventDefault();}
       return;
     }
     if (e.target.id==='seed') {
@@ -982,6 +984,7 @@
             const input=$('#guess');
             input.focus();
             if (input.value.length<n) input.value+=e.key;
+            KX.sound('key');
             e.preventDefault();
           }
           return;
@@ -989,7 +992,7 @@
       }
     }
     if (e.repeat && !['h','j','k','l','Backspace','u'].includes(key)) {e.preventDefault();return;}
-    if (gameKey(key,e.repeat)) e.preventDefault();
+    if (gameKey(key,e.repeat)) {KX.sound('move');e.preventDefault();}
   });
   document.addEventListener('keyup',e=>{ if (held?.key===e.key) held=null; });
   window.addEventListener('blur',()=>{ held=null; });

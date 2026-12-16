@@ -1252,6 +1252,7 @@ KX.astral=(()=>{
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
   function change(next){
+    if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     previewBudget=36000;deepBudget=8000;
     const previousView=view;
@@ -1510,11 +1511,13 @@ KX.astral=(()=>{
     moveFrame??=requestAnimationFrame(renderMove);
   }
   function move(x,y,dx,dy,factor=1){
+    KX.sound(factor===1?'pan':'zoom',factor>1?1.12:.89);
     stepZoom=null;
     updateView(x,y,dx,dy,clampZoom(view.zoom*factor));
     requestMove();
   }
   function zoomBy(factor){
+    KX.sound('zoom',factor>1?1.12:.89);
     const to=clampZoom((stepZoom?.to??view.zoom)*factor);
     stepZoom={from:view.zoom,to,start:performance.now()};
     requestMove();
@@ -1563,6 +1566,7 @@ KX.astral=(()=>{
   // The same path drives the cutout and the engraved rim. Sample it once,
   // leaving playback (including a mid-flight reversal) to the browser.
   function transit(out){
+    KX.sound(out?'return':'stars');
     closing=out;
     if(reduced.matches||document.hidden){settle();return}
     if(passage.length){

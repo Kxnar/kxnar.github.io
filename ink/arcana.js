@@ -184,13 +184,27 @@ KX.arcana = (() => {
     title.append(element('span',text));
     link.replaceChildren(title);
   }
-  async function veil(on){
-    setVeil(on);
+  let revision=0;
+  async function retitle(text,href){
+    const request=++revision;
     const title=find('.inscription');
-    const text=on?'The Star':'The Fool';
-    if(title.textContent!==text)await closeCaption();
-    if(!title.isConnected || root.classList.contains('veiled')!==on)return;
-    caption(text,on?'#fractals':'#profile');
+    if(title && title.textContent!==text && !reduced.matches)await closeCaption();
+    if(request===revision)caption(text,href);
+  }
+  let eclipse;
+  function endVeil(){
+    eclipse?.cancel();
+    eclipse=null;
+  }
+  function veil(on){
+    land();
+    KX.sound(on?'veil':'unveil');
+    setVeil(on);
+    if(!reduced.matches){
+      if(eclipse)eclipse.reverse();
+      else eclipse=KX.deal.veil(on,endVeil);
+    }
+    retitle(on?'The Star':'The Fool',on?'#fractals':'#profile');
   }
   function setVeil(on){
     if(root.classList.contains('veiled')===on)return;
@@ -371,19 +385,25 @@ KX.arcana = (() => {
   }
 
   // Keep the live spread above the paper until its centre card meets the print.
-  const spread=find('.spread'),major=find('.major');
+  const spread=find('.spread'),major=find('.major'),reading=find('.reading');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let flight;
   function land(){
     if(!flight)return;
     flight.cancel();
     flight=null;
-    spread.hidden=true;
+    spread.hidden=active!=='home';
+    reading.hidden=active==='home';
+    reading.inert=false;
     spread.inert=false;
     root.classList.remove('drawing');
+    // Removing .drawing restores the portrait's initial entrance animation.
+    if(active==='home')KX.deal.rest(spread);
   }
-  window.addEventListener('resize',land);
-  reduced.addEventListener('change',land);
+  function settle(){land();endVeil()}
+  window.addEventListener('resize',settle);
+  reduced.addEventListener('change',settle);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)settle()});
   function drawFool(start){
     const base=major.getBoundingClientRect();
     const end=turn.querySelector('.front').getBoundingClientRect();
@@ -398,7 +418,7 @@ KX.arcana = (() => {
       `rotateZ(${roll}deg) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${sx},${sy})`;
     const fit=(box,pitch)=>pose(box.x+box.width/2-x,box.y+box.height/2-y,0,0,0,pitch,
       box.width/base.width,box.height/base.height);
-    flight=major.animate([
+    const flip=major.animate([
       {transform:fit(start,0),easing:'cubic-bezier(.42,0,.73,.55)'},
       {offset:.24,transform:pose(dx,dy-base.height*.14,-lens*.3,-9,-16,66),
         easing:'cubic-bezier(.28,.4,.34,1)'},
@@ -406,13 +426,32 @@ KX.arcana = (() => {
         easing:'cubic-bezier(.43,0,.19,1)'},
       {transform:fit(end,180)}
     ],{duration:1320,fill:'forwards'});
-    flight.onfinish=land;
+    // The shorter CSS tracks need to hold their last frame until the flip
+    // lands, so reversing mid-flight also winds back the paper and caption.
+    const tracks=root.getAnimations({subtree:true}).filter(a=>a.animationName &&
+      a.effect.getTiming().iterations===1 && a.playState==='running' &&
+      a.effect.target?.closest?.('.spread,.reading,.caption'));
+    for(const track of tracks){
+      const end=track.effect.getComputedTiming().endTime;
+      if(end<1320)track.effect.updateTiming({endDelay:1320-end});
+    }
+    flip.onfinish=land;
+    flight={
+      id:'profile',
+      reverse(){
+        if(!flip.currentTime){land();return}
+        for(const track of tracks)track.reverse();
+        flip.reverse();
+      },
+      cancel(){flip.onfinish=null;flip.cancel()}
+    };
   }
   function open(id,modules,entering){
-    land();
+    endVeil();
     if(list.matches(':popover-open'))list.hidePopover();
     // Keep the current spread or reading in place beneath the moving aperture.
     if(id==='fractals'){
+      land();
       if(entering)open('home',modules,true);
       document.title='Fractals · Kenar Narayaka';
       KX.astral.open();
@@ -421,40 +460,57 @@ KX.arcana = (() => {
     if(!ready)init();
     const card=deck.find(c=>c[0]===id);
     const previous=entering?null:active;
-    active=card?id:id==='sources'?'sources':'home';
-    if(active!==previous)closeGroups();
-    const home=active==='home';
-    const draw=previous==='home' && active==='profile' && !reduced.matches &&
-      !root.classList.contains('veiled') && !KX.astral.visible() && turn.querySelector('.front').naturalWidth>0;
+    const next=card?id:id==='sources'?'sources':'home';
+    const home=next==='home';
+    const moving=previous && next!==previous && !KX.astral.visible();
+    const animate=moving && !reduced.matches && !document.hidden && !root.classList.contains('veiled');
+    const route=home?previous:next;
+    const reverse=animate && (home || previous==='home') && flight?.id===route;
+    const draw=animate && !reverse && previous==='home' && next==='profile' && turn.querySelector('.front').naturalWidth>0;
+    const deal=reverse || (animate && (home || (previous==='home' && card && next!=='profile')));
+    if(!reverse)land();
+    active=next;
+    if(moving)KX.sound(active);
+    if(!home && active!==previous)closeGroups();
     const start=draw && major.getBoundingClientRect();
     if(draw){
-      spread.inert=true;
       turnCard(false);
       root.classList.add('drawing');
     }
     root.dataset.card=active;
     root.classList.toggle('opening',entering);
     setVeil(false);
-    spread.hidden=!home && !draw;
-    find('.reading').hidden=home;
+    spread.hidden=!home && !draw && !deal;
+    spread.inert=!!(draw||deal) && !home;
+    reading.hidden=home && !deal;
+    reading.inert=home && !!deal;
     // Only unroll new paper. Between readings the sheet stays under the controls.
-    if(!home && !draw && (entering||previous==='home') && !reduced.matches){
+    if(!home && !draw && !deal && (entering||previous==='home') && !reduced.matches){
       find('.scroll').animate([
         {clipPath:'inset(0 50%)',transform:'scale(.96)'},
         {clipPath:'inset(-4% -5% -5%)',transform:'none'}
       ],{duration:560,delay:entering?690:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
     }
-    caption(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
-    if(!home){
-      const index=deck.indexOf(card);
-      const back=find('#go-previous');
-      back.textContent=index===0?'← All cards':'← Previous';
-      // Colophon is outside the deck. Return to Letters, the last paper scroll.
-      back.href=index===0?'#home':index<0?'#blog':'#'+deck[index-1][0];
-      find('#go-next').href='#'+deck[index+1][0];
-    }
-    find('.arc-key').textContent=card?card[1]+'  ·  '+card[3]:'Colophon';
+    retitle(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
     document.title=(card?.[3]||'Ink Edition')+' · Kenar Narayaka';
+    if(home){
+      // Leave the outgoing leaf, including its scroll position, intact under the fold.
+      if(moving){
+        const link=find('.hand a[href="#'+previous+'"]') || (previous==='profile'?major:find('.legend a'));
+        link.focus({preventScroll:true});
+      }
+      window.scrollTo(0,0);
+      if(reverse)flight.reverse();
+      else if(deal)flight=KX.deal.read(route,true,land);
+      return;
+    }
+    const index=deck.indexOf(card);
+    const back=find('#go-previous');
+    back.textContent=index===0?'← All cards':'← Previous';
+    // Colophon is outside the deck. Return to Letters, the last paper scroll.
+    back.href=index===0?'#home':index<0?'#blog':'#'+deck[index-1][0];
+    find('#go-next').href='#'+deck[index+1][0];
+    find('.arc-key').textContent=card?card[1]+'  ·  '+card[3]:'Colophon';
     all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==active);
     all('.minor a').forEach(a=>{
       if(a.hash==='#'+active)a.setAttribute('aria-current','page');
@@ -463,9 +519,11 @@ KX.arcana = (() => {
     if(active==='projects')projects(location.hash.split('/')[1]);
     if(active==='academics'&&!terms.size)academics(modules);
     find('.leaf').scrollTop=0;
-    if(!home && !(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
+    if(!(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
     window.scrollTo(0,0);
     if(draw)drawFool(start);
+    else if(reverse)flight.reverse();
+    else if(deal)flight=KX.deal.read(route,false,land);
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
@@ -476,5 +534,5 @@ KX.arcana = (() => {
       return;
     }
   });
-  return {open,closeCaption};
+  return {open,closeCaption,settle};
 })();

@@ -258,6 +258,8 @@
   // Keep the previous content visible while the replacement takes its place.
   KX.crossfade=update=>dissolve('read',update);
   function switchEdition(next) {
+    KX.sound(next==='ink'?'enter':'leave');
+    KX.arcana.settle();
     const root=document.documentElement;
     const quill=$('#enter-ink');
     const update=()=>{
@@ -315,14 +317,14 @@
   window.addEventListener('hashchange',async ()=>{
     const request=++navigation;
     const from=$('#arcana').dataset.card;
-    const to=location.hash.slice(1).split('/')[0]||'home';
+    const to=alias(location.hash.slice(1).split('/')[0])||'home';
     const inInk=ink();
     const dialog=document.querySelector('dialog[open]');
     const reading=inInk && from && from!==to && to!=='fractals' && !dialog;
     const project=inInk && from==='projects' && to===from && !dialog;
     const shell=!inInk && current!==to && to!=='ink' && !dialog;
-    if(reading && from==='home' && to==='profile'){
-      // The Fool turns in place across both scenes, with the same caption.
+    if(reading && (to==='home'||(from==='home' && to!=='sources'))){
+      // Card flights keep both scenes live, including during a reversal.
       transition?.skipTransition();
       show();
       return;
@@ -409,6 +411,7 @@
   };
   const aliases={'?':'help',man:'help',dir:'ls',neofetch:'fastfetch'};
   function run(raw){
+    KX.sound('tap');
     const [word,...args]=raw.split(/\s+/);
     const name=Object.hasOwn(aliases,word)?aliases[word]:word;
     print('guest@kxnar:'+path+'$ '+raw,'echo');
@@ -434,6 +437,7 @@
     fractal:['next','prev','list',...KX.fractals.list().map(f=>f.id)]};
   let cycle;
   cmd.onkeydown=e=>{
+    if(['Escape','ArrowUp','ArrowDown','Tab'].includes(e.key))KX.sound('tap');
     if(e.key!=='Tab') cycle=null;
     if(e.key==='Escape'){e.preventDefault();cmd.blur();return;}
     if(e.key==='ArrowUp'||e.key==='ArrowDown'){
@@ -457,6 +461,7 @@
   };
   document.addEventListener('keydown',e=>{
     if(ink()||KX.astral.visible()||e.target.matches('input,textarea,select,dialog *')||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+    if(shortcuts[e.key]||['i',':','Escape'].includes(e.key))KX.sound('tap');
     if(e.key==='i'||e.key===':'){e.preventDefault();cmd.focus();}
     else if(e.key==='?') $('#help').click();
     else if(shortcuts[e.key])go(shortcuts[e.key]);

@@ -205,8 +205,33 @@
     #arcana .major:hover {translate:0 -5px}
     .hand a:hover::after,#arcana .major:hover::after {animation:ink-gleam .72s ease-out}
   }
-  .veiled .spread {clip-path:inset(0 50%)}
-  .spread {clip-path:inset(0);transition:opacity .42s ease,clip-path .58s var(--float)}
+  .spread,.reading {grid-area:1/1}
+  .spread {transition:none;overflow:clip}
+  .card-stage {
+    position:absolute;inset:0;overflow:hidden;z-index:2;pointer-events:none;
+    display:grid;place-items:center;
+  }
+  .card-stage>img,.card-light {grid-area:1/1}
+  .card-stage>img {
+    height:var(--face-height);width:calc(var(--face-height)*.58);
+    box-shadow:0 0 0 1px #3f2818,0 0 0 3px #ebc088,0 8px 28px #140906bb;
+  }
+  .card-light {
+    position:absolute;height:calc(var(--face-height)*1.6);aspect-ratio:1;
+    background:radial-gradient(closest-side,#ffedc4,#ffba5652 46%,transparent);
+  }
+  .card-light svg {
+    display:block;width:100%;height:100%;overflow:visible;
+    stroke:#ffe1a5;stroke-width:.68;stroke-dasharray:1;filter:drop-shadow(0 0 4px #ffb651);
+  }
+  .folio:has(.curl) {position:relative;overflow:clip}
+  .folio .curl,.drawing .folio::before,.drawing .folio::after {
+    position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(var(--axis,90deg),#351604b3,#a36c2870 9%,#fff3cda6 26%,#fff1bf55 35%,
+      #63300f88 57%,#3917018c 62%,transparent) top left /var(--band,clamp(26px,4vw,70px) 100%) no-repeat;
+  }
+  .curl.vertical {--axis:180deg;--band:100% clamp(26px,5vh,60px)}
+  .curl+.curl {scale:-1 -1}
   .sky .spark {animation:ink-twinkle 3.7s ease-in-out alternate infinite}
   .sky .spark:nth-child(3n+1) {animation-delay:-1.7s}
   .sky .spark:nth-child(4n) {animation-delay:-3s}
@@ -218,6 +243,18 @@
   .gate-print::after {animation:ink-twinkle 3.8s ease-in-out alternate infinite}
   .minor {animation:ink-part .52s var(--settle) var(--deal) backwards}
   .leaf article {animation:ink-rise .42s var(--settle) calc(var(--deal) + .1s) backwards}
+  /* Shorter echoes of each card when changing readings on the same sheet. */
+  .work-fan a {animation:ink-fan .6s var(--settle) calc(var(--deal) + .12s) backwards}
+  .earlier-work {--stack:64%}
+  .later-work {--stack:-64%}
+  @keyframes ink-fan {from{transform:translateX(var(--stack)) rotate(0deg)}}
+  .etching {animation:ink-gate .64s var(--settle) var(--deal) backwards}
+  @keyframes ink-gate {from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
+  .lantern {animation:ink-lantern .78s var(--float) var(--deal) backwards}
+  @keyframes ink-lantern {
+    from {transform:rotate(-70deg) scale(.25);opacity:0}
+    58% {color:#fff3ca;text-shadow:0 0 8px #f39719,0 0 24px #b85d00;transform:rotate(8deg) scale(1.12)}
+  }
   .folio-top,.leaf h2 {animation:ink-part .5s var(--float) calc(var(--deal) + .15s) backwards}
   .folio-top a,.legend a,.legend button,.leaf a,.leaf button {
     transition:color .18s,opacity .18s,scale .16s;
@@ -284,7 +321,7 @@
   #arcana.drawing {overflow:clip}
   .drawing .vista {z-index:5}
   .drawing .spread {
-    position:absolute;inset:0;z-index:4;clip-path:none;transition:none;
+    position:absolute;inset:0;z-index:4;overflow:visible;
   }
   .sky::after {transition:background-color .42s}
   .drawing .caption {animation:ink-hush 1.2s both}
@@ -335,9 +372,7 @@
   }
   .drawing .folio {position:relative}
   .drawing .folio::before,.drawing .folio::after {
-    content:"";position:absolute;inset:0 auto 0 0;width:50%;z-index:1;pointer-events:none;
-    background:linear-gradient(90deg,#351604b3,#a36c2870 9%,#fff3cda6 26%,#fff1bf55 35%,
-      #63300f88 57%,#3917018c 62%,transparent) left/ clamp(26px,4vw,70px) 100% no-repeat;
+    content:"";right:auto;width:50%;
     animation:ink-curl var(--unroll);
   }
   .drawing .folio::after {left:auto;right:0;scale:-1 1}

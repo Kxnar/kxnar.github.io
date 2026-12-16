@@ -38,6 +38,7 @@
       KX.gpuWarm = navigator.gpu.requestAdapter().then(a => a && a.requestDevice()).catch(() => null);
     }
   </script>
+  <script defer src="sound.js"></script>
   <script defer src="portrait.js"></script>
   <script defer src="fractals.js"></script>
   <link rel="stylesheet" href="games/games.css">
@@ -46,6 +47,7 @@
   <script defer src="ink/astral-gpu.js"></script>
   <script defer src="ink/astral.js"></script>
   <!-- <link rel="stylesheet" href="ink/castle.css"> -->
+  <script defer src="ink/deal.js"></script>
   <script defer src="ink/arcana.js"></script>
   <!-- <script defer src="ink/castle.js"></script> -->
   <script defer src="script.js"></script>
@@ -502,6 +504,7 @@
       <span id="mode">NORMAL</span>
       <button id="help" data-icon="keyboard">help</button>
       <span id="hint">press <kbd>i</kbd> to type</span>
+      <button class="sound" hidden></button>
       <span id="clock"></span>
       <span class="connection">connected</span>
     </footer>
@@ -513,7 +516,7 @@
         <span class="terminal-label">Terminal Mode</span>
       </button>
       <a class="phases" href="#fractals" aria-haspopup="dialog"><span><span class="explore">Explore </span>Fractals</span></a>
-      <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time></div>
+      <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time><button class="sound" hidden></button></div>
     </header>
     <div class="vista">
       <div class="sky" aria-hidden="true"></div>
@@ -628,7 +631,7 @@
       <a href="#sources">Colophon</a>
       <a class="caption" href="#profile"><span>The Fool</span></a>
       <button id="reveal-sky" aria-pressed="false">
-        <span>Veil cards</span><span aria-hidden="true">Reveal cards</span>
+        <span>Veil cards</span><span aria-hidden="true">Unveil cards</span>
       </button>
     </div>
   </main>
@@ -674,7 +677,7 @@
       <div class="sky-top">
         <button id="sky-return" aria-label="Leave the fractal viewer">← Return</button>
         <span>XVII &nbsp; ✧ &nbsp; The Star</span>
-        <button id="sky-motion">Pause</button>
+        <div class="sky-options"><button class="sound" hidden></button><button id="sky-motion">Pause</button></div>
       </div>
       <div class="sky-zoom">
         <button id="sky-in" aria-label="Zoom in" aria-keyshortcuts="Plus =">+</button>
