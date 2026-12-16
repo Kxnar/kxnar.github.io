@@ -167,7 +167,7 @@
 .hand a::before {content:"";position:absolute;right:-6px;top:calc(50% - 5px);width:9px;height:9px;transform:rotate(45deg);
   background:#823a2e;border:1px solid #ebc58b;box-shadow:0 0 0 2px #271c13}
 .hand a:nth-child(n+3)::before {right:auto;left:-6px}
-.hand img,.minor img {display:block;height:100%;aspect-ratio: .58;object-fit:cover;filter:sepia(.31) brightness(.79) saturate(.79)}
+.hand img,.minor img {display:block;width:auto;height:100%;aspect-ratio: .58;object-fit:cover;filter:sepia(.31) brightness(.79) saturate(.79)}
 .card-type {display:flex;flex-direction:column;flex:1;align-items:center;gap:.3em}
 .card-type strong {font:540 clamp(15px,calc(var(--tile)*.175),29px)/1.2 var(--display);letter-spacing:.027em}
 .card-type small {color:var(--brass);display:flex;align-items:center;gap:.42em;font:500 clamp(12px,calc(var(--tile)*.145),21px)/1 var(--display)}
@@ -237,7 +237,7 @@
 .leaf p a,.leaf .writing a {text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:1px}
 .biography,.college {display:grid;grid-template-columns: minmax(0, .86fr) minmax(0,1.14fr);align-items:center;gap:7%}
 .historic {text-align:center}
-.historic img {max-height:42dvh;max-width:100%;box-shadow:0 10px 22px #0007;filter:sepia(.23) saturate(.8)}
+.historic img {width:auto;height:auto;max-height:42dvh;max-width:100%;box-shadow:0 10px 22px #0007;filter:sepia(.23) saturate(.8)}
 #arcana .leaf :is(.biography,.college,.writing) h2 {
   font-size:clamp(38px,3.85vw,60px);
   margin:0 0 .4em;color:#3e1c12;
@@ -283,12 +283,12 @@
   border:3px double var(--brass);padding:5px;outline:1px solid var(--brass);outline-offset:4px;
   background:#e0bc80;box-shadow:0 8px 18px #60340938;
 }
-.etching {display:block;width:100%;aspect-ratio:2090/3366;border-radius:inherit;filter:sepia(.45);mix-blend-mode:multiply}
+.etching {display:block;width:100%;height:auto;aspect-ratio:2090/3366;border-radius:inherit;filter:sepia(.45);mix-blend-mode:multiply}
 .arms {
   position:absolute;bottom:-2em;left:50%;translate:-50% 0;width:32%;max-width:92px;
   filter:sepia(.28) drop-shadow(0 2px 1px #f1ce8d) drop-shadow(0 4px 4px #30140288);
 }
-.arms img {display:block;width:100%}
+.arms img {display:block;width:100%;height:auto}
 #toggle-modules {display:none}
 .college:has(#term-pages:not([hidden]) .group-toggle) #toggle-modules {
   display:block;position:absolute;inset:50% auto auto 50%;translate:-50% -50%;
@@ -326,7 +326,7 @@
   padding:.28em .48em;color:var(--fg);font:480 clamp(16px,1.32vw,22px)/1.2 var(--book);
 }
 .works img {
-  width:clamp(28px,4dvh,48px);aspect-ratio:1;object-fit:cover;object-position:50% 59%;
+  width:clamp(28px,4dvh,48px);height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 59%;
   border:1px solid #503322;outline:1px solid #94693f;outline-offset:2px;
   filter:sepia(.52) saturate(.74);mix-blend-mode:multiply;
 }
