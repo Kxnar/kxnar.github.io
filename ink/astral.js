@@ -1417,6 +1417,22 @@ KX.astral=(()=>{
     }
     return true;
   }
+  // Keep a bounded set of wider views for the return trip. Only sample when
+  // leaving a scale, never on every animation frame or during GPU-only moves.
+  const overviews=[];
+  let zoomOut=1;
+  function rememberWider(job){
+    if(!cached||cached.id!==job.id||cached.span<=job.span||zoomOut>1)return;
+    const level=Math.floor(Math.log2(cached.zoom));
+    if(overviews.some(entry=>entry.level===level))return;
+    const source=cachedInField?field:cache;
+    const image=overviews.length<(lowEnd?5:10)?document.createElement('canvas'):overviews.shift().image;
+    const ratio=Math.min(1,Math.sqrt(120000/(source.width*source.height)));
+    image.width=Math.max(1,Math.round(source.width*ratio));
+    image.height=Math.max(1,Math.round(source.height*ratio));
+    image.getContext('2d',{alpha:false}).drawImage(source,0,0,image.width,image.height);
+    overviews.push({level,image,job:cached});
+  }
   function snapshotCache(){
     if(!cached||!cachedInField)return;
     if(cache.width!==field.width||cache.height!==field.height){
@@ -1460,25 +1476,44 @@ KX.astral=(()=>{
     const y=(height-h)/2+dy*scale;
     return {x,y,w,h};
   }
-  function project(image,job,background){
+  function project(image,job){
     const {x,y,w,h}=projection(image,job);
-    if(background&&(x>0||y>0||x+w<width||y+h<height)){
-      ctx.fillStyle='#080d14';
-      ctx.fillRect(0,0,width,height);
-    }
     ctx.drawImage(image,x,y,w,h);
   }
-  function showCache(){
+  function covers(image,job){
+    const {x,y,w,h}=projection(image,job);
+    return x<=0&&y<=0&&x+w>=width&&y+h>=height;
+  }
+  function showCache(delivered=false){
+    if(!cached||cached.id!==view.id)return;
     snapshotCache();
-    const keep=cached&&sharperThan(cached);
-    sizeField(!keep&&Boolean(cached?.preview));
-    if(!cached||cached.id!==view.id){
-      ctx.fillStyle='#080d14';
-      ctx.fillRect(0,0,width,height);
-      return;
+    const exact=cached.request===request&&cached.span===view.span&&cached.cx===view.cx&&cached.cy===view.cy&&
+      cached.fx===view.fx&&cached.fy===view.fy;
+    let image=cache,job=cached;
+    if(!exact&&!covers(cache,cached)){
+      // Never clear the canvas or shrink it into an empty border. If a pan
+      // leaves every known view, keep the last complete frame until delivery.
+      let best;
+      for(const entry of overviews){
+        if(entry.job.span<view.span||entry.job.span>view.span*16)continue;
+        if((!best||entry.job.span<best.job.span)&&covers(entry.image,entry.job))best=entry;
+      }
+      if(!best){
+        // A fast pan can outrun every saved view. Present each new worker
+        // frame at its own position rather than waiting for input to stop.
+        if(delivered){
+          sizeField(cached.preview);
+          ctx.drawImage(cache,0,0,width,height);
+        }
+        return;
+      }
+      image=best.image;job=best.job;
     }
-    project(cache,cached,true);
-    if(keep)project(spare,sharp,false);
+    const keep=sharperThan(job)&&covers(spare,sharp);
+    sizeField(!keep&&Boolean(job.preview));
+    if(keep)project(spare,sharp);
+    else if(exact)ctx.drawImage(cache,0,0,width,height);
+    else project(image,job);
   }
   // Keep the previous plate visible until the worker delivers the next one.
   let lastPlate, fading;
@@ -1495,12 +1530,13 @@ KX.astral=(()=>{
     };
   }
   function display(job,result){
+    rememberWider(job);
     retainSharp(job);
     if(cache.width!==job.w||cache.height!==job.h){
       cache.width=job.w;cache.height=job.h;
     }
     cacheCtx.putImageData(new ImageData(result,job.w,job.h),0,0);
-    cached=job;cachedInField=false;showCache();
+    cached=job;cachedInField=false;showCache(true);
   }
   const cpuCost={id:null,deep:false,prevRate:0,prevZoom:1,fullRate:0,fullZoom:1};
   function recordCPUCost(job,elapsed){
@@ -1536,9 +1572,13 @@ KX.astral=(()=>{
       if(preview)budget=deepBudget;
       else if(!worker)budget=Math.min(36000,deepBudget*4);
     }
+    // Render past the viewport while zooming out so the next wheel event
+    // can crop a real image immediately. Keep the final pass unmodified.
+    const margin=preview&&moving&&zoomOut>1?Math.min(2,1+2*(zoomOut-1)):1;
+    if(margin>1)budget=Math.min(budget,view.fx!==undefined?12000:45000);
     const maxDpr=lowEnd?1.5:2;
     const ratio=Math.min(maxDpr,devicePixelRatio,Math.sqrt(budget/(width*height)));
-    return {...view,preview,request:req,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
+    return {...view,span:view.span*margin,preview,request:req,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
   }
   // Insert a fast intermediate pass before costly multi-megapixel CPU renders.
   function makeProgressiveJob(fullJob){
@@ -1642,10 +1682,10 @@ KX.astral=(()=>{
     const source=KX.fieldGPU.render(job,fieldPalette(view.id));
     if(!source)return false;
     retainSharp(job);
-    const keep=preview&&sharperThan(job);
+    const keep=preview&&sharperThan(job)&&covers(spare,sharp);
     sizeField(preview&&!keep,job.w,job.h);
-    ctx.drawImage(source,0,0,width,height);
-    if(keep)project(spare,sharp,false);
+    if(keep)project(spare,sharp);
+    else ctx.drawImage(source,0,0,width,height);
     cached=job;cachedInField=true;fadePrevious();
     if(!preview&&!paused)scheduleGlints(request);
     return true;
@@ -1692,6 +1732,7 @@ KX.astral=(()=>{
   function change(next){
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
+    zoomOut=1;overviews.length=0;
     previewBudget=36000;deepBudget=8000;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
@@ -1955,6 +1996,7 @@ KX.astral=(()=>{
   function updateView(x,y,dx,dy,zoom){
     glints=[];
     const geometry=view.id==='tree'||view.id==='sierpinski'||view.id==='fern';
+    zoomOut=view.zoom/zoom;
     const size=view.span*view.zoom/zoom;
     const d=Math.min(width,height);
     const mx=((x-width/2)*(view.span-size)-dx*view.span)/d;
@@ -2115,6 +2157,7 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
+    overviews.length=0;
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
     field.width=overlay.width=spare.width=cache.width=1;glints=[];
