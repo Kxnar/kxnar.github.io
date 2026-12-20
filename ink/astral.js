@@ -109,11 +109,87 @@ function deepEvaluator(kind,fx,fy,end,radius){
   };
 }
 
+// Initialize or disable the optional WebAssembly SIMD128 kernel backend.
+// Accepts a WebAssembly.Instance, WebAssembly.Module, BufferSource, or null.
+function astralWasm(source){
+  if(!source){renderField._w=null;return false;}
+  if(typeof WebAssembly!=='object')return false;
+  try{
+    let inst;
+    if(source instanceof WebAssembly.Instance){
+      inst=source;
+    }else{
+      const mod=source instanceof WebAssembly.Module?source:new WebAssembly.Module(source);
+      inst=new WebAssembly.Instance(mod);
+    }
+    const ex=inst.exports,memory=ex.memory;
+    // A cached pre-band module would silently ignore the origin and seed.
+    if(!ex.render_deep_escape_bands||!ex.render_escape_full_bands)return false;
+    const base=(ex.get_heap_base()+15)&~15;
+    const lutRPtr=base,lutGPtr=lutRPtr+4096,lutBPtr=lutGPtr+4096;
+    const nTblPtr=lutBPtr+4096;
+    const paramPtr=nTblPtr+2048;
+    const colorTblPtr=paramPtr+1024;
+    let tblId=null,tblMax=-1,tblScale=-1,tblBytes=0,lutId=null,nLutId=null;
+    function ensure(bytes){
+      const cur=memory.buffer.byteLength;
+      if(bytes>cur)memory.grow(Math.ceil((bytes-cur)/65536));
+    }
+    function syncLut(id,lutR,lutG,lutB){
+      if(lutId===id)return;
+      ensure(colorTblPtr);
+      new Float32Array(memory.buffer,lutRPtr,1024).set(lutR);
+      new Float32Array(memory.buffer,lutGPtr,1024).set(lutG);
+      new Float32Array(memory.buffer,lutBPtr,1024).set(lutB);
+      lutId=id;
+    }
+    function syncNewtonTbl(id,lutR,lutG,lutB){
+      syncLut(id,lutR,lutG,lutB);
+      if(nLutId===id)return;
+      ex.build_newton_table(lutRPtr,lutGPtr,lutBPtr,nTblPtr);
+      nLutId=id;
+    }
+    function syncColorTbl(id,max,cScale,lutR,lutG,lutB){
+      syncLut(id,lutR,lutG,lutB);
+      const needLen=(Math.max(1,max)+2)*cScale+2;
+      if(tblId===id&&tblScale===cScale){
+        if(max<=tblMax)return needLen-2;
+        if(ex.build_color_table_range){
+          const oldLen=(Math.max(1,tblMax)+2)*cScale+2;
+          tblBytes=(needLen*16+15)&~15;
+          ensure(colorTblPtr+tblBytes);
+          ex.build_color_table_range(lutRPtr,lutGPtr,lutBPtr,oldLen,needLen,cScale,colorTblPtr);
+          tblMax=max;
+          return needLen-2;
+        }
+      }
+      tblBytes=(needLen*16+15)&~15;
+      ensure(colorTblPtr+tblBytes);
+      ex.build_color_table(lutRPtr,lutGPtr,lutBPtr,max,cScale,colorTblPtr);
+      tblId=id;tblMax=max;tblScale=cScale;
+      return needLen-2;
+    }
+    const MASK32=0xffffffffn,TWO512=1n<<512n,MIN512=-(1n<<510n),MAX512=(1n<<510n)-1n;
+    function writeFP512(u32,off,val){
+      let v=val<0n?TWO512+val:val;
+      for(let i=0;i<16;i++){u32[off+i]=Number(v&MASK32);v>>=32n;}
+    }
+    renderField._w={
+      ex,memory,lutRPtr,lutGPtr,lutBPtr,nTblPtr,paramPtr,colorTblPtr,
+      ensure,syncLut,syncNewtonTbl,syncColorTbl,writeFP512,MIN512,MAX512,
+      workBase:()=>(colorTblPtr+tblBytes+15)&~15
+    };
+    return true;
+  }catch{
+    renderField._w=null;
+    return false;
+  }
+}
+
 // Render a single field. This function also runs in a self-contained worker so
 // that opening the site directly from disk needs neither CORS nor a server.
-function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
-  const pixels=new Uint8ClampedArray(w*h*4);
-  if(w<=0||h<=0)return pixels;
+function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap}) {
+  if(w<=0||h<=0)return new Uint8ClampedArray(0);
   const unit=span/(w<h?w:h);
   const invUnit=1/unit;
   const mem=renderField._c||(renderField._c={});
@@ -131,6 +207,126 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
     }
     mem.lutId=id;mem.lutR=lutR;mem.lutG=lutG;mem.lutB=lutB;
   }
+
+  const wasm=arguments[0]?.evaluate?null:renderField._w;
+  if(wasm){
+    const {ex,memory,lutRPtr,lutGPtr,lutBPtr,nTblPtr,paramPtr,colorTblPtr,ensure,syncLut,syncNewtonTbl,syncColorTbl,writeFP512,MIN512,MAX512}=wasm;
+    // Each strip descriptor contains its first row, height and grain seed.
+    let totalRows=h;
+    if(bands){
+      totalRows=0;
+      for(let i=1;i<bands.length;i+=3)totalRows+=bands[i];
+    }
+    const byteLen=w*totalRows*4;
+    function renderBands(kernel,bandsKernel,outPtr,descPtr,...args){
+      if(!bands){
+        kernel(outPtr,w,h,...args,h/2,14739^0x9e3779b9);
+        return new Uint8ClampedArray(memory.buffer.slice(outPtr,outPtr+byteLen));
+      }
+      ensure(descPtr+bands.length*4);
+      new Uint32Array(memory.buffer,descPtr,bands.length).set(bands);
+      bandsKernel(outPtr,w,h,...args,descPtr,bands.length/3);
+      // Reuse a transferred buffer without detaching the worker's WASM memory.
+      const buffer=rbuf&&rbuf.byteLength>=byteLen?rbuf:new ArrayBuffer(rcap);
+      const pixels=new Uint8ClampedArray(buffer,0,byteLen);
+      pixels.set(new Uint8Array(memory.buffer,outPtr,byteLen));
+      return pixels;
+    }
+    if(id==='newton'){
+      syncNewtonTbl(id,lutR,lutG,lutB);
+      const outPtr=wasm.workBase();
+      if(fx!==undefined){
+        const Q=1n<<448n,S=2**448,orbit=[];
+        const limit=80+Math.ceil(Math.log2(zoom)*5);
+        let x=fx,y=fy;
+        for(let n=0;n<limit;n++){
+          const u=Number(x)/S,v=Number(y)/S,r=u*u+v*v;
+          orbit.push([u,v]);
+          if(r<1e-24||r>1e24)break;
+          const den=(x*x+y*y)**2n;
+          const nx=(2n*x+(x*x-y*y)*Q**3n/den)/3n;
+          const ny=(2n*y-2n*x*y*Q**3n/den)/3n;
+          if(Math.hypot(Number(nx-x)/S,Number(ny-y)/S)<.0000316228)break;
+          x=nx;y=ny;
+        }
+        const orbPtr=(outPtr+byteLen+15)&~15;
+        ensure(orbPtr+orbit.length*48);
+        const f64=new Float64Array(memory.buffer,orbPtr,orbit.length*6);
+        for(let i=0;i<orbit.length;i++){
+          const a=orbit[i][0],b=orbit[i][1],r=a*a+b*b,ir=r>0?1/r:0,o=i*6;
+          f64[o]=a;f64[o+1]=b;f64[o+2]=r;f64[o+3]=ir;f64[o+4]=a*ir;f64[o+5]=b*ir;
+        }
+        const wave=preview?0:3*Math.sin(cx*7+Math.sin(cy*8+cx));
+        ex.render_deep_newton(outPtr,w,h,unit,orbPtr,orbit.length,limit,nTblPtr,wave);
+      }else if(preview&&w>=8&&h>=8){
+        const bufPtr=(outPtr+byteLen+15)&~15;
+        ensure(bufPtr+w*h*2);
+        ex.render_newton_preview(outPtr,bufPtr,w,h,cx,cy,unit,nTblPtr);
+      }else{
+        ensure(outPtr+byteLen);
+        ex.render_newton_full(outPtr,w,h,cx,cy,unit,nTblPtr);
+      }
+      return new Uint8ClampedArray(memory.buffer.slice(outPtr,outPtr+byteLen));
+    }
+    if(id!=='tree'&&id!=='sierpinski'&&id!=='fern'){
+      const kind=id==='mandelbrot'?0:id==='dendrite'?1:id==='julia'?2:id==='burning-ship'?3:4;
+      const max=100+Math.round(Math.log2(zoom)*18);
+      const cScale=preview?16:32;
+      const maxIdx=syncColorTbl(id,max,cScale,lutR,lutG,lutB);
+      const outPtr=wasm.workBase();
+      if(fx!==undefined){
+        const scale=2**448,mandel=kind===0||kind>=3;
+        const radius=Math.hypot(w,h)*unit/2;
+        const wave=preview?0:3*Math.sin(cx*7+Math.sin(cy*8+cx));
+        if(!bands&&mandel&&Math.hypot(Number(fx)/scale,Number(fy)/scale)+radius<=.25){
+          ensure(outPtr+byteLen);
+          ex.fill_deep_interior(outPtr,w,h,wave);
+          return new Uint8ClampedArray(memory.buffer.slice(outPtr,outPtr+byteLen));
+        }
+        if(fx>=MIN512&&fx<=MAX512&&fy>=MIN512&&fy<=MAX512){
+          const end=max-1;
+          const orbBytes=((end+2)*16+15)&~15;
+          const orb1Ptr=outPtr;
+          const orb2Ptr=orb1Ptr+orbBytes;
+          const orbEnd=mandel?orb2Ptr:orb2Ptr+orbBytes;
+          const pxOutPtr=orbEnd;
+          const descPtr=(pxOutPtr+byteLen+15)&~15;
+          ensure(descPtr+64);
+          const u32=new Uint32Array(memory.buffer,paramPtr,80);
+          const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
+          const ci=mandel?fy:BigInt((kind===1?.156:.6)*scale);
+          if(mandel){
+            u32.fill(0,0,32);
+          }else{
+            writeFP512(u32,0,fx);
+            writeFP512(u32,16,fy);
+          }
+          writeFP512(u32,32,cr);
+          writeFP512(u32,48,ci);
+          const refLast=ex.compute_deep_orbit(kind,paramPtr,paramPtr+64,paramPtr+128,paramPtr+192,end,orb1Ptr);
+          let zeroPtr=orb1Ptr,zLast=refLast;
+          if(!mandel){
+            u32.fill(0,64,80);
+            zLast=ex.compute_deep_orbit(kind,paramPtr+256,paramPtr+256,paramPtr+128,paramPtr+192,end,orb2Ptr);
+            zeroPtr=orb2Ptr;
+          }
+          return renderBands(ex.render_deep_escape,ex.render_deep_escape_bands,pxOutPtr,descPtr,unit,radius,kind,end,orb1Ptr,refLast,zeroPtr,zLast,cScale,colorTblPtr,maxIdx,wave);
+        }
+      }else if(preview&&w>=8&&h>=8){
+        const cntPtr=(outPtr+byteLen+15)&~15;
+        ensure(cntPtr+byteLen);
+        ex.render_escape_preview(outPtr,cntPtr,w,h,cx,cy,unit,max,kind,cScale,colorTblPtr,maxIdx);
+        return new Uint8ClampedArray(memory.buffer.slice(outPtr,outPtr+byteLen));
+      }else{
+        const descPtr=(outPtr+byteLen+15)&~15;
+        ensure(descPtr+64);
+        return renderBands(ex.render_escape_full,ex.render_escape_full_bands,outPtr,descPtr,cx,cy,unit,max,kind,cScale,colorTblPtr,maxIdx);
+      }
+    }
+  }
+
+  if(bands)throw new Error("WASM bands unavailable");
+  const pixels=wasm&&(id==='fern'||id==='sierpinski')?null:new Uint8ClampedArray(w*h*4);
 
   // Separate pure helpers keep each hot loop small and monomorphic for JITs.
   function fillBg(pxs,w,h,cx,cy,unit,preview){
@@ -260,6 +456,22 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
     for(const leaf of leaves)total+=Math.exp(leaf[6]-peak);
     let seed=29173,x=0,y=0;
     const samples=Math.min(preview?160000:2400000,w*h*3);
+    if(wasm){
+      const {ex,memory,ensure}=wasm;
+      const hitsPtr=hits.byteOffset,leavesPtr=(hitsPtr+hits.byteLength+15)&~15;
+      const nL=leaves.length;
+      if(nL>0&&total>0){
+        ensure(leavesPtr+nL*56);
+        const lf=new Float64Array(memory.buffer,leavesPtr,nL*7);
+        for(let i=0;i<nL;i++){
+          const L=leaves[i],o=i*7;
+          lf[o]=L[0];lf[o+1]=L[1];lf[o+2]=L[2];lf[o+3]=L[3];lf[o+4]=L[4];lf[o+5]=L[5];
+          lf[o+6]=Math.round(samples*Math.exp(L[6]-peak)/total);
+        }
+        ex.sample_deep_ifs(hitsPtr,w,h,fern?1:0,leavesPtr,nL);
+      }
+      return;
+    }
     for(const [a,b,e,c,d,f,p] of leaves){
       const count=Math.round(samples*Math.exp(p-peak)/total);
       for(let i=0;i<count;i++){
@@ -356,6 +568,23 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
     const budget=preview?Math.min(exactTotal,Math.max(40000,Math.min(200000,w*h*2.0))):exactTotal;
     const boost=budget<exactTotal?exactTotal/budget:1;
     const str=0.3*(boost>1?Math.pow(boost,0.75):1);
+    if(wasm){
+      const {ex,memory,ensure}=wasm;
+      const hitsPtr=hits.byteOffset,leavesPtr=(hitsPtr+hits.byteLength+15)&~15;
+      const invVis=budget/visProb,nL=leaves.length>>2;
+      ensure(leavesPtr+nL*32);
+      const lf=new Float64Array(memory.buffer,leavesPtr,nL*4);
+      let cnt=0;
+      for(let i=0;i<leaves.length;i+=4){
+        const steps=Math.round(leaves[i+3]*invVis);
+        if(steps<=0)continue;
+        const o=cnt*4;
+        lf[o]=leaves[i+2]*invUnit;lf[o+1]=(leaves[i]-cx)*invUnit+hw;lf[o+2]=(leaves[i+1]-cy)*invUnit+hh;lf[o+3]=steps;
+        cnt++;
+      }
+      if(cnt>0)ex.sample_sierpinski_shallow(hitsPtr,w,h,str,leavesPtr,cnt);
+      return;
+    }
     let x=0,y=0;
     for(let i=0;i<24;i++){
       s^=s<<13;s^=s>>>17;s^=s<<5;
@@ -431,6 +660,23 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
     const budget=preview?Math.min(exactTotal,Math.max(50000,Math.min(240000,w*h*2.4))):exactTotal;
     const boost=budget<exactTotal?exactTotal/budget:1;
     const str=0.7*(boost>1?Math.pow(boost,0.65):1);
+    if(wasm){
+      const {ex,memory,ensure}=wasm;
+      const hitsPtr=hits.byteOffset,leavesPtr=(hitsPtr+hits.byteLength+15)&~15;
+      const invVis=budget/visProb,nL=done.length;
+      ensure(leavesPtr+nL*56);
+      const lf=new Float64Array(memory.buffer,leavesPtr,nL*7);
+      let cnt=0;
+      for(let i=0;i<nL;i++){
+        const L=done[i],steps=Math.round(L.p*invVis);
+        if(steps<=0)continue;
+        const o=cnt*7;
+        lf[o]=L.a;lf[o+1]=L.b;lf[o+2]=L.e;lf[o+3]=L.c;lf[o+4]=L.d;lf[o+5]=L.f;lf[o+6]=steps;
+        cnt++;
+      }
+      if(cnt>0)ex.sample_fern_shallow(hitsPtr,w,h,str,leavesPtr,cnt);
+      return;
+    }
     let x=0,y=0;
     for(let i=0;i<24;i++){
       s^=s<<13;s^=s>>>17;s^=s<<5;
@@ -462,6 +708,23 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
   }
 
   if(id==='tree'||id==='sierpinski'||id==='fern'){
+    if(wasm&&(id==='sierpinski'||id==='fern')){
+      const {ex,memory,lutRPtr,lutGPtr,lutBPtr,ensure,syncLut}=wasm;
+      syncLut(id,lutR,lutG,lutB);
+      const byteLen=w*h*4;
+      const outPtr=wasm.workBase();
+      const hitsPtr=(outPtr+byteLen+15)&~15;
+      const leavesPtr=(hitsPtr+byteLen+15)&~15;
+      ensure(leavesPtr);
+      ex.fill_bg(outPtr,w,h,cx,cy,unit,preview?1:0);
+      const hitsView=new Float32Array(memory.buffer,hitsPtr,w*h);
+      hitsView.fill(0);
+      if(fx!==undefined)deepGeometry(hitsView);
+      else if(id==='sierpinski')renderSierpinski(hitsView,w,h,cx,cy,unit,invUnit,zoom,preview);
+      else renderFern(hitsView,w,h,cx,cy,invUnit,zoom,preview);
+      ex.apply_hits(outPtr,hitsPtr,w*h,lutRPtr,lutGPtr,lutBPtr);
+      return new Uint8ClampedArray(memory.buffer.slice(outPtr,outPtr+byteLen));
+    }
     fillBg(pixels,w,h,cx,cy,unit,preview);
     const hits=new Float32Array(w*h);
     if(fx!==undefined)deepGeometry(hits);
@@ -914,9 +1177,21 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy}) {
   else renderEscapeFull(pixels,w,h,cx,cy,unit,max,kind,cScale,tbl);
   return pixels;
 }
+renderField.initWasm=astralWasm;
+// Recover the current frame if a device cannot grow WASM memory or a kernel traps.
+function renderJob(job){
+  if(job.bands)return renderField(job);
+  try{return renderField(job)}
+  catch(error){
+    if(!renderField._w)throw error;
+    renderField._w=null;
+    return renderField(job);
+  }
+}
 
 window.KX = window.KX || {};
 KX.astral=(()=>{
+  const wasmUrl=document.currentScript?.src?new URL('astral-kernels.wasm',document.currentScript.src).href:'ink/astral-kernels.wasm';
   const $=s=>document.querySelector(s);
   const sky=$('#astral'),field=$('#field'),overlay=$('#growth');
   const btnIn=$('#sky-in'),btnOut=$('#sky-out'),skyName=$('#sky-name'),skyCount=$('#sky-count'),skyMotion=$('#sky-motion');
@@ -971,26 +1246,176 @@ KX.astral=(()=>{
     }
   }
 
-  let workerSource;
-  function startWorker(){
-    if(!window.Worker||workerFailed)return;
-    workerSource=workerSource||fieldPalette.toString()+'\n'+deepEvaluator.toString()+'\n'+renderField.toString()+`
+  let workerSource,wasmModule,wasmStarted=false;
+  function startWasm(){
+    if(wasmStarted||typeof WebAssembly!=='object')return;
+    wasmStarted=true;
+    (async()=>{
+      let mod;
+      try{
+        const resp=await fetch(wasmUrl);
+        if(!resp.ok)return;
+        if(WebAssembly.compileStreaming){
+          mod=await WebAssembly.compileStreaming(resp.clone()).catch(async()=>WebAssembly.compile(await resp.arrayBuffer()));
+        }else{
+          mod=await WebAssembly.compile(await resp.arrayBuffer());
+        }
+      }catch{return;}
+      try{if(!renderField.initWasm(await WebAssembly.instantiate(mod)))return}catch{return}
+      wasmModule=mod;
+      if(worker)try{worker.postMessage({__wasm:mod});}catch{}
+    })();
+  }
+  // Xorshift is linear over bits. Skip a whole band in O(log pixels)
+  // so each worker produces the same grain as the serial raster scan.
+  const jumps=[];
+  function applyJump(matrix,state){
+    let result=0;
+    while(state){
+      const bit=31-Math.clz32(state);
+      result^=matrix[bit];state^=1<<bit;
+    }
+    return result;
+  }
+  function advanceSeed(seed,pixels){
+    for(let i=0;pixels;i++,pixels>>>=1){
+      if(!jumps[i]){
+        const prev=jumps[i-1];
+        jumps[i]=Int32Array.from({length:32},(_,bit)=>{
+          let x=1<<bit;
+          if(prev)return applyJump(prev,prev[bit]);
+          x^=x<<13;x^=x>>>17;return x^(x<<5);
+        });
+      }
+      if(pixels&1)seed=applyJump(jumps[i],seed);
+    }
+    return seed;
+  }
+  let helpers=[],batch=null,parallelFailed=false,nextFrameId=1,bufPool=[];
+  let idleTimer;
+  function retire(thread){
+    thread.onmessage=thread.onerror=null;
+    thread.terminate();
+  }
+  function releaseHelpers(){
+    clearTimeout(idleTimer);
+    helpers.forEach(retire);helpers=[];
+    bufPool.length=0;
+  }
+  function stopWorkers(){
+    if(worker)retire(worker);
+    worker=null;batch=null;
+    releaseHelpers();
+  }
+  function workerError(){
+    const retry=batch?.job;
+    stopWorkers();
+    if(retry){
+      parallelFailed=true;
+      startWorker();
+      dispatch(retry,queued);
+    }else{
+      workerFailed=true;
+      inFlight=null;queued=null;draw(false);
+    }
+  }
+  function receive({data}){
+    if(!data.__p){complete(data.job,data.result,data.ms);return}
+    const buf=data.buf;
+    if(!batch||data.frameId!==batch.frameId){
+      if(buf&&bufPool.length<16)bufPool.push(buf);
+      return;
+    }
+    const cur=batch;
+    const {job,pixels}=cur;
+    const bands=cur.chunks[data.ci];
+    const rowBytes=job.w*4;
+    if(bands.length===3){
+      pixels.set(new Uint8Array(buf,0,data.byteLen),bands[0]*rowBytes);
+    }else{
+      const view=new Uint8Array(buf,0,data.byteLen);
+      let pos=0;
+      for(let i=0;i<bands.length;i+=3){
+        const size=bands[i+1]*rowBytes;
+        pixels.set(view.subarray(pos,pos+size),bands[i]*rowBytes);
+        pos+=size;
+      }
+    }
+    if(buf&&bufPool.length<16&&buf.byteLength>=cur.cap)bufPool.push(buf);
+    if(--cur.remaining===0){
+      batch=null;
+      idleTimer=setTimeout(releaseHelpers,10000);
+      complete(job,pixels,performance.now()-job.started);
+    }
+  }
+  function createWorker(){
+    workerSource=workerSource||fieldPalette.toString()+'\n'+deepEvaluator.toString()+'\n'+astralWasm.toString()+'\n'+renderField.toString()+'\n'+renderJob.toString()+'\nrenderField.initWasm=astralWasm;'+`
       onmessage=({data})=>{
+        if(data&&data.__wasm){renderField.initWasm(data.__wasm);return;}
+        if(data&&data.__p){
+          const res=renderField({...data.job,bands:data.bands,rbuf:data.rbuf,rcap:data.rcap});
+          postMessage({__p:1,frameId:data.frameId,ci:data.ci,byteLen:res.byteLength,buf:res.buffer},[res.buffer]);
+          return;
+        }
         const t0=performance.now();
-        const result=renderField(data);
+        const result=renderJob(data);
         postMessage({job:data,result,ms:performance.now()-t0},[result.buffer]);
       };`;
     const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
     try{
-      worker=new Worker(url);
-      worker.onmessage=({data})=>complete(data.job,data.result,data.ms);
-      worker.onerror=()=>{
-        workerFailed=true;
-        worker.terminate();worker=null;
-        inFlight=null;queued=null;draw(false);
-      };
-    }catch{worker=null;workerFailed=true}
-    finally{URL.revokeObjectURL(url)}
+      const thread=new Worker(url);
+      thread.onmessage=receive;
+      thread.onerror=workerError;
+      if(wasmModule)try{thread.postMessage({__wasm:wasmModule});}catch{}
+      return thread;
+    }finally{URL.revokeObjectURL(url)}
+  }
+  function startWorker(){
+    if(!window.Worker||workerFailed)return;
+    try{worker=createWorker()}catch{workerFailed=true}
+  }
+  function parallelRender(job){
+    const {id,w,h,fx,fy,span}=job;
+    if(!wasmModule||lowEnd||parallelFailed||w*h<120000||h<32||
+       (job.preview&&fx===undefined)||
+       !['mandelbrot','dendrite','julia','burning-ship','tricorn'].includes(id))return false;
+    if(fx!==undefined && id!=='julia'&&id!=='dendrite'&&
+       Math.hypot(Number(fx),Number(fy))/2**448+Math.hypot(w,h)*(span/Math.min(w,h))/2<=.25)return false;
+    // Amortise worker startup on large frames, leaving half the logical CPUs free.
+    const count=Math.min(w*h<350000?4:8,(navigator.hardwareConcurrency||2)>>1);
+    if(count<2)return false;
+    clearTimeout(idleTimer);
+    try{
+      while(helpers.length<count-1)helpers.push(createWorker());
+    }catch{releaseHelpers();parallelFailed=true;return false}
+    // Interleave narrow strips to distribute expensive regions in one round trip.
+    const stripH=fx!==undefined?6:8;
+    const chunks=Array.from({length:count},()=>[]);
+    const rowCounts=new Int32Array(count);
+    let y=0,seed=14739^0x9e3779b9,slot=0;
+    while(y<h){
+      const rows=Math.min(stripH,h-y);
+      chunks[slot].push(y,rows,seed>>>0);
+      rowCounts[slot]+=rows;
+      seed=advanceSeed(seed,w*rows);
+      y+=rows;
+      if(++slot===count)slot=0;
+    }
+    let maxRows=0;
+    for(let i=0;i<count;i++)if(rowCounts[i]>maxRows)maxRows=rowCounts[i];
+    const cap=maxRows*w*4;
+    while(bufPool.length&&bufPool[bufPool.length-1].byteLength<cap)bufPool.pop();
+    const frameId=nextFrameId++;
+    const base={id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,preview:Boolean(job.preview),fx,fy};
+    batch={job,frameId,cap,pixels:new Uint8ClampedArray(w*h*4),chunks,remaining:count};
+    for(let i=0;i<count;i++){
+      const rbuf=bufPool.length?bufPool.pop():null;
+      const msg={__p:1,frameId,job:base,ci:i,bands:chunks[i],rbuf,rcap:cap};
+      const target=i?helpers[i-1]:worker;
+      if(rbuf)target.postMessage(msg,[rbuf]);
+      else target.postMessage(msg);
+    }
+    return true;
   }
   function snapshotCache(){
     if(!cached||!cachedInField)return;
@@ -1193,8 +1618,8 @@ KX.astral=(()=>{
     queued=follow;
     if(worker||job.fx!==undefined)job.started=performance.now();
     if(worker){
-      inFlight=job;worker.postMessage(job);
-    }else complete(job,renderField(job));
+      inFlight=job;if(!parallelRender(job))worker.postMessage(job);
+    }else complete(job,renderJob(job));
   }
   // Sample a thumbnail once after settling. Never read back the full GPU frame.
   const sample=document.createElement('canvas');
@@ -1231,7 +1656,7 @@ KX.astral=(()=>{
     if(fullIfGPU && drawGPU(false)){
       queued=null;
       if(inFlight && (!inFlight.preview || inFlight.stage)){
-        worker.terminate();worker=null;inFlight=null;
+        stopWorkers();inFlight=null;
       }
       return true;
     }
@@ -1245,7 +1670,7 @@ KX.astral=(()=>{
     const accelerated=drawGPU(preview);
     // Don't leave interaction queued behind a multi-megapixel refinement.
     if(inFlight && (!inFlight.preview || inFlight.stage)){
-      worker.terminate();worker=null;inFlight=queued=null;
+      stopWorkers();inFlight=queued=null;
       if(!accelerated)startWorker();
     }
     if(accelerated){queued=null;return true;}
@@ -1315,7 +1740,7 @@ KX.astral=(()=>{
     if(!cached && id==='dendrite' && !previousView){
       const ratio=Math.sqrt(8000/(width*height));
       const first={...view,preview:true,w:Math.round(width*ratio),h:Math.round(height*ratio)};
-      display(first,renderField(first));
+      display(first,renderJob(first));
     }
     paint();
   }
@@ -1689,7 +2114,7 @@ KX.astral=(()=>{
     lastPlate?.remove();lastPlate=null;
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
-    worker?.terminate();worker=null;
+    stopWorkers();
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
     field.width=overlay.width=spare.width=cache.width=1;glints=[];
@@ -1715,6 +2140,7 @@ KX.astral=(()=>{
     cancelAnimationFrame(previewFrame);
     document.documentElement.classList.add('astral-open');
     sky.showModal();
+    startWasm();
     KX.fieldGPU?.start(onGPUReady);
     motion(reduced.matches);resize();
     change(Math.max(0,windows.findIndex(w=>w[0]===id)));
@@ -1740,7 +2166,7 @@ KX.astral=(()=>{
     source=e.target.closest?.('a[href="#fractals"],#open-sky,#try-renderer,#go-next');
   },true);
   document.addEventListener('pointerdown',e=>{
-    if(e.target.closest?.('a[href="#fractals"],#open-sky'))KX.fieldGPU?.start();
+    if(e.target.closest?.('a[href="#fractals"],#open-sky')){startWasm();KX.fieldGPU?.start();}
   },{passive:true});
   window.addEventListener('resize',resize);
   reduced.addEventListener('change',()=>{
