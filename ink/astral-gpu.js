@@ -203,5 +203,5 @@ KX.fieldGPU=(()=>{
     }catch{fail(target)}
   }
   if(KX.gpuWarm)start();
-  return {start,render,pending:()=>starting};
+  return {start,render,canRender:job=>Boolean(backend&&canRender(job)),pending:()=>starting};
 })();

@@ -1231,8 +1231,8 @@ KX.astral=(()=>{
     sctx.fill();
   }
   let cache=document.createElement('canvas'),spare=document.createElement('canvas');
-  let cacheCtx=cache.getContext('2d'),sharp;
-  let deepBudget=8000;
+  let cacheCtx=cache.getContext('2d',{alpha:false}),sharp;
+  let deepBudget=8000,gpuPreviewBudget=420000;
   let cached,cachedInField=false,glints=[],moveFrame,moving=false,previewBudget=36000;
 
   // A few bright samples on the fractal itself catch the light in succession.
@@ -1417,36 +1417,114 @@ KX.astral=(()=>{
     }
     return true;
   }
-  // Keep a bounded set of wider views for the return trip. Only sample when
-  // leaving a scale, never on every animation frame or during GPU-only moves.
+  // Keep a bounded multi-scale pyramid of wider views for instant, border-free
+  // zoom-out and reversals without losing the root scale on deep excursions.
   const overviews=[];
-  let zoomOut=1;
-  function rememberWider(job){
-    if(!cached||cached.id!==job.id||cached.span<=job.span||zoomOut>1)return;
-    const level=Math.floor(Math.log2(cached.zoom));
-    if(overviews.some(entry=>entry.level===level))return;
-    const source=cachedInField?field:cache;
-    const image=overviews.length<(lowEnd?5:10)?document.createElement('canvas'):overviews.shift().image;
-    const ratio=Math.min(1,Math.sqrt(120000/(source.width*source.height)));
-    image.width=Math.max(1,Math.round(source.width*ratio));
-    image.height=Math.max(1,Math.round(source.height*ratio));
-    image.getContext('2d',{alpha:false}).drawImage(source,0,0,image.width,image.height);
-    overviews.push({level,image,job:cached});
+  const maxOverviews=lowEnd?12:24;
+  const overviewCap=lowEnd?45000:50000;
+  let shown=null,lastDrawn=null,frameLogZoom=0,zoomRate=0,lastMoveTime=0,focusX=0,focusY=0,lastPreviewMs=16,viewDirty=false,earlyQueued=false;
+  const S448=2**448;
+  function worldDelta(a,b){
+    const precise=a.fx!==undefined&&b.fx!==undefined;
+    return [precise?Number(a.fx-b.fx)/S448:a.cx-b.cx,precise?Number(a.fy-b.fy)/S448:a.cy-b.cy];
+  }
+  function projectionFor(image,job,target=view){
+    const jw=job.w||image.width,jh=job.h||image.height;
+    const scale=Math.min(width,height)/target.span;
+    const w=job.span*scale*jw/Math.min(jw,jh);
+    const h=w*jh/jw;
+    const [dx,dy]=worldDelta(job,target);
+    const x=(width-w)/2+dx*scale;
+    const y=(height-h)/2+dy*scale;
+    return {x,y,w,h};
+  }
+  function coversTarget(image,job,target=view){
+    const {x,y,w,h}=projectionFor(image,job,target);
+    return x<=1e-4&&y<=1e-4&&x+w>=width-1e-4&&y+h>=height-1e-4;
+  }
+  function coversBox(outer,inner){
+    const ow=outer.w||width,oh=outer.h||height,iw=inner.w||width,ih=inner.h||height;
+    const ohw=outer.span*(ow/Math.min(ow,oh))*.5,ohh=outer.span*(oh/Math.min(ow,oh))*.5;
+    const ihw=inner.span*(iw/Math.min(iw,ih))*.5,ihh=inner.span*(ih/Math.min(iw,ih))*.5;
+    const [dx,dy]=worldDelta(inner,outer);
+    return Math.abs(dx)+ihw<=ohw*(1+1e-12)&&Math.abs(dy)+ihh<=ohh*(1+1e-12);
+  }
+  function copyToOverview(canvas,source){
+    const sw=source.width,sh=source.height;
+    const ratio=Math.min(1,Math.sqrt(overviewCap/(sw*sh)));
+    const iw=Math.max(1,Math.round(sw*ratio)),ih=Math.max(1,Math.round(sh*ratio));
+    if(canvas.width!==iw||canvas.height!==ih){canvas.width=iw;canvas.height=ih;}
+    canvas.getContext('2d',{alpha:false}).drawImage(source,0,0,iw,ih);
+  }
+  function rememberOverview(source,job){
+    if(!source||!job||!source.width||!source.height||!(job.span>0))return;
+    const logSpan=Math.log2(job.span);
+    const snapJob={...job,w:job.w||source.width,h:job.h||source.height};
+    for(let i=0;i<overviews.length;i++){
+      const e=overviews[i];
+      if(e.job.id!==job.id||Math.abs(e.logSpan-logSpan)>=.72)continue;
+      const [dx,dy]=worldDelta(snapJob,e.job);
+      const near=Math.hypot(dx,dy)<=Math.min(snapJob.span,e.job.span)*.18;
+      if(near||coversBox(e.job,snapJob)){
+        const upgrade=(!snapJob.preview&&e.job.preview)||(snapJob.span>e.job.span*1.05&&coversBox(snapJob,e.job));
+        if(upgrade){
+          copyToOverview(e.image,source);
+          e.logSpan=logSpan;e.job=snapJob;
+        }
+        return;
+      }
+    }
+    let image;
+    if(overviews.length<maxOverviews){
+      image=document.createElement('canvas');
+    }else{
+      overviews.sort((a,b)=>a.logSpan-b.logSpan);
+      const last=overviews.length-1;
+      const protectLast=logSpan<=overviews[last].logSpan;
+      const limit=protectLast?last:overviews.length;
+      let victim=-1;
+      // First evict stale off-center entries that do not cover the current view.
+      if(view){
+        let bestGap=Infinity;
+        for(let i=0;i<limit;i++){
+          if(coversTarget(overviews[i].image,overviews[i].job,view))continue;
+          const prev=i>0?overviews[i-1].logSpan:overviews[i].logSpan-4;
+          const next=i<last?overviews[i+1].logSpan:overviews[i].logSpan+4;
+          const gap=next-prev;
+          if(gap<bestGap){bestGap=gap;victim=i;}
+        }
+      }
+      // Otherwise thin uniformly in log-span space, keeping narrowest and widest.
+      if(victim<0){
+        let bestGap=Infinity;
+        for(let i=1;i<last;i++){
+          const gap=overviews[i+1].logSpan-overviews[i-1].logSpan;
+          if(gap<bestGap){bestGap=gap;victim=i;}
+        }
+        if(victim<0)victim=0;
+      }
+      image=overviews.splice(victim,1)[0].image;
+    }
+    copyToOverview(image,source);
+    overviews.push({logSpan,image,job:snapJob});
   }
   function snapshotCache(){
     if(!cached||!cachedInField)return;
-    if(cache.width!==field.width||cache.height!==field.height){
-      cache.width=field.width;cache.height=field.height;
+    const sw=cached.preview?Math.min(field.width,cached.w||field.width):field.width;
+    const sh=cached.preview?Math.min(field.height,cached.h||field.height):field.height;
+    if(cache.width!==sw||cache.height!==sh){
+      cache.width=sw;cache.height=sh;
     }
-    cacheCtx.drawImage(field,0,0);
+    cacheCtx.drawImage(field,0,0,sw,sh);
     cachedInField=false;
   }
-  function sizeField(previewBacking,wPx,hPx){
-    // A screen-density backing store is only useful for the finished image.
-    const wPixels=previewBacking?(wPx||width):overlay.width;
-    const hPixels=previewBacking?(hPx||height):overlay.height;
+  function sizeField(previewBacking){
+    // Keep one stable backing size during motion; use HiDPI when settled.
+    const wPixels=previewBacking?width:overlay.width;
+    const hPixels=previewBacking?height:overlay.height;
     if(field.width!==wPixels||field.height!==hPixels){
       field.width=wPixels;field.height=hPixels;
+      lastDrawn=null;
     }
     ctx.setTransform(wPixels/width,0,0,hPixels/height,0,0);
   }
@@ -1458,7 +1536,7 @@ KX.astral=(()=>{
     snapshotCache();
     sharp=cached;
     [cache,spare]=[spare,cache];
-    cacheCtx=cache.getContext('2d');
+    cacheCtx=cache.getContext('2d',{alpha:false});
   }
   function sharperThan(job){
     if(!sharp||sharp.id!==job.id)return false;
@@ -1466,54 +1544,115 @@ KX.astral=(()=>{
     return ratio>.25&&ratio<Math.min(sharp.w/job.w,sharp.h/job.h);
   }
   function projection(image,job){
-    const scale=Math.min(width,height)/view.span;
-    const w=job.span*scale*image.width/Math.min(image.width,image.height);
-    const h=w*image.height/image.width;
-    const precise=job.fx!==undefined&&view.fx!==undefined;
-    const dx=precise?Number(job.fx-view.fx)/2**448:job.cx-view.cx;
-    const dy=precise?Number(job.fy-view.fy)/2**448:job.cy-view.cy;
-    const x=(width-w)/2+dx*scale;
-    const y=(height-h)/2+dy*scale;
-    return {x,y,w,h};
+    return projectionFor(image,job,view);
   }
-  function project(image,job){
-    const {x,y,w,h}=projection(image,job);
+  function project(image,job,target=view){
+    const {x,y,w,h}=projectionFor(image,job,target);
     ctx.drawImage(image,x,y,w,h);
   }
   function covers(image,job){
-    const {x,y,w,h}=projection(image,job);
-    return x<=0&&y<=0&&x+w>=width&&y+h>=height;
+    return coversTarget(image,job,view);
+  }
+  function bestCovering(target=view){
+    if(!target)return null;
+    let bestImg=null,bestJob=null,bestScore=Infinity;
+    function consider(img,job){
+      if(!img||!job||job.id!==target.id||!img.width||!img.height)return;
+      if(!coversTarget(img,job,target))return;
+      const res=Math.min(img.width,img.height);
+      const score=job.span/res;
+      const adj=job.request===request?score*.92:score;
+      if(adj<bestScore){bestScore=adj;bestImg=img;bestJob=job;}
+    }
+    if(sharp)consider(spare,sharp);
+    if(cached)consider(cachedInField?field:cache,cached);
+    for(let i=0;i<overviews.length;i++)consider(overviews[i].image,overviews[i].job);
+    return bestImg?{image:bestImg,job:bestJob,score:bestScore}:null;
+  }
+  function setShown(target,req){
+    shown={id:target.id,cx:target.cx,cy:target.cy,span:target.span,zoom:target.zoom,fx:target.fx,fy:target.fy,request:req};
+  }
+  function clampedView(job){
+    // Clamp view to the furthest monotonic pose completely covered by job.
+    let s;
+    if(shown&&shown.id===view.id){
+      if(view.span>shown.span*(1+1e-4)){
+        if(job.span<=shown.span*(1+1e-4))return null;
+        s=Math.min(view.span,job.span);
+      }else if(view.span<shown.span*(1-1e-4)){
+        if((job.request||0)<(shown.request||0)||job.span<view.span*(1-1e-4))return null;
+        s=Math.max(view.span,Math.min(shown.span,job.span));
+      }else{
+        if((job.request||0)<(shown.request||0)||job.span<view.span*(1-1e-4))return null;
+        s=view.span;
+      }
+    }else{
+      s=Math.min(view.span,job.span);
+    }
+    const jw=job.w||cache.width,jh=job.h||cache.height;
+    const jMin=Math.min(jw,jh),vMin=Math.min(width,height);
+    const slackW=Math.max(0,(job.span*(jw/jMin)-s*(width/vMin))*.5);
+    const slackH=Math.max(0,(job.span*(jh/jMin)-s*(height/vMin))*.5);
+    const [dx,dy]=worldDelta(view,job);
+    const cdx=Math.max(-slackW,Math.min(slackW,dx));
+    const cdy=Math.max(-slackH,Math.min(slackH,dy));
+    const out={id:view.id,span:s,zoom:view.zoom*(view.span/s),cx:job.cx+cdx,cy:job.cy+cdy};
+    if(job.fx!==undefined&&view.fx!==undefined){
+      out.fx=job.fx+BigInt(Math.round(cdx*S448));
+      out.fy=job.fy+BigInt(Math.round(cdy*S448));
+      out.cx=Number(out.fx)/S448;out.cy=Number(out.fy)/S448;
+    }
+    return out;
   }
   function showCache(delivered=false){
-    if(!cached||cached.id!==view.id)return;
+    if(!view||(!cached&&!sharp&&!overviews.length))return;
     snapshotCache();
-    const exact=cached.request===request&&cached.span===view.span&&cached.cx===view.cx&&cached.cy===view.cy&&
-      cached.fx===view.fx&&cached.fy===view.fy;
-    let image=cache,job=cached;
-    if(!exact&&!covers(cache,cached)){
-      // Never clear the canvas or shrink it into an empty border. If a pan
-      // leaves every known view, keep the last complete frame until delivery.
-      let best;
-      for(const entry of overviews){
-        if(entry.job.span<view.span||entry.job.span>view.span*16)continue;
-        if((!best||entry.job.span<best.job.span)&&covers(entry.image,entry.job))best=entry;
-      }
-      if(!best){
-        // A fast pan can outrun every saved view. Present each new worker
-        // frame at its own position rather than waiting for input to stop.
-        if(delivered){
-          sizeField(cached.preview);
-          ctx.drawImage(cache,0,0,width,height);
+    // Rounding the backing dimensions can leave the exact render a fraction
+    // of a pixel short. Never prefer an older overview to the settled frame.
+    if(delivered&&cached&&!cached.preview&&cached.request===request&&!viewDirty){
+      sizeField(false);
+      ctx.drawImage(cache,0,0,width,height);
+      lastDrawn=null;
+      setShown(view,request);
+      return;
+    }
+    const best=bestCovering(view);
+    if(best){
+      const {image,job,score}=best;
+      const exact=image===cache&&job.request===request&&job.span===view.span&&job.cx===view.cx&&job.cy===view.cy&&
+        job.fx===view.fx&&job.fy===view.fy;
+      // Composite a strictly sharper inner layer to prevent full-screen blur pops.
+      let detailImg=null,detailJob=null,detailScore=score*.72;
+      for(const [img,jb] of [[spare,sharp],[cache,cached]]){
+        if(!img||!jb||img===image||jb.id!==view.id||!img.width||!img.height)continue;
+        const dScore=jb.span/Math.min(img.width,img.height);
+        if(dScore>=detailScore)continue;
+        const p=projectionFor(img,jb,view);
+        if(p.w>=width*.2&&p.h>=height*.2&&p.x<width&&p.y<height&&p.x+p.w>0&&p.y+p.h>0){
+          detailScore=dScore;detailImg=img;detailJob=jb;
         }
+      }
+      const previewBacking=moving||Boolean(job.preview);
+      if(delivered&&lastDrawn&&shown&&shown.id===view.id&&shown.span===view.span&&
+         shown.cx===view.cx&&shown.cy===view.cy&&shown.fx===view.fx&&shown.fy===view.fy&&
+         lastDrawn.job===job&&lastDrawn.detailJob===detailJob&&lastDrawn.previewBacking===previewBacking){
         return;
       }
-      image=best.image;job=best.job;
+      sizeField(previewBacking);
+      if(exact)ctx.drawImage(cache,0,0,width,height);
+      else project(image,job);
+      if(detailImg)project(detailImg,detailJob);
+      lastDrawn={job,detailJob,previewBacking};
+      setShown(view,request);
+      return;
     }
-    const keep=sharperThan(job)&&covers(spare,sharp);
-    sizeField(!keep&&Boolean(job.preview));
-    if(keep)project(spare,sharp);
-    else if(exact)ctx.drawImage(cache,0,0,width,height);
-    else project(image,job);
+    if(!delivered||!cached||cached.id!==view.id)return;
+    const clamped=clampedView(cached);
+    if(!clamped)return;
+    sizeField(moving||Boolean(cached.preview));
+    project(cache,cached,clamped);
+    lastDrawn=null;
+    setShown(clamped,cached.request||0);
   }
   // Keep the previous plate visible until the worker delivers the next one.
   let lastPlate, fading;
@@ -1530,13 +1669,16 @@ KX.astral=(()=>{
     };
   }
   function display(job,result){
-    rememberWider(job);
+    snapshotCache();
+    if(cached&&cached.id===job.id)rememberOverview(cache,cached);
     retainSharp(job);
     if(cache.width!==job.w||cache.height!==job.h){
       cache.width=job.w;cache.height=job.h;
     }
     cacheCtx.putImageData(new ImageData(result,job.w,job.h),0,0);
-    cached=job;cachedInField=false;showCache(true);
+    cached=job;cachedInField=false;
+    if(!job.preview)rememberOverview(cache,job);
+    showCache(true);
   }
   const cpuCost={id:null,deep:false,prevRate:0,prevZoom:1,fullRate:0,fullZoom:1};
   function recordCPUCost(job,elapsed){
@@ -1565,6 +1707,21 @@ KX.astral=(()=>{
     const {x,y,w,h}=projection(spare,sharp);
     return x<=1&&y<=1&&x+w>=width-1&&y+h>=height-1;
   }
+  function predictView(factor){
+    const d=Math.min(width,height);
+    const ox=focusX-width/2,oy=focusY-height/2;
+    const shiftX=-ox*(factor-1)*view.span/d;
+    const shiftY=-oy*(factor-1)*view.span/d;
+    const out={...view,span:view.span*factor,zoom:Math.max(minZoom,view.zoom/factor)};
+    if(view.fx!==undefined&&Number.isFinite(shiftX*S448)&&Number.isFinite(shiftY*S448)){
+      out.fx=view.fx+BigInt(Math.round(shiftX*S448));
+      out.fy=view.fy+BigInt(Math.round(shiftY*S448));
+      out.cx=Number(out.fx)/S448;out.cy=Number(out.fy)/S448;
+    }else{
+      out.cx=view.cx+shiftX;out.cy=view.cy+shiftY;
+    }
+    return out;
+  }
   function makeCPUJob(preview,req){
     const fullMax=lowEnd?1400000:2350000;
     let budget=preview?(worker?previewBudget:18000):worker?fullMax:850000;
@@ -1572,13 +1729,41 @@ KX.astral=(()=>{
       if(preview)budget=deepBudget;
       else if(!worker)budget=Math.min(36000,deepBudget*4);
     }
-    // Render past the viewport while zooming out so the next wheel event
-    // can crop a real image immediately. Keep the final pass unmodified.
-    const margin=preview&&moving&&zoomOut>1?Math.min(2,1+2*(zoomOut-1)):1;
-    if(margin>1)budget=Math.min(budget,view.fx!==undefined?12000:45000);
+    let jobView=view;
+    // Render directionally past the viewport while zooming out so off-center
+    // bursts stay covered immediately. Keep the final pass unmodified.
+    if(preview&&moving&&zoomRate>.02){
+      const maxToMin=Math.max(1,(view.zoom/minZoom)*1.1);
+      const ahead=predictView(Math.min(maxToMin,Math.exp(zoomRate*1.5)));
+      const coveredAhead=Boolean(bestCovering(ahead));
+      const lookFrames=Math.min(5,Math.max(1.5,lastPreviewMs/16.67+1.5));
+      const margin=coveredAhead
+        ?Math.min(2.2,maxToMin,Math.max(1.35,Math.exp(zoomRate*1.5)))
+        :Math.min(4.2,maxToMin,Math.max(1.8,Math.exp(zoomRate*lookFrames)*1.12));
+      if(margin>1.02){
+        const shifted=predictView(margin);
+        jobView={...shifted,span:shifted.span*1.08};
+        budget=Math.min(budget,coveredAhead
+          ?(view.fx!==undefined?14000:48000)
+          :(view.fx!==undefined?10000:28000));
+      }
+    }
     const maxDpr=lowEnd?1.5:2;
     const ratio=Math.min(maxDpr,devicePixelRatio,Math.sqrt(budget/(width*height)));
-    return {...view,span:view.span*margin,preview,request:req,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
+    let w,h;
+    if(preview){
+      if(width>=height){
+        h=Math.max(1,Math.round(height*ratio));
+        w=Math.max(1,Math.ceil(h*width/height));
+      }else{
+        w=Math.max(1,Math.round(width*ratio));
+        h=Math.max(1,Math.ceil(w*height/width));
+      }
+    }else{
+      w=Math.max(1,Math.round(width*ratio));
+      h=Math.max(1,Math.round(height*ratio));
+    }
+    return {...jobView,preview,request:req,w,h};
   }
   // Insert a fast intermediate pass before costly multi-megapixel CPU renders.
   function makeProgressiveJob(fullJob){
@@ -1632,19 +1817,24 @@ KX.astral=(()=>{
   function complete(job,result,ms){
     inFlight=null;
     if(!sky.open)return;
-    const elapsed=ms>0?ms:job.started?Math.max(1,performance.now()-job.started):0;
+    const wall=job.started?Math.max(1,performance.now()-job.started):0;
+    const elapsed=ms>0?ms:wall;
     if(!job.stage)recordCPUCost(job,elapsed);
+    if(job.preview&&!job.stage&&wall>0){
+      lastPreviewMs=lastPreviewMs*.4+Math.min(120,wall)*.6;
+    }
     // Keep expensive deep frames from changing normal preview resolution.
     if(job.preview && !job.stage && job.fx!==undefined){
-      const dt=ms||Math.max(1,performance.now()-job.started);
-      deepBudget=Math.max(1024,Math.min(worker?36000:8000,job.w*job.h*Math.min(1.5,40/dt)));
+      const dt=ms||Math.max(1,wall);
+      deepBudget=Math.max(1024,Math.min(worker?32000:8000,job.w*job.h*Math.min(1.5,24/dt)));
     }else if(job.preview && !job.stage && worker){
-      const dt=ms>0?ms:Math.max(1,performance.now()-job.started);
-      const target=Math.max(18000,Math.min(130000,job.w*job.h*Math.min(1.5,40/dt)));
+      const dt=ms>0?ms:Math.max(1,wall);
+      const target=Math.max(18000,Math.min(96000,job.w*job.h*Math.min(1.5,20/dt)));
       previewBudget=previewBudget*0.35+target*0.65;
     }
-    // Reproject completed previews even when fingers have moved since dispatch.
-    if(job.id===view.id && (job.request===request || (job.preview && moving && queued))){
+    // Reproject completed previews unless superseded by a newer frame (e.g. GPU).
+    const fresh=!cached||cached.id!==job.id||job.request>=(cached.request||0);
+    if(job.id===view.id && (job.request===request || (job.preview && moving && fresh))){
       display(job,result);
       fadePrevious();
       if(job.request===request&&!paused)lightPoints(job,result);
@@ -1676,22 +1866,47 @@ KX.astral=(()=>{
   }
   function drawGPU(preview){
     if(!KX.fieldGPU||view.fx!==undefined)return false;
+    const budget=preview?gpuPreviewBudget:2350000;
     const ratio=Math.min(preview?1:2,devicePixelRatio,
-      Math.sqrt((preview?420000:2350000)/(width*height)));
-    const job={...view,preview,request,w:Math.round(width*ratio),h:Math.round(height*ratio)};
+      Math.sqrt(budget/(width*height)));
+    const job={...view,preview,request,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
+    if(KX.fieldGPU.canRender&&!KX.fieldGPU.canRender(job))return false;
+    const keep=preview&&sharperThan(job)&&covers(spare,sharp);
+    if(keep&&KX.fieldGPU.canRender){
+      if(cached&&cached.id===job.id)rememberOverview(cachedInField?field:cache,cached);
+      retainSharp(job);
+      sizeField(moving||preview);
+      project(spare,sharp);
+      lastDrawn=null;
+      setShown(view,request);
+      cached=job;cachedInField=true;fadePrevious();
+      return true;
+    }
+    const t0=preview?performance.now():0;
     const source=KX.fieldGPU.render(job,fieldPalette(view.id));
     if(!source)return false;
+    if(cached&&cached.id===job.id)rememberOverview(cachedInField?field:cache,cached);
     retainSharp(job);
-    const keep=preview&&sharperThan(job)&&covers(spare,sharp);
-    sizeField(preview&&!keep,job.w,job.h);
+    sizeField(moving||preview);
     if(keep)project(spare,sharp);
     else ctx.drawImage(source,0,0,width,height);
+    if(preview){
+      const dt=Math.max(1,performance.now()-t0);
+      if(dt>12||gpuPreviewBudget<420000){
+        const target=Math.max(24000,Math.min(420000,job.w*job.h*Math.min(1.5,10/dt)));
+        gpuPreviewBudget=gpuPreviewBudget*.35+target*.65;
+      }
+    }
+    if(!keep)rememberOverview(field,job);
+    lastDrawn=null;
+    setShown(view,request);
     cached=job;cachedInField=true;fadePrevious();
     if(!preview&&!paused)scheduleGlints(request);
     return true;
   }
   function draw(preview=true,fullIfGPU=false){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
+    viewDirty=false;
     if(preview||fullIfGPU)request++;
     if(fullIfGPU && drawGPU(false)){
       queued=null;
@@ -1732,8 +1947,8 @@ KX.astral=(()=>{
   function change(next){
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
-    zoomOut=1;overviews.length=0;
-    previewBudget=36000;deepBudget=8000;
+    overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
+    previewBudget=36000;deepBudget=8000;gpuPreviewBudget=Math.min(420000,Math.max(120000,gpuPreviewBudget*1.5));lastPreviewMs=16;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
     const [id,title,cx,cy,span]=windows[idx];
@@ -1780,7 +1995,7 @@ KX.astral=(()=>{
     // Fill the opening reveal while the worker or GPU starts on the default Ink view.
     if(!cached && id==='dendrite' && !previousView){
       const ratio=Math.sqrt(8000/(width*height));
-      const first={...view,preview:true,w:Math.round(width*ratio),h:Math.round(height*ratio)};
+      const first={...view,preview:true,request:0,w:Math.round(width*ratio),h:Math.round(height*ratio)};
       display(first,renderJob(first));
     }
     paint();
@@ -1986,7 +2201,7 @@ KX.astral=(()=>{
       else smallTeal.push(s);
     }
     if(view){
-      glints=[];resetEdges();if(!draw())showCache();paint();
+      shown=null;lastDrawn=null;glints=[];resetEdges();if(!draw())showCache();paint();
     }
   }
 
@@ -1996,8 +2211,10 @@ KX.astral=(()=>{
   function updateView(x,y,dx,dy,zoom){
     glints=[];
     const geometry=view.id==='tree'||view.id==='sierpinski'||view.id==='fern';
-    zoomOut=view.zoom/zoom;
     const size=view.span*view.zoom/zoom;
+    focusX=x;focusY=y;
+    frameLogZoom+=Math.log(size/view.span);
+    viewDirty=true;
     const d=Math.min(width,height);
     const mx=((x-width/2)*(view.span-size)-dx*view.span)/d;
     const my=((y-height/2)*(view.span-size)-dy*view.span)/d;
@@ -2019,6 +2236,18 @@ KX.astral=(()=>{
     if(btnIn.disabled!==atMax)btnIn.disabled=atMax;
     if(btnOut.disabled!==atMin)btnOut.disabled=atMin;
   }
+  function updateMotionRate(now){
+    const dt=lastMoveTime?now-lastMoveTime:16.67;
+    lastMoveTime=now;
+    if(dt>120){
+      zoomRate=frameLogZoom;
+    }else{
+      const inst=frameLogZoom/Math.max(.5,Math.min(4,dt/16.67));
+      if((inst>0&&zoomRate<0)||(inst<0&&zoomRate>0))zoomRate=inst;
+      else zoomRate=inst>0?Math.max(zoomRate*.6,inst):zoomRate*.4+inst*.6;
+    }
+    frameLogZoom=0;
+  }
   function renderMove(now){
     moveFrame=null;
     if(stepZoom){
@@ -2030,12 +2259,29 @@ KX.astral=(()=>{
       if(t===1)stepZoom=null;
       else moveFrame=requestAnimationFrame(renderMove);
     }
-    if(!draw())showCache();
+    updateMotionRate(now);
+    if(viewDirty){
+      if(!draw())showCache();
+    }else{
+      showCache();
+    }
   }
   function requestMove(){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
     moving=true;
     moveFrame??=requestAnimationFrame(renderMove);
+    if(worker&&!inFlight&&!stepZoom&&!earlyQueued&&view&&!bestCovering(view)){
+      earlyQueued=true;
+      queueMicrotask(()=>{
+        earlyQueued=false;
+        if(!sky.open||!view||!viewDirty||inFlight||stepZoom)return;
+        if(view.fx===undefined&&KX.fieldGPU?.canRender?.({...view,preview:true,w:width,h:height}))return;
+        if(!bestCovering(view)){
+          updateMotionRate(performance.now());
+          draw(true);
+        }
+      });
+    }
   }
   function move(x,y,dx,dy,factor=1){
     KX.sound(factor===1?'pan':'zoom',factor>1?1.12:.89);
@@ -2157,7 +2403,7 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
-    overviews.length=0;
+    overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
     field.width=overlay.width=spare.width=cache.width=1;glints=[];
