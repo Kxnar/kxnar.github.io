@@ -1422,6 +1422,7 @@ KX.astral=(()=>{
   const overviews=[];
   const maxOverviews=lowEnd?12:24;
   const overviewCap=lowEnd?45000:50000;
+  let panning=false;
   let shown=null,lastDrawn=null,frameLogZoom=0,zoomRate=0,lastMoveTime=0,focusX=0,focusY=0,lastPreviewMs=16,viewDirty=false,earlyQueued=false;
   const S448=2**448;
   function worldDelta(a,b){
@@ -1561,6 +1562,9 @@ KX.astral=(()=>{
       if(!coversTarget(img,job,target))return;
       const res=Math.min(img.width,img.height);
       const score=job.span/res;
+      // A distant overview can be just a handful of texels at the current
+      // scale. Keep the last coherent image until a closer pan preview arrives.
+      if(panning&&moving&&job!==cached&&target.span/score<(target.fx===undefined?96:48))return;
       const adj=job.request===request?score*.92:score;
       if(adj<bestScore){bestScore=adj;bestImg=img;bestJob=job;}
     }
@@ -1618,31 +1622,21 @@ KX.astral=(()=>{
     }
     const best=bestCovering(view);
     if(best){
-      const {image,job,score}=best;
+      const {image,job}=best;
       const exact=image===cache&&job.request===request&&job.span===view.span&&job.cx===view.cx&&job.cy===view.cy&&
         job.fx===view.fx&&job.fy===view.fy;
-      // Composite a strictly sharper inner layer to prevent full-screen blur pops.
-      let detailImg=null,detailJob=null,detailScore=score*.72;
-      for(const [img,jb] of [[spare,sharp],[cache,cached]]){
-        if(!img||!jb||img===image||jb.id!==view.id||!img.width||!img.height)continue;
-        const dScore=jb.span/Math.min(img.width,img.height);
-        if(dScore>=detailScore)continue;
-        const p=projectionFor(img,jb,view);
-        if(p.w>=width*.2&&p.h>=height*.2&&p.x<width&&p.y<height&&p.x+p.w>0&&p.y+p.h>0){
-          detailScore=dScore;detailImg=img;detailJob=jb;
-        }
-      }
+      // Use one covering source per frame. A sharper partial overlay leaves
+      // a moving rectangular edge whenever the two resolutions differ.
       const previewBacking=moving||Boolean(job.preview);
       if(delivered&&lastDrawn&&shown&&shown.id===view.id&&shown.span===view.span&&
          shown.cx===view.cx&&shown.cy===view.cy&&shown.fx===view.fx&&shown.fy===view.fy&&
-         lastDrawn.job===job&&lastDrawn.detailJob===detailJob&&lastDrawn.previewBacking===previewBacking){
+         lastDrawn.job===job&&lastDrawn.previewBacking===previewBacking){
         return;
       }
       sizeField(previewBacking);
       if(exact)ctx.drawImage(cache,0,0,width,height);
       else project(image,job);
-      if(detailImg)project(detailImg,detailJob);
-      lastDrawn={job,detailJob,previewBacking};
+      lastDrawn={job,previewBacking};
       setShown(view,request);
       return;
     }
@@ -1732,7 +1726,12 @@ KX.astral=(()=>{
     let jobView=view;
     // Render directionally past the viewport while zooming out so off-center
     // bursts stay covered immediately. Keep the final pass unmodified.
-    if(preview&&moving&&zoomRate>.02){
+    if(preview&&moving&&panning){
+      // Allow the finger to move in either direction while the worker runs.
+      // Leave the centre, zoom-dependent iteration count and final pass intact.
+      const margin=Math.min(.9,.24+lastPreviewMs*.013);
+      jobView={...view,span:view.span*(1+margin)};
+    }else if(preview&&moving&&zoomRate>.02){
       const maxToMin=Math.max(1,(view.zoom/minZoom)*1.1);
       const ahead=predictView(Math.min(maxToMin,Math.exp(zoomRate*1.5)));
       const coveredAhead=Boolean(bestCovering(ahead));
@@ -1944,10 +1943,10 @@ KX.astral=(()=>{
     if(moving){draw(true);return;}
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
-  function change(next){
+  function change(next,opening=false){
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
-    overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
+    panning=false;overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
     previewBudget=36000;deepBudget=8000;gpuPreviewBudget=Math.min(420000,Math.max(120000,gpuPreviewBudget*1.5));lastPreviewMs=16;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
@@ -1991,24 +1990,27 @@ KX.astral=(()=>{
     btnOut.disabled=false;
     btnIn.disabled=false;
     dust=[];glints=[];sharp=cached=null;cachedInField=false;
-    resetEdges();draw(true,true);
-    // Fill the opening reveal while the worker or GPU starts on the default Ink view.
-    if(!cached && id==='dendrite' && !previousView){
-      const ratio=Math.sqrt(8000/(width*height));
-      const first={...view,preview:true,request:0,w:Math.round(width*ratio),h:Math.round(height*ratio)};
+    if(!opening){
+      resetEdges();
+      draw(true,true);
+    }
+    // Fill the opening reveal cheaply while the transition runs, then sharpen on settle.
+    if(!cached && !previousView){
+      const ratio=Math.sqrt(1800/(width*height));
+      const first={...view,preview:true,request:0,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
       display(first,renderJob(first));
     }
-    paint();
+    if(!opening)paint();
   }
 
   // Recursively fork fine, slightly curved filaments. Store their lengths from
   // the seed so that each fork grows only after its parent has reached it.
   function plant(x,y,direction,size){
-    const lines=Array.from({length:7},()=>[]);
+    const lines=Array.from({length:6},()=>[]);
     let maxWhen=0,minX=x,maxX=x,minY=y,maxY=y;
     function fork(x,y,angle,length,depth,delay){
       const bend=(Math.random()-.5)*.84;
-      const pieces=5;
+      const pieces=4;
       for(let i=0;i<pieces;i++){
         angle+=bend/pieces;
         const x1=x+Math.cos(angle)*length/pieces,y1=y+Math.sin(angle)*length/pieces;
@@ -2025,7 +2027,7 @@ KX.astral=(()=>{
         fork(x,y,angle-.22-Math.random()*.69,length*.71,depth-1,step);
       }
     }
-    fork(x,y,direction,size,6,0);
+    fork(x,y,direction,size,5,0);
     return {x,y,lines,size,maxWhen,bounds:{minX:minX-8,minY:minY-8,maxX:maxX+8,maxY:maxY+8},baked:null,born:time-(paused?2500:0)};
   }
   function resetEdges(){
@@ -2052,7 +2054,7 @@ KX.astral=(()=>{
         brush.moveTo(s.x,s.y);brush.lineTo(s.x1,s.y1);
       }
       brush.stroke();
-      for(let i=4;i<segments.length;i+=5){
+      for(let i=3;i<segments.length;i+=4){
         const s=segments[i], distance=head-s.when;
         if(distance>=0 && (!d||distance<10))star(s.x1,s.y1,distance<10?5:2,fade*.92,brush);
       }
@@ -2107,28 +2109,26 @@ KX.astral=(()=>{
     const scene=preview.getBoundingClientRect();
     const x=rect.left-scene.left, y=rect.top-scene.top+rect.height/2;
     if(!scene.width||!scene.height||!rect.width)return;
-    const scale=Math.min(lowEnd?1:1.5,devicePixelRatio);
-    preview.width=Math.round(scene.width*scale);preview.height=Math.round(scene.height*scale);
+    preview.width=Math.round(scene.width);preview.height=Math.round(scene.height);
     const brush=preview.getContext('2d');
-    brush.scale(scale,scale);
-    const len=Math.min(scene.height,scene.width)*.127;
+    const len=Math.min(scene.height,scene.width)*.12;
     const roots=[plant(x,y,2.38,len),plant(x,y,3.86,len)];
     cancelAnimationFrame(previewFrame);
     const start=performance.now();
     let prevDraw=0;
     function grow(now){
       const age=now-start;
-      if(age>3200){
+      if(age>2000){
         preview.style.opacity=0;
         preview.width=preview.height=1;
         return;
       }
       previewFrame=requestAnimationFrame(grow);
-      if(now-prevDraw<28)return;
+      if(now-prevDraw<45)return;
       prevDraw=now;
       brush.clearRect(0,0,scene.width,scene.height);
-      preview.style.opacity=Math.min(1,(3200-age)/800);
-      for(const root of roots)filaments(brush,root,age*1.5,false);
+      preview.style.opacity=Math.min(1,(2000-age)/600);
+      for(const root of roots)filaments(brush,root,age*1.6,false);
     }
     previewFrame=requestAnimationFrame(grow);
   }
@@ -2171,8 +2171,8 @@ KX.astral=(()=>{
   function animate(now){
     if(paused||!sky.open||document.hidden)return;
     // Keep the stars still while the lens is moving over them.
-    if(!moving && !passage.length && now-previous>=32){
-      time+=Math.min(50,now-previous);previous=now;paint();
+    if(!moving && !passage.length && now-previous>=50){
+      time+=Math.min(60,now-previous);previous=now;paint();
     }
     frame=requestAnimationFrame(animate);
   }
@@ -2192,7 +2192,7 @@ KX.astral=(()=>{
   function resize(){
     if(!sky.open)return;
     const w=sky.clientWidth,h=sky.clientHeight;
-    const dpi=Math.min(lowEnd?1.25:1.5,devicePixelRatio,Math.sqrt((lowEnd?1200000:2200000)/(w*h)));
+    const dpi=Math.min(1.25,devicePixelRatio,Math.sqrt(1100000/(w*h)));
     const ow=Math.round(w*dpi),oh=Math.round(h*dpi);
     if(view&&w===width&&h===height&&overlay.width===ow&&overlay.height===oh)return;
     if(passage.length)settle();
@@ -2201,7 +2201,7 @@ KX.astral=(()=>{
     overlay.width=ow;overlay.height=oh;
     g.scale(dpi,dpi);
     smallGold=[];smallTeal=[];bigStars=[];
-    const count=Math.floor(Math.min(lowEnd?450:900,width*height/(lowEnd?1600:1050)));
+    const count=Math.floor(Math.min(lowEnd?220:380,width*height/2400));
     for(let i=0;i<count;i++){
       const s={x:Math.random()*width,y:Math.random()*height,speed:.55+Math.random()*1.8,phase:Math.random()*tau,
         r:i%23?Math.random()*1.45+.38:Math.random()*5+2};
@@ -2221,6 +2221,7 @@ KX.astral=(()=>{
     glints=[];
     const geometry=view.id==='tree'||view.id==='sierpinski'||view.id==='fern';
     const size=view.span*view.zoom/zoom;
+    panning=zoom===view.zoom&&(dx!==0||dy!==0);
     focusX=x;focusY=y;
     frameLogZoom+=Math.log(size/view.span);
     viewDirty=true;
@@ -2345,8 +2346,7 @@ KX.astral=(()=>{
   $('#sky-motion').onclick=()=>motion(!paused);
   $('#prev-plate').onclick=()=>change(idx-1);
   $('#next-plate').onclick=()=>change(idx+1);
-  // The same path drives the cutout and the engraved rim. Sample it once,
-  // leaving playback (including a mid-flight reversal) to the browser.
+  // Compositor-only aperture reveal (transform + opacity, no per-frame full-screen clip-path).
   function transit(out){
     KX.sound('sweep');
     closing=out;
@@ -2357,58 +2357,26 @@ KX.astral=(()=>{
     }
     sky.classList.add('sky-transit');
     const crystal=$('.crystal');
-    const glass=crystal.getClientRects().length>0;
-    const rect=(glass?crystal:source)?.getBoundingClientRect();
-    const radius=glass?rect.width/2:0;
-    const dx=rect?.width?rect.left+rect.width/2-width/2:0;
-    const dy=rect?.height?rect.top+rect.height/2-height/2:0;
-    const size=Math.min(width,height),edge=Math.hypot(width,height)/2+2;
-    const ease=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
-    const dome=$('.sky-glass');
-    const iris=[],dial=[],flare=[],lens=[],reflection=[];
-    const initial=glass?radius*2/size:.32;
-    // A spark leaves the illustrated star and strikes the glass before
-    // the aperture opens. Escaping mid-flight unwinds this path too.
-    const star=glass && source?.closest('.minor') && source.querySelector('img').getBoundingClientRect();
-    for(let i=0;i<=40;i++){
-      const phase=i/40;
-      const t=star?Math.max(0,(phase-.15)/.85):phase;
-      const travel=1-ease((t-.09)/.42);
-      const x=dx*travel,y=dy*travel;
-      const pose=(angle,scale)=>`translate(${x}px,${y}px) rotate(${angle}deg) scale(${scale})`;
-      const bloom=ease((t-.06)/.55),sweep=ease((t-.43)/.47);
-      const r=radius+(size*.28-radius)*bloom+(edge-size*.28)*sweep;
-      iris.push({clipPath:`circle(${r}px at ${width/2+x}px ${height/2+y}px)`});
-      // The rim in astrolabe.svg has a radius of 240 on a 600px face.
-      dial.push({transform:pose(bloom*65+sweep*35,r/240),
-        opacity:1-ease((t-.67)/.22)});
-      if(star && phase<.2){
-        const f=ease(phase/.2);
-        const sx=star.left+star.width*.5-width/2,sy=star.top+star.height*.16-height/2;
-        const tx=sx+(dx-sx)*f,ty=sy+(dy-sy)*f-Math.sin(Math.PI*f)*star.height*.46;
-        flare.push({transform:`translate(${tx}px,${ty}px) rotate(${f*135}deg) scale(${(.08+f*.17)*size/900})`,opacity:ease(phase/.045)});
-      }else{
-        const flash=ease(t/.14);
-        flare.push({transform:pose(bloom*90+(star?135:0),flash*size/1250),
-          opacity:flash*(1-ease((t-.14)/.28))});
-      }
-      // Let the glass and brass foot dissolve as the field fills the window.
-      reflection.push({transform:pose(0,r/200),opacity:1-ease((t-.42)/.15)});
-      const zoom=ease(t/.56),scale=initial+(1.05-initial)*zoom-.05*ease((t-.56)/.44);
-      lens.push({transform:pose((glass?-28:-18)*(1-zoom),scale)});
-    }
+    const rect=(crystal.getClientRects().length?crystal:source)?.getBoundingClientRect();
+    const dx=rect?.width?(rect.left+rect.width/2-width/2)*.18:0;
+    const dy=rect?.height?(rect.top+rect.height/2-height/2)*.18:0;
+    const ease='cubic-bezier(.24,.04,.18,1)';
+    const duration=out?320:420;
     const play=(target,frames)=>passage.push(target.animate(frames,{
-      duration:out?1080:1380,direction:out?'reverse':'normal',fill:'both'
+      duration,direction:out?'reverse':'normal',fill:'both',easing:ease
     }));
-    play($('.sky-window'),iris);
-    play($('.sky-dial'),dial);
-    play($('.sky-flare'),flare);
-    play($('.sky-image'),lens);
-    if(dome.offsetWidth)play(dome,reflection);
-    play($('.sky-dusk'),[{opacity:0},{opacity:.78,offset:.56},{opacity:1}]);
-    for(const [selector,from,start] of [['.sky-top','0 -18px',.59],['.sky-zoom','18px 0',.63],['.sky-bottom','0 24px',.66]]){
-      play($(selector),[{opacity:0,translate:from},{opacity:0,translate:from,offset:start,easing:'ease-out'},
-        {opacity:1,translate:'0 0'}]);
+    play($('.sky-window'),[
+      {opacity:0,transform:`translate(${dx}px,${dy}px) scale(.92)`},
+      {opacity:1,transform:'none'}
+    ]);
+    play($('.sky-dial'),[
+      {opacity:0,transform:`translate(${dx}px,${dy}px) rotate(-24deg) scale(.62)`},
+      {offset:.45,opacity:.72,transform:'rotate(4deg) scale(1.02)'},
+      {opacity:0,transform:'rotate(22deg) scale(1.16)'}
+    ]);
+    play($('.sky-dusk'),[{opacity:0},{opacity:1}]);
+    for(const selector of ['.sky-top','.sky-zoom','.sky-bottom']){
+      play($(selector),[{opacity:0},{offset:.45,opacity:0},{opacity:1}]);
     }
     passage[0].onfinish=settle;
   }
@@ -2418,6 +2386,12 @@ KX.astral=(()=>{
     passage.length=0;
     if(!closing){
       $('#tendrils').style.opacity=0;
+      if(view){
+        startWasm();
+        KX.fieldGPU?.start(onGPUReady);
+        if(!cached||cached.preview)draw(true,true);
+        if(!edges.length){resetEdges();paint();}
+      }
       return;
     }
     sky.close();
@@ -2430,7 +2404,7 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
-    overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
+    panning=false;overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
     field.width=overlay.width=spare.width=cache.width=1;glints=[];
@@ -2456,10 +2430,8 @@ KX.astral=(()=>{
     cancelAnimationFrame(previewFrame);
     document.documentElement.classList.add('astral-open');
     sky.showModal();
-    startWasm();
-    KX.fieldGPU?.start(onGPUReady);
     motion(reduced.matches);resize();
-    change(Math.max(0,windows.findIndex(w=>w[0]===id)));
+    change(Math.max(0,windows.findIndex(w=>w[0]===id)),true);
     transit(false);
   }
   $('#sky-return').onclick=leave;

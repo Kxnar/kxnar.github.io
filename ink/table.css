@@ -16,15 +16,14 @@
 .cloth {
   position:absolute;inset:var(--hand-height) 2% 2%;rotate:-.28deg;
   border-radius:9px;outline:1px dashed #d3a766ad;outline-offset:-7px;
-  background:var(--grain),radial-gradient(ellipse at 24% 8%,#354458 0%,#172f46 37%,#0e1e34 71%,#090f1d);
-  background-blend-mode:soft-light,normal;
-  box-shadow:inset 0 2px 2px #efd5a262,inset 0 -3px 3px #060b13,0 2px #060d1c,2px 5px 6px #090305cf,6px 12px 24px #11030285;
+  background:radial-gradient(ellipse at 24% 8%,#354458 0%,#172f46 37%,#0e1e34 71%,#090f1d);
+  box-shadow:inset 0 2px 2px #efd5a262,inset 0 -3px 3px #060b13,2px 6px 14px #090305aa;
 }
 .cloth::before,.cloth::after {content:"";position:absolute;inset:0;border-radius:inherit}
-.cloth::before {background:url(paper.webp) center/cover;mix-blend-mode:soft-light;opacity:.35}
+.cloth::before {background:url(paper.webp) center/cover;opacity:.08}
 .cloth::after {
   background:url(celestial.svg) center 32% / min(82vw,126dvh) auto no-repeat;
-  opacity:.24;mask-image:linear-gradient(100deg,#000c,#0008 50%,#0001 80%);
+  opacity:.18;
 }
 .reading .scroll {justify-self:center;width:100%}
 #arcana:not([data-card=home]) #reveal-sky {display:none}
@@ -38,19 +37,14 @@
 }
 .candles i {
   position:absolute;width:min(7.3vw,12dvh,158px);aspect-ratio:1.15;left:0;top:33%;
-  border-radius:50%;background:var(--grain),radial-gradient(ellipse,#281407 40%,#72411f 57%,#d29745 63%,#3e2310 66%,#f4ca75 69%,#402111 71%);
-  background-blend-mode:soft-light,normal;
-  box-shadow:inset 0 -4px 5px #281205,0 1px 1px #cf9753,0 4px 3px #190904,5px 12px 14px #260d01bd;
+  border-radius:50%;background:radial-gradient(ellipse,#281407 40%,#72411f 57%,#d29745 63%,#3e2310 66%,#f4ca75 69%,#402111 71%);
+  box-shadow:inset 0 -4px 5px #281205,0 4px 8px #190904aa;
 }
 .candles i+i {width:min(5.3vw,8dvh,124px);left:45%;top:47%}
 .candles i::before {
   content:"";position:absolute;left:17%;right:17%;bottom:18%;height:110%;border-radius:50% / 26%;
   background:radial-gradient(ellipse 53% 26% at 50% 23%,#fffdd2 2%,#ffcb60 37%,#f59c3d 55%,#ffea8f 78%,#fce0a6 92%,transparent 97%),
-    radial-gradient(ellipse 4% 26% at 23% 43%,#ffdaa3 75%,#a06c3f 87%,transparent),
-    radial-gradient(ellipse 5% 16% at 31% 40%,#ffcd84 70%,#cd9655 79%,transparent),
-    radial-gradient(ellipse 3% 15% at 90% 40%,#ffcb77 71%,#8e572c 86%,transparent),
-    var(--grain),linear-gradient(90deg,#713c20,#d39658 14%,#fbcb85 46%,#c68d52 76%,#7d4b2d);
-  background-blend-mode:normal,normal,normal,normal,soft-light,normal;
+    linear-gradient(90deg,#713c20,#d39658 14%,#fbcb85 46%,#c68d52 76%,#7d4b2d);
   box-shadow:inset 0 0 4px #ffc35e,3px 5px 6px #1709017a;
 }
 .candles i+i::before {height:86%}
@@ -58,7 +52,7 @@
   content:"";position:absolute;width:18%;height:50%;left:41%;bottom:100%;
   border-radius:90% 24% 63% 50% / 79% 68% 36% 24%;transform-origin:50% 96%;
   background:radial-gradient(ellipse at 50% 100%,#cb672b 1%,#ffffdf 24%,#fff095 67%,#ffab38);
-  box-shadow:0 0 4px 2px #ffbe39,0 0 10px 6px #ffaa27cb,0 0 27px 14px #ffb43975,0 0 65px 24px #ff8a104d;
+  box-shadow:0 0 6px 2px #ffbe39,0 0 18px 6px #ff9c2466;
 }
 .candles i+i::after {bottom:81%;scale:-1 1}
 
@@ -80,21 +74,21 @@
 #arcana .minor img,#arcana .works img,.work-fan img {
   display:block;width:100%;height:100%;object-fit:fill;
   border-radius:4.2% / 2.4%;rotate:var(--tilt);outline:1px solid #624323aa;outline-offset:-1px;
-  box-shadow:0 1px #dbc196,0 2px 0 #967348,0 4px 4px #050710e0,2px 13px 16px #020611a8,0 0 32px #090f1e63;
-  filter:sepia(.26) saturate(.9) brightness(.96);
+  box-shadow:0 2px 0 #8f6d43,0 6px 12px #030610b0;
+  filter:none;
 }
 #arcana .minor img {
   height:var(--major-height);width:auto;aspect-ratio:.58;
-  filter:saturate(.72) sepia(.28) brightness(.88);--tilt:0deg;
+  --tilt:0deg;
 }
 #arcana .minor a:nth-child(1) img {--tilt:-8deg}
 #arcana .minor a:nth-child(2) img {--tilt:-4deg}
 #arcana .minor a:nth-child(4) img {--tilt:4deg}
 #arcana .minor a:nth-child(5) img {--tilt:8deg}
 #arcana .minor a:is(:hover,:focus-visible,[aria-current]) img {
-  filter:none;translate:0 -4%;rotate:0deg;
+  translate:0 -4%;rotate:0deg;
   outline:1px solid #f8d284;outline-offset:3px;
-  box-shadow:0 4px 6px #030913,0 12px 16px #040814ae,0 0 24px #f6b8555e;
+  box-shadow:0 4px 10px #030913,0 0 16px #f6b85555;
 }
 #arcana .minor a[aria-current] strong::before,#arcana .minor a[aria-current] strong::after {
   content:"✦";margin-inline:.29em;font-size:.7em;
@@ -104,22 +98,19 @@
 .crystal {
   width:var(--diameter);aspect-ratio:1;display:grid;position:relative;isolation:isolate;
   background:#152637;border-radius:50%;
-  box-shadow:0 8px 9px #020611de,0 0 2px 1px #f8dfbd,0 0 23px #66d5f551,0 0 60px #79aeed30;
+  box-shadow:0 6px 12px #020611cc,0 0 2px 1px #f8dfbd,0 0 20px #66d5f544;
 }
 .scry {
   --diameter:min(8.6vw,12.2dvh,172px);
-  filter:drop-shadow(2px 9px 6px #140400b0);
   display:grid;position:absolute;right:10.4%;top:calc(var(--hand-height)*.43);
   translate:50% -50%;isolation:isolate;z-index:1;
 }
 html.astral-open .scry {opacity:0}
 [data-design=ink] .sky-glass {
-  display:block;
-  position:absolute;left:50%;top:50%;width:400px;height:400px;margin:-200px;
-  border-radius:50%;opacity:0;z-index:2;pointer-events:none;
+  display:none;
 }
 .crystal canvas {
-  width:100%;height:100%;border-radius:50%;filter:saturate(.78) brightness(1.3);rotate:-28deg;
+  width:100%;height:100%;border-radius:50%;rotate:-28deg;
 }
 .scry::before {
   content:"";position:absolute;top:0;left:50%;translate:-50% -19%;width:calc(var(--diameter)*1.61);
@@ -134,12 +125,11 @@ html.astral-open .scry {opacity:0}
 }
 .crystal::after,.sky-glass::after {
   content:"";position:absolute;inset:88% 10% -21%;z-index:2;
-  background:var(--grain),linear-gradient(90deg,#0c0c1ac9,#bf964855 23%,#ffedb880 30%,#86633377 49%,#36220bbb 68%,#fae9b64d 90%,#1f120cd4),linear-gradient(#1d1713,#ffdf98 10%,#997134 18%,#362214 25%,#ffd995 31%,#6a4825 38%,
+  background:linear-gradient(90deg,#0c0c1ac9,#bf964855 23%,#ffedb880 30%,#86633377 49%,#36220bbb 68%,#fae9b64d 90%,#1f120cd4),linear-gradient(#1d1713,#ffdf98 10%,#997134 18%,#362214 25%,#ffd995 31%,#6a4825 38%,
     #261a0c 52%,#f3c881 65%,#906133 75%,#352618 80%,#f6d593 88%,#4c321e 94%);
-  background-blend-mode:soft-light,normal,normal;
   clip-path:polygon(0 0,100% 0,96% 19%,82% 30%,77% 51%,86% 64%,95% 70%,100% 90%,93% 100%,7% 100%,0 90%,5% 70%,14% 64%,23% 51%,18% 30%,4% 19%);
 }
-.scry:is(:hover,:focus-visible) .crystal {filter:brightness(1.22);scale:1.07}
+.scry:is(:hover,:focus-visible) .crystal {scale:1.06}
 
 /* The hand and the Home link replace the duplicate navigation on paper. */
 .reading .folio-top {display:none}
@@ -151,7 +141,7 @@ html.astral-open .scry {opacity:0}
 #arcana .leaf :is(.biography,.college,.writing) h2 {
   font-size:clamp(31px,min(3.85vw,6dvh),60px);
 }
-.reading .leaf:not(:has(.workshop:not([hidden]))) {font-size:clamp(16px,min(1.24vw,2.2dvh),21px)}
+#arcana:not([data-card=projects]) .reading .leaf {font-size:clamp(16px,min(1.24vw,2.2dvh),21px)}
 .reading .seal {width:min(4.3em,8.7dvh)}
 
 @media(max-height:850px) {
@@ -161,13 +151,13 @@ html.astral-open .scry {opacity:0}
   .reading #society-toggle {margin-top:.36em}
   .reading .turn {padding:0}
   .reading .college-info {margin-bottom:.3em}
-  .reading .leaf:has(.college:not([hidden])) {padding-block:.6em}
+  #arcana[data-card=academics] .reading .leaf {padding-block:.6em}
   .reading .tutorials {line-height:1.32}
 }
 
 /* All fourteen works stay on the cloth. The adjacent reading has a fixed
    measure and its own vertical space, even as the project title changes. */
-.reading:has(.workshop:not([hidden])) {
+#arcana[data-card=projects] .reading {
   .scroll {max-width:2040px}
   .scroll::before {display:none}
   .folio {
@@ -175,7 +165,7 @@ html.astral-open .scry {opacity:0}
     --fg:#f0e5d3;--bright:#fff0ce;--brass:#c59e64;--accent:#f4cc8a;--hover:#fff2c6;--rule:#bf985e85;
   }
 }
-#arcana .leaf:has(.workshop:not([hidden])) {
+#arcana[data-card=projects] .leaf {
   margin:0;padding:0;overflow:visible;contain:none;
 }
 .leaf .workshop {
@@ -198,15 +188,15 @@ html.astral-open .scry {opacity:0}
 #arcana .works a img {
   height:var(--minor-height);width:auto;aspect-ratio:300/518;
   mix-blend-mode:normal;border:none;--tilt:-2deg;
-  filter:sepia(.24) saturate(.94) brightness(.92);
+  filter:none;
 }
 #arcana .works a:nth-child(even) img {--tilt:1.6deg}
 #arcana .works a:nth-child(3n) img {--tilt:-.6deg}
 #arcana .works a:nth-child(5n) img {--tilt:2.7deg}
 #arcana .works a:is([aria-current],:focus-visible,:hover) {color:var(--accent)}
 #arcana .works a:is([aria-current],:focus-visible,:hover) img {
-  rotate:0deg;filter:none;translate:0 -4%;
-  box-shadow:0 3px 3px #030913,0 12px 16px #040814ae,0 0 25px #f6b8555e;
+  rotate:0deg;translate:0 -4%;
+  box-shadow:0 3px 10px #030913,0 0 16px #f6b85555;
 }
 #arcana .works a[aria-current] img {outline:1px solid #f8d284;outline-offset:4px}
 #arcana .works a[aria-current] {font-weight:650}
@@ -263,40 +253,41 @@ html.astral-open .scry {opacity:0}
   .reading .visiting {margin-top:.7em}
 }
 @media(prefers-reduced-motion:no-preference) {
-  .crystal {transition:scale .4s var(--float),filter .4s}
-  .minor img,.works img {transition:translate .32s var(--float),rotate .32s var(--float),filter .25s,box-shadow .32s}
-  .to-table {animation:ink-appear .48s ease backwards}
+  .crystal {transition:scale .28s var(--float)}
+  .minor img,.works img {transition:translate .24s var(--float),rotate .24s var(--float)}
+  .to-table {animation:ink-appear .3s ease backwards}
   .reading .leaf .workshop {animation:none}
-  .minor a {animation:table-deal .62s var(--settle) var(--deal) backwards}
-  .minor a:nth-child(1) {--from:200%}
-  .minor a:nth-child(2) {--from:100%}
-  .minor a:nth-child(4) {--from:-100%}
-  .minor a:nth-child(5) {--from:-200%}
+  .minor a {animation:table-deal .36s var(--settle) var(--deal) backwards}
+  .minor a:nth-child(1) {--from:120%}
+  .minor a:nth-child(2) {--from:60%}
+  .minor a:nth-child(4) {--from:-60%}
+  .minor a:nth-child(5) {--from:-120%}
   @keyframes table-deal {
-    from {opacity:0;transform:translate(var(--from,0%),25%) scale(.82)}
+    from {opacity:0;transform:translate(var(--from,0%),18%) scale(.88)}
   }
-  .drawing .tabletop,.drawing .scry {animation:ink-appear .48s ease backwards}
-  .candles i::after {animation:candlelight 2.2s ease-in-out infinite alternate}
+  .drawing .tabletop,.drawing .scry {animation:ink-appear .32s ease backwards}
+  .candles i::after {animation:candlelight 2.6s ease-in-out infinite alternate}
   .candles i+i::after {animation-delay:-1.47s}
+  html.astral-open #arcana .candles i::after,
+  #arcana:is(.drawing,.dealing) .candles i::after {animation-play-state:paused}
   @keyframes candlelight {
-    0%,78% {transform:rotate(3deg)}
-    42% {transform:rotate(-5deg) scaleY(.91)}
-    54% {transform:rotate(-2deg) scaleY(1.06)}
-    100% {transform:rotate(-4deg) scaleY(.96)}
+    0%,78% {transform:rotate(2deg)}
+    42% {transform:rotate(-4deg) scaleY(.93)}
+    100% {transform:rotate(-3deg) scaleY(.97)}
   }
 }
 
 /* The Fool's correspondence. The letter, card and four seals all rest on the mat. */
 #arcana .minor a[href="#profile"] img {
   background:#ebdcbd;padding:calc(var(--major-height)*.021);border-bottom:calc(var(--major-height)*.03) solid #ebdcbd;
-  box-shadow:0 0 0 1px #513923,0 2px #b49967,2px 9px 13px #110400af;
+  box-shadow:0 0 0 1px #513923,0 2px #b49967,2px 7px 11px #110400a0;
 }
-.reading:has(.biography:not([hidden])) {
+#arcana[data-card=profile] .reading {
   .scroll {max-width:1750px}
   .scroll::before {display:none}
   .folio {background:none;mask:none;box-shadow:none}
 }
-#arcana .leaf:has(.biography:not([hidden])) {
+#arcana[data-card=profile] .leaf {
   margin:0;padding:0;contain:none;overflow:visible;
 }
 .leaf .biography {
@@ -309,7 +300,7 @@ html.astral-open .scry {opacity:0}
   content:"";position:absolute;top:44%;left:50%;translate:-50% -50%;
   width:min(33cqw,87cqh);aspect-ratio:1;z-index:-1;
   background:url(celestial.svg) center/contain no-repeat,radial-gradient(closest-side,#f7b96055,transparent);
-  filter:drop-shadow(0 0 5px #ffae4b4d);opacity:.87;
+  opacity:.87;
 }
 #arcana #turn-card .card-faces {
   width:min(16cqw,38cqh,270px);margin:0 auto max(14px,3cqh);
@@ -317,7 +308,7 @@ html.astral-open .scry {opacity:0}
 #turn-card .card-faces img {
   width:100%;height:auto;max-height:none;
   border-radius:4% / 2.3%;padding:3.2% 3.2% 7%;background:#ebdcbd;
-  box-shadow:0 1px #fff4c8,0 3px #8a6942,0 6px 6px #050811b0,3px 15px 28px #02040ac4;
+  box-shadow:0 2px #8a6942,2px 10px 18px #02040ab0;
 }
 #turn-card .card-faces .reverse {height:100%;padding:1.8%;background:#231914}
 #turn-card>span:last-child {
@@ -331,17 +322,16 @@ html.astral-open .scry {opacity:0}
 #turn-card:focus-visible {outline-color:#f3d398}
 .stationery {
   position:relative;isolation:isolate;display:grid;height:min(85cqh,36cqw);
-  filter:drop-shadow(2px 7px 6px #010716ad);
 }
 .stationery::before {
   content:"";position:absolute;inset:1% 0 -1%;z-index:-1;rotate:-3deg;
   background:linear-gradient(148deg,#f4cf9466,#4e251c55),url(paper.webp) center/cover;
-  box-shadow:0 3px 4px #0008,inset 0 0 26px #452c1380;
+  box-shadow:2px 6px 12px #01071699,inset 0 0 20px #452c1366;
 }
 .post {
   position:relative;display:flex;flex-direction:column;justify-content:center;
   padding:4% 8% 3%;background:linear-gradient(177deg,#fff7e280,#f6dfb555),url(paper.webp) center/100% 100%;
-  box-shadow:inset 0 0 24px #7e4f214d;
+  box-shadow:inset 0 0 20px #7e4f2144;
   color:#352218;font:430 clamp(16px,min(1.8cqw,4.45cqh),30px)/1.42 var(--book);
 }
 #arcana .leaf .biography .post h2 {
@@ -352,12 +342,12 @@ html.astral-open .scry {opacity:0}
 .post p+p {margin-top:.65em}
 .postmark {
   position:absolute;display:block;width:min(5.2cqw,13cqh);aspect-ratio:.8;top:6%;right:5%;rotate:8deg;
-  padding:4px;background:#fcf3d5;filter:sepia(.35);
+  padding:4px;background:#fcf3d5;
   outline:2px dashed #f6e9c8;outline-offset:-.5px;
 }
 .postmark::before {
   content:"";display:block;height:100%;background:#6a4837 url(tom-gate.webp) center 6%/cover;
-  background-blend-mode:luminosity;mix-blend-mode:multiply;border:1px solid #734932;
+  opacity:.82;border:1px solid #734932;
 }
 .postmark::after {
   content:"";position:absolute;bottom:2%;right:60%;width:81%;aspect-ratio:1;
@@ -371,7 +361,6 @@ html.astral-open .scry {opacity:0}
 .stationery .plume {
   display:block;position:absolute;transform-origin:5% 96%;right:-4%;bottom:-1%;width:min(9.4cqw,23cqh);
   aspect-ratio:1;background:url(quill.svg) center/contain;pointer-events:none;
-  filter:drop-shadow(2px 5px 3px #3c231b6b);
 }
 .biography .visiting {
   display:grid;justify-self:end;width:90%;gap:min(3.3cqh,1.65cqw);margin:0;
@@ -384,7 +373,7 @@ html.astral-open .scry {opacity:0}
   height:min(15cqh,7.4cqw);
   background:linear-gradient(#ffedc681,#f7deb950),url(paper.webp) center/cover;
   border:1px solid #c6a572;outline:1px solid #8d55278c;outline-offset:-5px;
-  box-shadow:0 2px #9a7141,1px 3px 2px #090b166b,2px 7px 12px #06091480;
+  box-shadow:0 2px #9a7141,2px 6px 10px #06091470;
 }
 .biography .visiting a:nth-child(2) {--angle:-3deg;left:-4%}
 .biography .visiting a:nth-child(3) {--angle:1deg;left:1%}
@@ -393,62 +382,24 @@ html.astral-open .scry {opacity:0}
 .biography .seal svg {width:1.28em;height:1.28em}
 .biography .visiting a:is(:hover,:focus-visible) {
   z-index:2;color:#8f2413;outline:2px solid #9a592a;rotate:0deg;translate:-4% -3%;
-  box-shadow:1px 3px #82512d,0 13px 19px #010510a6;
+  box-shadow:1px 3px #82512d,0 10px 14px #01051099;
 }
 @media(prefers-reduced-motion:no-preference){
-  .biography .visiting a {transition:rotate .28s,translate .28s,box-shadow .28s}
-  .historic::before {transition:rotate 1.2s var(--settle)}
+  .biography .visiting a {transition:rotate .22s,translate .22s}
+  .historic::before {transition:rotate .7s var(--settle)}
   .historic:has([aria-pressed=true])::before {rotate:90deg}
 }
 
-/* Each reading has its own gesture. The card-stage remains transparent
-   to clicks while the live controls behind it change hands. */
+/* Lightweight card accent layer for desktop reading changes. */
 .card-stage[data-to] {
-  overflow:visible;clip-path:inset(-30dvh 0 0);grid-template:minmax(0,1fr) / minmax(0,1fr);
-  container-type:size;
+  overflow:visible;grid-template:minmax(0,1fr) / minmax(0,1fr);
 }
 .card-stage[data-to]>* {grid-area:1/1;pointer-events:none}
 .drawn-card {
-  height:63%;aspect-ratio:.58;position:relative;z-index:3;
-  transform-style:preserve-3d;
+  height:56%;aspect-ratio:.58;position:relative;z-index:3;
 }
-.drawn-card img,.drawn-card::before {
+.drawn-card img {
   position:absolute;inset:0;width:100%;height:100%;border-radius:4% / 2.4%;
-  backface-visibility:hidden;box-shadow:0 2px 1px #b2854e,0 8px 18px #090406a6,0 0 45px #fabc6957;
+  box-shadow:0 2px 1px #b2854e,0 8px 16px #090406a0;
 }
 [data-to=profile] .drawn-card img {background:#ebdcbd;padding:3.2% 3.2% 7%}
-.drawn-card::before,.pillar {
-  background:url(celestial.svg) center/94% auto no-repeat,var(--grain),linear-gradient(33deg,#0c1322,#233950);
-  background-blend-mode:normal,soft-light,normal;
-  border:3px double #f6d594;outline:1px solid #c8a16b;outline-offset:-9px;
-}
-.drawn-card::before {content:"";transform:rotateY(180deg)}
-.lemniscate,.lantern-light,.rising-moon {
-  position:relative;z-index:2;aspect-ratio:1;height:98%;
-  background:radial-gradient(closest-side,#ffecca,#ffc57555 43%,transparent);
-}
-.lemniscate {width:min(84cqw,170cqh);height:auto;aspect-ratio:260/136}
-.lemniscate svg,.lantern-light svg {
-  display:block;width:100%;height:100%;stroke:#ffe2a3;stroke-width:.72;
-  filter:drop-shadow(0 0 3px #ff9c37);
-}
-.lemniscate path,.flourish path {stroke-dasharray:1}
-.pillar {
-  width:29%;height:86%;border-radius:5px;
-  box-shadow:0 12px 28px #050712b0;transform-origin:left center;
-}
-.pillar.left {translate:-50% 0}
-.pillar.right {
-  translate:50% 0;transform-origin:right center;
-  background-color:#eed8af;background-image:url(celestial.svg),var(--grain);
-  background-blend-mode:multiply,soft-light;outline-color:#57371a;
-}
-.rising-moon {height:45%;translate:0 -20%}
-.rising-moon::before {
-  content:"";position:absolute;inset:0;border-radius:50%;
-  box-shadow:inset 0 -9cqh 1px #ffe2a2;filter:drop-shadow(0 0 15px #ffc665);
-}
-.lantern-light {z-index:4;height:72%;background:radial-gradient(closest-side,#fffbe3,#ffdda1b3 17%,#eea33352 42%,transparent)}
-.lantern-light svg {stroke:#fff2ba;stroke-width:.65}
-.lantern-light path {fill:#fff2b82e}
-.lantern-light path:last-child {fill:#fff2b8}

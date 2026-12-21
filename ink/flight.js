@@ -17,7 +17,8 @@
   let dirty={x0:0,y0:0,x1:0,y1:0,valid:false};
   const motes=[];
   const stroke=[];
-  const trailLife=980;
+  const trailLife=720;
+  let tick=0;
   const starCos=new Float64Array(8),starSin=new Float64Array(8);
   for(let j=0;j<8;j++){
     const a=j*Math.PI/4,m=j%2?.25:1;
@@ -54,8 +55,10 @@
     }
     if(writing){
       stroke.push({x,y,now});
-      motes.push({x,y,now,vx:Math.random()*48-24,vy:Math.random()*48+8,
-        r:Math.random()<.2?Math.random()*4+3:Math.random()*1.7+.6,life:900+Math.random()*1000});
+      if((++tick&1)===0){
+        motes.push({x,y,now,vx:Math.random()*44-22,vy:Math.random()*44+8,
+          r:Math.random()<.2?Math.random()*3.5+2.8:Math.random()*1.6+.6,life:700+Math.random()*700});
+      }
     }
     while(stroke.length && now-stroke[0].now>trailLife)stroke.shift();
     let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
@@ -117,8 +120,8 @@
   }
   function glide(now){
     animation=requestAnimationFrame(glide);
-    if(now-previous<16)return;
-    const dt=Math.min(50,now-previous);
+    if(now-previous<33)return;
+    const dt=Math.min(60,now-previous);
     previous=now;
     const t=Math.min(1,elapsed/(innerWidth<720?11800:15600));
     const eased=t-Math.sin(t*Math.PI*2)*.047;
@@ -134,8 +137,7 @@
     const pace=pressed||over||document.activeElement===quill ? 0 : close;
     elapsed+=dt*pace;
     const tilt=(Math.sin(elapsed*.00164)*17+bob*5)*lift;
-    quill.style.translate=(x-home.x)+'px '+(y-home.y)+'px';
-    quill.style.transform='rotate('+tilt+'deg) scale('+scale+')';
+    quill.style.transform=`translate3d(${(x-home.x).toFixed(1)}px,${(y-home.y).toFixed(1)}px,0) rotate(${tilt.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
     dust(x,y,now,pace>.1);
     if(t>=1){
       lap++;
@@ -168,9 +170,8 @@
     }
     started=true;
     dark=document.documentElement.dataset.theme==='dark';
-    const dpi=Math.min(1.5,devicePixelRatio);
-    trail.width=Math.round(innerWidth*dpi);trail.height=Math.round(innerHeight*dpi);
-    ctx.scale(dpi,dpi);
+    trail.width=Math.round(innerWidth);trail.height=Math.round(innerHeight);
+    ctx.setTransform(1,0,0,1,0,0);
     points=course();
     previous=performance.now();elapsed=0;
     quill.classList.add('flying');

@@ -46,32 +46,27 @@ KX.arcana = (() => {
     // Encode the prompt in broken rows that taper into the corner of the frame.
     const bits=Array.from('ssh guest@kxnar',c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('');
     const binary=find('.terminal-bits');
-    const lengths=[20,14,17,9,6,8,4,2,3,1];
+    const lengths=[18,13,15,9,6,5,3];
     const bitsFrag=document.createDocumentFragment();
     lengths.forEach((length,row)=>{
-      const line=element('span');
-      for(let x=0;x<length;x++){
-        const i=(row*23+x)%bits.length;
-        const bit=element('i',bits[i]);
-        bit.style.setProperty('--delay',-((i*17+row)%8)*.75+'s');
-        line.append(bit);
-      }
-      bitsFrag.append(line);
+      const start=(row*23)%bits.length;
+      const chunk=(bits+bits).slice(start,start+length);
+      bitsFrag.append(element('span',chunk));
     });
     binary.append(bitsFrag);
     // These rules and compass markings are drawn at display size, independently of the scans.
     const corner=`<svg viewBox="0 0 104 104" aria-hidden="true">
-      <path pathLength="1" d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
+      <path d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
       <path class="filled" d="M55 5l9-3 9 3-9 3zM5 55l3 9-3 9-3-9zM29 29Q26 42 42 42Q42 26 29 29"/>
       <circle cx="16" cy="16" r="3" class="red"/>
     </svg>`;
     find('.filigree').innerHTML=corner.repeat(4);
     const phases=`<svg aria-hidden="true" viewBox="0 -12 104 24">
       <g class="branches" fill="none" stroke="currentColor" stroke-linecap="round">
-        <path pathLength="1" d="M42 0H26L14-7 5-6"/>
-        <path pathLength="1" d="M42 0H26L14 7 5 6"/>
-        <path pathLength="1" d="M42 0H26L14-7 11-11M42 0H26L14 7 11 11"/>
-        <path pathLength="1" d="M42 0H26L10 0 3-3M42 0H26L10 0 3 3"/>
+        <path d="M42 0H26L14-7 5-6"/>
+        <path d="M42 0H26L14 7 5 6"/>
+        <path d="M42 0H26L14-7 11-11M42 0H26L14 7 11 11"/>
+        <path d="M42 0H26L10 0 3-3M42 0H26L10 0 3 3"/>
       </g>
       <path d="M56-9a9 9 0 1 0 0 18A12 12 0 0 1 56-9ZM76-8a8 8 0 0 0 0 16z"/>
       <circle cx="95" r="8"/>
@@ -79,27 +74,26 @@ KX.arcana = (() => {
     find('.phases').insertAdjacentHTML('afterbegin',phases);
     find('.phases').insertAdjacentHTML('beforeend',phases);
     let tickPath='';
-    for(let i=0;i<144;i++){
-      const a=i*2.5*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
-      const r2=i%12===0?245:i%3===0?226:218;
+    for(let i=0;i<72;i++){
+      const a=i*5*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
+      const r2=i%6===0?245:i%3===0?226:218;
       tickPath+=`M${(213*s).toFixed(1)} ${(-213*c).toFixed(1)}L${(r2*s).toFixed(1)} ${(-r2*c).toFixed(1)}`;
     }
     const jewel=`<path d="M0-16 3-3 12 0 3 3 0 16-3 3-12 0-3-3Z" class="filled"/>`;
     find('.orbit').innerHTML=`<svg viewBox="-255 -255 510 510">
-      <g class="dial" opacity=".86"><circle pathLength="1" r="208"/><circle pathLength="1" r="213"/><circle pathLength="1" r="231"/>
+      <g class="dial" opacity=".86"><circle r="208"/><circle r="213"/><circle r="231"/>
         <circle r="189" stroke-dasharray="2 6"/><path d="${tickPath}"/>
-        <path pathLength="1" d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
+        <path d="M0-213L184 106H-184ZM0 213L184-106H-184Z"/>
       </g>
-      ${[0,60,90,120,180,240,270,300].map((angle,i)=>`<g transform="rotate(${angle}) translate(0 -231)">
-        <g class="jewel" style="--period:${6.4+Math.random()*3.2}s;--phase:${-i*2.3}s;--step:${Math.min(i,8-i)}">
-          <circle r="8"/>${jewel}<circle r="3" class="red"/>
-        </g></g>`).join('')}
+      ${[0,60,90,120,180,240,270,300].map(angle=>`<g transform="rotate(${angle}) translate(0 -231)">
+        <circle r="8"/>${jewel}<circle r="3" class="red"/>
+      </g>`).join('')}
     </svg>`;
-    const stars=[[6,20],[9,37],[17,12],[22,29],[24,9],[32,30],[27,20],[43,4],[69,6],[62,4],[65,23],[72,14],[79,25],[88,11],[91,28],[96,6]];
+    const stars=[[6,20],[17,12],[24,9],[32,30],[62,4],[72,14],[88,11],[96,6]];
     const sparkFrag=document.createDocumentFragment();
     stars.forEach(([x,y],i)=>{
       const s=element('i',null,'spark');
-      s.style.cssText='left:'+x+'%;top:'+y+'%;--size:'+(i%4===0?12:i%3===0?8:4)+'px';
+      s.style.cssText='left:'+x+'%;top:'+y+'%;--size:'+(i%3===0?7:4)+'px';
       sparkFrag.append(s);
     });
     find('.sky').append(sparkFrag);
@@ -157,6 +151,9 @@ KX.arcana = (() => {
     frontCard.fetchPriority='low';
     const warmFool=()=>{
       if(!frontCard.getAttribute('src'))frontCard.src=art('00.webp');
+      for(const url of ['ink/paper.webp',...(table.matches?['ink/wood-table.jpg']:[])]){
+        const im=new Image();im.decoding='async';im.src=url;im.decode().catch(()=>{});
+      }
     };
     reverseCard.src=art('fool.webp');
     major.addEventListener('pointerenter',warmFool,{once:true});
@@ -194,31 +191,19 @@ KX.arcana = (() => {
     turn.querySelector('.front').setAttribute('aria-hidden',flipped);
     turn.querySelector('.reverse').setAttribute('aria-hidden',!flipped);
   }
-  async function closeCaption(){
-    const title=find('.inscription');
-    title.classList.add('closing');
-    const wipe=title.firstChild.getAnimations().find(a=>a.transitionProperty==='clip-path');
-    if(wipe)await wipe.finished.catch(()=>{}); // Interrupted by another navigation.
-  }
+  async function closeCaption(){}
   function caption(text,href){
     const link=find('.caption');
-    // Replay the rules when changing cards, keeping focus on the link.
+    // Keep focus on the link when updating the title.
     link.href=href;
     const current=link.querySelector('.inscription');
-    if(current && current.textContent===text){
-      current.classList.remove('closing');
-      return;
-    }
+    if(current && current.textContent===text)return;
     const title=element('span',null,'inscription');
     title.append(element('span',text));
     link.replaceChildren(title);
   }
-  let revision=0;
-  async function retitle(text,href){
-    const request=++revision;
-    const title=find('.inscription');
-    if(title && title.textContent!==text && !reduced.matches)await closeCaption();
-    if(request===revision)caption(text,href);
+  function retitle(text,href){
+    caption(text,href);
   }
   let eclipse;
   function endVeil(){
@@ -268,14 +253,27 @@ KX.arcana = (() => {
     const [title,file,caption,copy=card.querySelector('.project-desc').textContent.trim()]=workDetails[slug];
     return {slug,title,file,caption,copy,card};
   });
-  let crystalPainted=false;
+  let crystalPainted=false,crystalQueued=false;
   function paintGlass(){
+    if(crystalPainted||crystalQueued)return;
     if(!table.matches){
       table.addEventListener('change',paintGlass,{once:true});
       return;
     }
-    KX.astral.renderCrystal(find('.crystal canvas'));
-    crystalPainted=true;
+    crystalQueued=true;
+    // Defer the thumbnail fractal render until no transition is in flight.
+    const run=()=>{
+      if(root.classList.contains('drawing')||root.classList.contains('dealing')){
+        setTimeout(run,200);
+        return;
+      }
+      crystalQueued=false;
+      if(crystalPainted||!table.matches)return;
+      KX.astral.renderCrystal(find('.crystal canvas'));
+      crystalPainted=true;
+    };
+    if(window.requestIdleCallback)requestIdleCallback(run,{timeout:900});
+    else setTimeout(run,260);
   }
   function projects(key){
     const index=Math.max(0,works.findIndex(w=>w.slug===key));
@@ -456,52 +454,49 @@ KX.arcana = (() => {
   reduced.addEventListener('change',settle);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)settle()});
   function drawFool(start){
+    // Measure both endpoints once before starting compositor-only tracks.
     const base=major.getBoundingClientRect();
     const end=turn.querySelector('.front').getBoundingClientRect();
+    const scrollEl=find('.scroll');
     const x=base.x+base.width/2,y=base.y+base.height/2;
-    const dx=innerWidth/2-x,dy=innerHeight/2-y;
-    const lens=base.height*2.6;
-    const close=Math.min(innerHeight*.91,innerWidth*1.34);
-    // Move in depth around the card's own centre, then match both edges of
-    // the slightly wider historic illustration, including on stacked layouts.
-    const pose=(left,top,depth,roll,yaw,pitch,sx=1,sy=1)=>
-      `translate(${left}px,${top}px) perspective(${lens}px) translateZ(${depth}px) `+
-      `rotateZ(${roll}deg) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${sx},${sy})`;
-    const fit=(box,pitch)=>pose(box.x+box.width/2-x,box.y+box.height/2-y,0,0,0,pitch,
-      box.width/base.width,box.height/base.height);
-    const flip=major.animate([
-      {transform:fit(start,0),easing:'cubic-bezier(.42,0,.73,.55)'},
-      {offset:.24,transform:pose(dx,dy-base.height*.14,-lens*.3,-9,-16,66),
-        easing:'cubic-bezier(.28,.4,.34,1)'},
-      {offset:.53,transform:pose(dx,dy,lens*(1-base.height/close),3,4,185),
-        easing:'cubic-bezier(.43,0,.19,1)'},
-      {transform:fit(end,180)}
-    ],{duration:1320,fill:'forwards'});
-    // The shorter CSS tracks need to hold their last frame until the flip
-    // lands, so reversing mid-flight also winds back the paper and caption.
-    const tracks=root.getAnimations({subtree:true}).filter(a=>a.animationName &&
-      a.effect.getTiming().iterations===1 && a.playState==='running' &&
-      a.effect.target?.closest?.('.spread,.reading,.caption'));
-    for(const track of tracks){
-      const end=track.effect.getComputedTiming().endTime;
-      if(end<1320)track.effect.updateTiming({endDelay:1320-end});
+    const fit=box=>`translate(${box.x+box.width/2-x}px,${box.y+box.height/2-y}px) scale(${box.width/base.width},${box.height/base.height})`;
+    const ease='cubic-bezier(.26,.04,.18,1)';
+    const duration=520;
+    const tracks=[];
+    const play=(target,frames,opts={})=>{
+      const anim=target.animate(frames,{duration,fill:'both',easing:ease,...opts});
+      tracks.push(anim);
+      return anim;
+    };
+    // Glide the Fool smoothly into the reading card slot without 3D perspective clipping.
+    const flip=play(major,[
+      {transform:fit(start),opacity:1},
+      {offset:.82,transform:fit(end),opacity:1},
+      {transform:fit(end),opacity:0}
+    ]);
+    play(find('.mast'),[{opacity:1,transform:'none'},{offset:.45,opacity:0,transform:'translateY(-12px)'},{opacity:0,transform:'translateY(-12px)'}]);
+    play(find('.hand'),[{opacity:1,transform:'none'},{offset:.45,opacity:0,transform:'scale(.95)'},{opacity:0,transform:'scale(.95)'}]);
+    play(find('.orbit'),[{opacity:1,transform:'none'},{offset:.5,opacity:0,transform:'scale(1.12)'},{opacity:0,transform:'scale(1.12)'}]);
+    play(scrollEl,[
+      {opacity:0,transform:'scale(.96)'},
+      {offset:.28,opacity:0,transform:'scale(.96)'},
+      {opacity:1,transform:'none'}
+    ]);
+    if(table.matches){
+      KX.deal.correspondence((target,frames)=>{
+        play(target,frames);
+      });
     }
-    const mail=[];
-    if(table.matches)KX.deal.correspondence((target,frames)=>{
-      mail.push(target.animate(frames,{delay:400,duration:920,fill:'both'}));
-    });
     flip.onfinish=land;
     flight={
       id:'profile',
       reverse(){
         if(!flip.currentTime){land();return}
-        for(const track of [...tracks,...mail])track.reverse();
-        flip.reverse();
+        for(const track of tracks)track.reverse();
       },
       cancel(){
         flip.onfinish=null;
-        flip.cancel();
-        for(const track of mail)track.cancel();
+        for(const track of tracks)track.cancel();
       }
     };
   }
@@ -538,21 +533,22 @@ KX.arcana = (() => {
     if(!home && active!==previous)closeGroups();
     const start=draw && major.getBoundingClientRect();
     if(draw || (table.matches && moving && next==='profile'))turnCard(false);
+    const switching=animate && changesCard(previous,next);
     if(draw)root.classList.add('drawing');
-    root.dataset.card=active;
+    if(!switching)root.dataset.card=active;
     root.classList.toggle('opening',entering);
     setVeil(false);
     spread.hidden=!home && !draw && !deal;
     spread.inert=!!(draw||deal) && !home;
     reading.hidden=home && !deal;
     reading.inert=home && !!deal;
-    // Only unroll new paper. Between readings the sheet stays under the controls.
+    // Only reveal new paper. Between readings the sheet stays under the controls.
     const laying=table.matches && active==='projects';
     if(!laying && !home && !draw && !deal && (entering||previous==='home') && !reduced.matches){
       find('.scroll').animate([
-        {clipPath:'inset(0 50%)',transform:'scale(.96)'},
-        {clipPath:'inset(-4% -5% -5%)',transform:'none'}
-      ],{duration:560,delay:entering?690:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
+        {opacity:0,transform:'scale(.97)'},
+        {opacity:1,transform:'none'}
+      ],{duration:300,delay:entering?160:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
     }
     retitle(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
     document.title=(card?.[3]||'Ink Edition')+' · Kenar Narayaka';
@@ -581,6 +577,7 @@ KX.arcana = (() => {
     });
     const work=location.hash.split('/')[1];
     function reveal(){
+      root.dataset.card=next;
       all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==next);
       if(next==='projects')projects(work);
       if(next==='academics'&&!terms.size)academics(modules);
@@ -589,7 +586,7 @@ KX.arcana = (() => {
       if(!(previous==='projects' && next==='projects' && document.activeElement.closest('.workshop')))leaf.focus({preventScroll:true});
       window.scrollTo(0,0);
     }
-    if(animate && changesCard(previous,next)){
+    if(switching){
       flight=KX.deal.change(previous,next,reveal,land);
       return;
     }

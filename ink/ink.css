@@ -13,8 +13,7 @@
   background:var(--outer);
 }
 [data-design=ink] body {
-  background:var(--grain),radial-gradient(ellipse at 45% 35%,#2b241f,#171411 86%);
-  background-blend-mode:soft-light,normal;
+  background:radial-gradient(ellipse at 45% 35%,#2b241f,#171411 86%);
   display:block;font:400 clamp(16px,1.24vw,21px)/1.48 var(--book);
 }
 #arcana {
@@ -102,12 +101,13 @@
 }
 .sky::after {content:'';position:absolute;inset:0;box-shadow:inset 0 0 6vw #070708b5}
 .sky .spark {
-  position:absolute;width:var(--size);height:var(--size);color:#ead1a4;transform:translate(-50%,-50%);
-  background:currentColor;clip-path:polygon(50% 0,60% 41%,100% 50%,60% 59%,50% 100%,40% 59%,0 50%,40% 41%);
+  position:absolute;width:var(--size);height:var(--size);color:#ead1a4;
+  transform:translate(-50%,-50%) rotate(45deg);
+  background:currentColor;border-radius:1px;
 }
 .sky .spark:nth-child(3n) {color:#ce776a}
 .filigree {position:absolute;inset:6px;border:1px solid #ae906075;pointer-events:none;z-index:3;contain:layout style}
-.filigree svg {width:min(7.6vmin,91px);height:auto;position:absolute;stroke:var(--accent);stroke-width:1.45;filter:drop-shadow(1px 1px 2px #100a04)}
+.filigree svg {width:min(7.6vmin,91px);height:auto;position:absolute;stroke:var(--accent);stroke-width:1.45}
 .filigree svg:nth-child(1){left:-1px;top:-1px}
 .filigree svg:nth-child(2){right:-1px;top:-1px;transform:scaleX(-1)}
 .filigree svg:nth-child(3){left:-1px;bottom:-1px;transform:scaleY(-1)}
@@ -134,7 +134,7 @@
   display:grid;place-items:center;position:relative;
 }
 .orbit {position:absolute;height:122%;aspect-ratio:1;pointer-events:none}
-.orbit svg {display:block;overflow:visible;width:100%;height:100%;stroke:#e1b778bf;stroke-width:.86;filter:drop-shadow(1px 2px 3px #140d03)}
+.orbit svg {display:block;overflow:visible;width:100%;height:100%;stroke:#e1b778bf;stroke-width:.86}
 .hand {position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;
   grid-template-rows:repeat(2,var(--tile));gap:0;align-content:space-around;margin:0;pointer-events:none}
 #arcana .major {
@@ -156,10 +156,9 @@
 #arcana .major:hover .about-tag {color:#fff}
 .hand a,.minor a {
   display:flex;align-items:center;position:relative;
-  background:var(--grain),linear-gradient(125deg,#2c251f,#171410 85%);
-  background-blend-mode:soft-light,normal;
+  background:linear-gradient(125deg,#2c251f,#171410 85%);
   border:1px solid var(--brass);
-  box-shadow:0 0 0 3px #191410,0 4px 12px #050300b8,inset 0 0 0 4px #211c18,inset 0 0 0 5px #95744c8c;
+  box-shadow:0 0 0 3px #191410,0 4px 10px #050300b0,inset 0 0 0 4px #211c18,inset 0 0 0 5px #95744c8c;
   color:#ecd4aa;font-weight:normal;pointer-events:auto;
 }
 .hand a {height:100%;width:calc(var(--tile)*2.34);justify-self:start;padding:9px;isolation:isolate}
@@ -196,8 +195,8 @@
 
 /* A reading stays in the same mount, with the rest of the deck along the edge. */
 .reading {display:flex;align-items:stretch;justify-content:center;gap:2.1vw;padding:clamp(24px,5.5vh,68px) 5%;min-height:0}
-.vista:has(.reading:not([hidden])) .sky::before {opacity:0}
-.vista:has(.reading:not([hidden])) .sky::after {background:#0e0c0e82}
+#arcana:not([data-card=home]) .sky::before {opacity:0}
+#arcana:not([data-card=home]) .sky::after {background:#0e0c0e82}
 .minor {flex:none; display:flex;flex-direction:column;align-self:center;gap:9px;margin:0;flex-wrap:nowrap}
 .minor a {height:clamp(45px,8dvh,100px);padding:6px;gap:.36em;justify-content:center}
 .minor a[aria-current]::before {content:"";width:4px;height:35%;background:#f4d699;position:absolute;left:-3px}
@@ -210,21 +209,22 @@
   display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);
 }
 .scroll::before,.folio,.post {
-  /* Pre-baked deckled contour (no runtime feTurbulence/feDisplacementMap) kept inline for file:// previews. */
-  mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="none"><path fill="white" d="M8 8l6 2l6 1h6l6-1h6l6 1l6-1h30l6 2l6 2l6-1l6-1l6 1l6-1l6-1l6-4l6 2h12l6 1l6-3l6 1l6 2l6 2h12l6-1h6l6-1l6-1l6 2l6-1l6-2h12l6-1l6 1h6l6 2l6 2h6l6 1h6l6 1h6l6-3l6-5h6l6 1h6l6 2l6-1h12l6 1h6l6 1l6 1l6 1l6-1l6 1l6-3l6-3l6-1h6l6 4l6 3h12l6-2l6-2l6-3l6 1l6 3l6 1l6-2h6l6 1l6 1l6 3l6-2l6-1l6 1l6 2l6-3l6-2l6 3h6l6-1l6-1h24l6 4l6-1l6-4l6-1l6 1h6l6 2l6 2l6-1l6-1l6 3h12l6-1l6-2l6-1l6-3h18l6 1l6-2l6 1l6 1l6 1h6l6 2l6-1h18l6 3h6l6-2l6-2l6-2l6-1l6 2l6 1h6l6-1l6 2l6 1l6 3h6l6-2l6-1h24l6-2h12l6-1l6-1l6 2l6 2l6-2h6l6 1l6 1h12l6-2h6l-2 7l-1 6v6l2 6l1 6v12l2 6v12l-1 6v6l-2 6l-1 6v6l1 6v6l1 6v6l1 6l1 6l1 6l1 6l-2 6l-2 6v18l-2 6v6l1 6l-1 6l-1 6l1 6l3 6l2 6l3 6l-2 6l-2 6l-2 6l-4 6l2 6l2 6l-2 6v6l-1 6l-1 6l2 6v6l2 6l1 6l1 6l1 6l-2 6v6l-2 6v18l-2 6l-1 6l1 6l2 6l4 6l-2 6l-1 6l1 6l1 6l-1 6v6l-2 6l-1 6v12l3 6l1 6l-2 6l1 6l1 6v12l-3 6v12l-1 6l1 6l3 6l-2 6v6l-1 6l-2 6v6l1 6l-1 6l-1 6v6l1 6l1 6l1 6l1 6l-2 6v6l3 6l-1 6v6l1 6l4 6l-3 6l-2 6v12l-2 6l-1 6l-3 1l-6 1h-12l-6 1h-6l-6-1l-6 1h-12l-6-1l-6-1h-6l-6 1h-6l-6 1l-6 3l-6 2l-6-2l-6-1l-6 2l-6 1l-6-1l-6-1h-6l-6-2h-6l-6-1l-6-2h-12l-6-1l-6 1l-6 1h-6l-6 2l-6 3h-6l-6-3l-6-3l-6 1l-6-1h-6l-6 3l-6 2h-6l-6-2l-6-1h-6l-6-1l-6-1l-6 2h-6l-6-1l-6 1l-6-2l-6 1l-6 1h-6l-6 1l-6 1l-6 1l-6 2l-6-3h-6l-6 1l-6 2l-6 1h-6l-6-1l-6-2l-6-1l-6 1l-6-1l-6 1l-6 1l-6-1l-6-2h-24l-6-3l-6-1h-6l-6 3h-6l-6-2l-6 2l-6 2l-6 1l-6-1l-6-1h-18l-6 1l-6 2h-12l-6-2l-6-1h-6l-6-1l-6-1l-6-1h-6l-6 2l-6 1l-6 3l-6 1l-6 1l-6-3h-6l-6-1h-6l-6-2l-6-4h-6l-6 3l-6 3h-12l-6 1l-6-1l-6-1l-6-1l-6-2l-6 1l-6 2h-6l-6-1h-18l-6-1l-6 1l-6-2h-6l-6-2l-6 3l-6 1h-6l-6 4l-6-3l-6 1l-6-1l-6 1l-6-1l-6 1l-6-2h-6l-6 1h-6l-6-1l-6-1l-6-1l-6 1l-6 2l-6 1l-6 1h-6l-6 1l-6-3l1-6v-12l-2-6v-6l-2-6v-6l1-6l1-6l-1-6v-12l3-6l4-6v-6l-5-6l-1-6l2-6v-6l-2-6v-6l1-6l1-6l-2-6l-1-6l3-6v-30l1-6l-1-6v-6l-1-6v-30l1-6l-1-6l-1-6v-6l1-6l-1-6l-1-6l2-6l1-6v-6l-2-6l-1-6v-24l1-6l-1-6v-6l1-6l-1-6l2-6l-1-6l1-6l1-6l-3-6l1-6v-18l1-6l1-6l1-6v-6l-1-6v-18l-2-6l-1-6v-6l2-6v-18l-2-6l-1-6l1-6l-1-6v-6l1-6l2-6l-3-6l1-6l1-6l1-6v-12l1-6l1-6l-1-6v-30l1-6v-6l-1-6l-1-6l1-6v-12Z"/></svg>') center/100% 100% no-repeat;
+  /* Lightweight deckled contour (low vertex count for fast rasterization on weak GPUs). */
+  mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="none"><path fill="white" d="M8 8L90 11L180 7L275 12L370 8L465 11L560 6L655 12L750 8L845 11L940 7L992 9L990 110L994 220L989 335L993 455L988 575L992 691L900 694L805 689L710 693L615 688L520 694L425 690L330 693L235 688L140 693L45 689L9 692L11 580L7 465L12 350L8 235L11 120Z"/></svg>') center/100% 100% no-repeat;
 }
 .scroll::before {
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:#907456 url(paper.webp) center/100% 100% no-repeat;background-blend-mode:multiply;
+  background:#8f7658;
   transform:translate(3px,5px) rotate(-.95deg);
 }
 .folio {
   color-scheme:light;
+  position:relative;overflow:clip;
   --bg:#ead5aa;--panel:#dbc297;--fg:#382415;--bright:#341909;--accent:#772d20;
   --hover:#a22c12;--brass:#805628;--rule:#88512788;--line:#966d43;--dim:#61442f;
   color:var(--fg);min-height:0;min-width:0;display:flex;flex-direction:column;
   background:linear-gradient(#f6ead047,#f6ead024),url(paper.webp) center/100% 100% no-repeat,#e5d2ad;
-  box-shadow:inset 0 0 30px #542a0b55;
+  box-shadow:inset 0 0 24px #542a0b48;
 }
 .folio-top {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:1em 2.5em 0;
   padding:1.15em 0;border-bottom:1px solid var(--rule);font:520 clamp(13px,1.1vw,18px)/1.2 var(--display);letter-spacing:.04em}
@@ -252,31 +252,27 @@
 .seal {
   display:grid;place-items:center;position:relative;isolation:isolate;
   width:4.3em;aspect-ratio:1;color:#f8d6a1;rotate:var(--tilt,-9deg);
-  filter:drop-shadow(1px 3px 2px #41170672);
 }
 .seal::before,.seal::after,.seal svg {grid-area:1/1}
 .seal::before {
   content:"";z-index:-1;width:103%;height:98%;border-radius:35% 59% 43% 51% / 56% 38% 62% 41%;
-  background:var(--grain),radial-gradient(ellipse at 23% 13%,#f79469 0%,transparent 9%),
+  background:radial-gradient(ellipse at 23% 13%,#f79469 0%,transparent 12%),
     conic-gradient(from 34deg,#722018,#b63c22 14%,#671109 28%,#9c2c19 38%,#560f0d 60%,#be533a 78%,#792017);
-  background-blend-mode:soft-light,normal,normal;
-  box-shadow:inset 1px 2px 2px #ffc09c8a,inset -2px -3px 3px #3a0b0a,0 2px #4c130c,
-    -.38em .42em 0 -.24em #812517,.48em -.1em 0 -.31em #86281c;
+  box-shadow:inset 1px 2px 2px #ffc09c8a,inset -2px -3px 3px #3a0b0a,1px 3px 3px #41170672;
 }
 .seal::after {
   content:"";width:73%;aspect-ratio:1;border-radius:50%;border:1px solid #54120e;
-  background:var(--grain),linear-gradient(150deg,#64110b,#95281b 58%,#72190e);
-  background-blend-mode:soft-light,normal;
-  box-shadow:inset 1px 2px 3px #310601,inset -1px -2px 2px #f48457,0 1px 1px #ff986b,0 -1px 2px #490901;
+  background:linear-gradient(150deg,#64110b,#95281b 58%,#72190e);
+  box-shadow:inset 1px 2px 3px #310601,inset -1px -2px 2px #f48457;
 }
-.seal svg {z-index:1;width:1.7em;height:1.7em;stroke-width:1.55;filter:drop-shadow(0 -1px 1px #410400)}
+.seal svg {z-index:1;width:1.7em;height:1.7em;stroke-width:1.55}
 .visiting a:nth-child(2) {--tilt:8deg;margin: .7em .3em 0 -.35em}
 .visiting a:nth-child(2) .seal::before {border-radius:53% 45% 40% 59% / 44% 60% 39% 56%;translate:3% -2%;rotate:22deg}
 .visiting a:nth-child(3) {--tilt:-5deg;margin-top:-.35em}
 .visiting a:nth-child(3) .seal::before {border-radius:59% 41% 54% 45% / 48% 40% 61% 49%;translate:-3% 2%;rotate:64deg}
 .visiting a:last-child {--tilt:12deg;margin:.4em 0 0 .45em}
 .visiting a:last-child .seal::before {border-radius:52% 39% 49% 35% / 41% 53% 36% 59%;rotate:-17deg}
-.visiting a:is(:hover,:focus-visible) .seal {translate:0 -4px;rotate:0deg;filter:drop-shadow(1px 5px 3px #41170672) brightness(1.14)}
+.visiting a:is(:hover,:focus-visible) .seal {transform:translateY(-4px) rotate(0deg)}
 .gate {
   position:relative;width:min(98%,29dvh);justify-self:center;align-self:center;
   margin:6px 0 2em;
@@ -290,7 +286,6 @@
 .etching {display:block;width:100%;height:auto;aspect-ratio:2090/3366;border-radius:inherit;filter:sepia(.45);mix-blend-mode:multiply}
 .arms {
   position:absolute;bottom:-2em;left:50%;translate:-50% 0;width:32%;max-width:92px;
-  filter:sepia(.28) drop-shadow(0 2px 1px #f1ce8d) drop-shadow(0 4px 4px #30140288);
 }
 .arms img {display:block;width:100%;height:auto}
 #toggle-modules {display:none}
@@ -310,7 +305,7 @@
 #subjects,#societies {text-align:left}
 #societies {padding-left:1em}
 /* An illustrated index and three neighbouring cards from the same deck. */
-#arcana .leaf:has(.workshop:where(:not([hidden]))) {padding:clamp(10px,2vh,28px) clamp(18px,3.1vw,54px)}
+#arcana[data-card=projects] .leaf {padding:clamp(10px,2vh,28px) clamp(18px,3.1vw,54px)}
 .workshop {display:grid;grid-template-columns:minmax(0,40fr) minmax(0,54fr);gap:6%;align-items:center}
 .module-heading {display:none}
 .work-links,.fold,.fan-space {display:contents}
@@ -399,7 +394,7 @@
 #subjects {display:grid}
 #subjects ul {padding:0;list-style:none}
 #subjects li {border-top:1px solid var(--rule);padding:.38em 0}
-#arcana .leaf:has(.college:where(:not([hidden]))) {padding-block:1em}
+#arcana[data-card=academics] .leaf {padding-block:1em}
 .imprint,.writing {width:min(100%,56ch);align-self:center;text-align:center}
 .writing p {margin-bottom:1.2em}
 .lantern {color:var(--brass);font-size:4em}
@@ -520,21 +515,21 @@
     --print-height:clamp(92px,44dvh - 155px,220px);
     width:min(72%,205px);height:calc(var(--print-height) + 16px);margin:8px auto 1.4em;
   }
-  .gate-print {transform-origin:50% 0;clip-path:inset(-16px -24px -32px)}
+  .gate-print {transform-origin:50% 0}
   .gate .etching {height:var(--print-height);object-fit:cover;object-position:50% 6%}
   .arms {width:27%;bottom:-1.1em}
   /* Keep the shield on the page when the print folds up. */
   .gate::before {
     content:"";position:absolute;inset:50% 0 auto;height:5px;
-    border-block:1px solid var(--rule);opacity:0;scale:.1 1;
+    border-block:1px solid var(--rule);opacity:0;transform:scaleX(.1);
     mask:linear-gradient(90deg,black 38%,transparent 38% 62%,black 62%);
   }
   .college:has([aria-expanded=true],#societies:not([hidden])) {
     .gate {height:36px;margin:0 auto}
     .gate-print {
-      clip-path:inset(0 0 100%);transform:perspective(520px) rotateX(-68deg);opacity:0;visibility:hidden;
+      transform:scaleY(0);opacity:0;visibility:hidden;
     }
-    .gate::before {scale:1;opacity:1}
+    .gate::before {transform:scaleX(1);opacity:1}
     .arms {width:31px;bottom:0}
   }
   .college:has([aria-expanded=true]) .college-info {margin-bottom:0}
@@ -651,11 +646,7 @@
   .leaf .imprint p+p {margin-top:.4em}
 }
 @media (prefers-reduced-motion:no-preference){
-  .sky::before,.spread,.spark {transition:opacity .42s}
-  .hand a,.minor a {transition:color .15s,box-shadow .2s}
-  .sky .spark:nth-child(3n) {animation:glimmer 4.5s ease-in-out infinite alternate}
-  .sky .spark:nth-child(2n) {animation-delay:-3.1s}
-  @keyframes glimmer {from{opacity:.48;scale:.82}to{opacity:1;scale:1.08}}
+  .sky::before,.spread,.spark {transition:opacity .32s}
 }
 
 #turn-card span {display:block;font-style:italic;color:var(--accent)}

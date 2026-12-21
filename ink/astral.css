@@ -8,19 +8,18 @@
 .quill {
   display:block;position:absolute;inset:0;pointer-events:auto;transform-origin:8% 93%;
   background:url(quill.svg) no-repeat center/contain;
-  filter:drop-shadow(0 2px 2px #190805aa) drop-shadow(0 0 7px #ffc25f55);
   clip-path:polygon(0 95%,26% 44%,96% 0,100% 8%,73% 58%,5% 100%);
 }
 .pen-sparks {
   position:absolute;left:8%;top:93%;line-height:1;translate:-50% -50%;font-size:1.15em;
-  color:#fff0ac;text-shadow:0 0 8px #ffad16,0 0 18px #fc793d;
+  color:#fff0ac;text-shadow:0 0 6px #ffad16;
 }
 .pen-sparks::before,.pen-sparks::after {content:'✦';position:absolute;font-size:.68em}
 .pen-sparks::before {left:.15em;bottom:2.9em}
 .pen-sparks::after {content:'✧';left:3.55em;bottom:.85em}
-#enter-ink:is(:hover,:focus-visible) .quill {filter:drop-shadow(0 0 9px #ffdf89)}
+#enter-ink:is(:hover,:focus-visible) .quill {filter:brightness(1.15)}
 #enter-ink:focus-visible {outline-offset:3px}
-#enter-ink.flying {will-change:transform,translate}
+#enter-ink.flying {will-change:transform}
 @media(min-width:761px) and (min-height:630px) {
   #term[data-page=home] #enter-ink {
     right:var(--inset);top:calc(100% + 9px);margin:0;
@@ -86,8 +85,7 @@ html.astral-open {overflow:hidden}
     linear-gradient(#040813e0,transparent 18%,transparent 68%,#050718d4 89%,#050711f5)
 }
 .sky-window::after {inset:14px;width:auto;height:auto;border:1px solid #f5dfa852}
-#astral.sky-transit .sky-window {will-change:clip-path}
-#astral.sky-transit :is(.sky-dial,.sky-flare,.sky-image,.sky-dusk) {will-change:transform,opacity}
+#astral.sky-transit :is(.sky-window,.sky-dial,.sky-dusk) {will-change:transform,opacity}
 #astral button {font:inherit;color:inherit;cursor:pointer;text-shadow:0 1px 5px #05060a;padding:.65em;min-height:44px;min-width:44px}
 #astral button:enabled:hover,#astral button:focus-visible {color:#fff4d7;text-shadow:0 0 16px #ffcc55}
 #astral button:disabled {opacity:.42;cursor:default}
