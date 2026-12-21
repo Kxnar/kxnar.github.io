@@ -269,13 +269,29 @@
   }
 
   const ink = () => document.documentElement.dataset.design === 'ink';
-  let edition;
-  // Run updates directly without full-viewport View Transition snapshots,
-  // which stall software rasterizers and low-end GPUs.
-  function dissolve(_effect,update) {
-    update();
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let transition,edition;
+  function dissolve(effect,update) {
+    if(!document.startViewTransition||reducedMotion.matches){
+      update();
+      return;
+    }
+    transition?.skipTransition();
+    const root=document.documentElement;
+    root.dataset.change=effect;
+    const next=document.startViewTransition(update);
+    transition=next;
+    next.ready.catch(error=>{
+      if(error.name!=='AbortError') throw error;
+    });
+    next.finished.finally(()=>{
+      if(transition===next) {
+        delete root.dataset.change;
+        transition=null;
+      }
+    });
   }
-  KX.crossfade=update=>update();
+  KX.crossfade=update=>dissolve('read',update);
   function switchEdition(next) {
     if(next==='terminal')KX.sound('leave');
     else if(current==='home'||current==='games')KX.sound('enter');
@@ -336,8 +352,26 @@
     if(id===current) show();
     else location.hash=id;
   }
-  window.addEventListener('hashchange',()=>{
-    show();
+  let navigation=0;
+  window.addEventListener('hashchange',async ()=>{
+    const request=++navigation;
+    const from=$('#arcana').dataset.card;
+    const to=alias(location.hash.slice(1).split('/')[0])||'home';
+    const inInk=ink();
+    const dialog=document.querySelector('dialog[open]');
+    const reading=inInk && from && from!==to && to!=='fractals' && !dialog;
+    const project=inInk && from==='projects' && to===from && !dialog;
+    const shell=!inInk && current!==to && to!=='ink' && !dialog;
+    if(reading && (to==='home' || (from==='home' && to!=='sources') || KX.arcana.changesCard(from,to))){
+      // Card flights keep both scenes live, including during a reversal.
+      transition?.skipTransition();
+      show();
+      return;
+    }
+    if(!reading && !project && !shell){show();return}
+    const currentRequest=()=>request===navigation && ink()===inInk;
+    if(reading && !reducedMotion.matches)await KX.arcana.closeCaption();
+    if(currentRequest())KX.crossfade(()=>{if(currentRequest())show()});
   });
   show();
 

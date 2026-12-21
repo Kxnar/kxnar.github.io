@@ -107,7 +107,9 @@
 }
 html.astral-open .scry {opacity:0}
 [data-design=ink] .sky-glass {
-  display:none;
+  display:block;
+  position:absolute;left:50%;top:50%;width:400px;height:400px;margin:-200px;
+  border-radius:50%;opacity:0;z-index:2;pointer-events:none;
 }
 .crystal canvas {
   width:100%;height:100%;border-radius:50%;rotate:-28deg;
@@ -265,7 +267,8 @@ html.astral-open .scry {opacity:0}
   @keyframes table-deal {
     from {opacity:0;transform:translate(var(--from,0%),18%) scale(.88)}
   }
-  .drawing .tabletop,.drawing .scry {animation:ink-appear .32s ease backwards}
+  .drawing .tabletop,.drawing .scry {animation:ink-appear .42s ease backwards}
+  .drawing .scroll {animation:none}
   .candles i::after {animation:candlelight 2.6s ease-in-out infinite alternate}
   .candles i+i::after {animation-delay:-1.47s}
   html.astral-open #arcana .candles i::after,
@@ -390,16 +393,51 @@ html.astral-open .scry {opacity:0}
   .historic:has([aria-pressed=true])::before {rotate:90deg}
 }
 
-/* Lightweight card accent layer for desktop reading changes. */
+/* Each reading has its own gesture. Lightweight ornament styles (no drop-shadow / blend-mode). */
 .card-stage[data-to] {
   overflow:visible;grid-template:minmax(0,1fr) / minmax(0,1fr);
+  container-type:size;
 }
 .card-stage[data-to]>* {grid-area:1/1;pointer-events:none}
 .drawn-card {
-  height:56%;aspect-ratio:.58;position:relative;z-index:3;
+  height:63%;aspect-ratio:.58;position:relative;z-index:3;
+  transform-style:preserve-3d;
 }
-.drawn-card img {
+.drawn-card img,.drawn-card::before {
   position:absolute;inset:0;width:100%;height:100%;border-radius:4% / 2.4%;
-  box-shadow:0 2px 1px #b2854e,0 8px 16px #090406a0;
+  backface-visibility:hidden;box-shadow:0 2px 1px #b2854e,0 8px 16px #090406a0;
 }
 [data-to=profile] .drawn-card img {background:#ebdcbd;padding:3.2% 3.2% 7%}
+.drawn-card::before,.pillar {
+  background:url(celestial.svg) center/94% auto no-repeat,linear-gradient(33deg,#0c1322,#233950);
+  border:3px double #f6d594;outline:1px solid #c8a16b;outline-offset:-9px;
+}
+.drawn-card::before {content:"";transform:rotateY(180deg)}
+.lemniscate,.lantern-light,.rising-moon {
+  position:relative;z-index:2;aspect-ratio:1;height:98%;
+  background:radial-gradient(closest-side,#ffecca,#ffc57555 43%,transparent);
+}
+.lemniscate {width:min(84cqw,170cqh);height:auto;aspect-ratio:260/136}
+.lemniscate svg,.lantern-light svg {
+  display:block;width:100%;height:100%;stroke:#ffe2a3;stroke-width:.75;
+}
+.lemniscate path,.flourish path {stroke-dasharray:1}
+.pillar {
+  width:29%;height:86%;border-radius:5px;
+  box-shadow:0 10px 20px #050712a0;transform-origin:left center;
+}
+.pillar.left {translate:-50% 0}
+.pillar.right {
+  translate:50% 0;transform-origin:right center;
+  background:url(celestial.svg) center/94% auto no-repeat,linear-gradient(33deg,#e3c998,#eed8af);
+  outline-color:#57371a;
+}
+.rising-moon {height:45%;translate:0 -20%}
+.rising-moon::before {
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 -9cqh 1px #ffe2a2,0 0 18px #ffc66588;
+}
+.lantern-light {z-index:4;height:72%;background:radial-gradient(closest-side,#fffbe3,#ffdda1b3 17%,#eea33352 42%,transparent)}
+.lantern-light svg {stroke:#fff2ba;stroke-width:.68}
+.lantern-light path {fill:#fff2b82e}
+.lantern-light path:last-child {fill:#fff2b8}

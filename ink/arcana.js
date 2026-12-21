@@ -63,10 +63,10 @@ KX.arcana = (() => {
     find('.filigree').innerHTML=corner.repeat(4);
     const phases=`<svg aria-hidden="true" viewBox="0 -12 104 24">
       <g class="branches" fill="none" stroke="currentColor" stroke-linecap="round">
-        <path d="M42 0H26L14-7 5-6"/>
-        <path d="M42 0H26L14 7 5 6"/>
-        <path d="M42 0H26L14-7 11-11M42 0H26L14 7 11 11"/>
-        <path d="M42 0H26L10 0 3-3M42 0H26L10 0 3 3"/>
+        <path pathLength="1" d="M42 0H26L14-7 5-6"/>
+        <path pathLength="1" d="M42 0H26L14 7 5 6"/>
+        <path pathLength="1" d="M42 0H26L14-7 11-11M42 0H26L14 7 11 11"/>
+        <path pathLength="1" d="M42 0H26L10 0 3-3M42 0H26L10 0 3 3"/>
       </g>
       <path d="M56-9a9 9 0 1 0 0 18A12 12 0 0 1 56-9ZM76-8a8 8 0 0 0 0 16z"/>
       <circle cx="95" r="8"/>
@@ -191,19 +191,32 @@ KX.arcana = (() => {
     turn.querySelector('.front').setAttribute('aria-hidden',flipped);
     turn.querySelector('.reverse').setAttribute('aria-hidden',!flipped);
   }
-  async function closeCaption(){}
+  async function closeCaption(){
+    const title=find('.inscription');
+    if(!title)return;
+    title.classList.add('closing');
+    const wipe=title.firstChild?.getAnimations().find(a=>a.transitionProperty==='clip-path');
+    if(wipe)await wipe.finished.catch(()=>{});
+  }
   function caption(text,href){
     const link=find('.caption');
-    // Keep focus on the link when updating the title.
+    // Replay the rules when changing cards, keeping focus on the link.
     link.href=href;
     const current=link.querySelector('.inscription');
-    if(current && current.textContent===text)return;
+    if(current && current.textContent===text){
+      current.classList.remove('closing');
+      return;
+    }
     const title=element('span',null,'inscription');
     title.append(element('span',text));
     link.replaceChildren(title);
   }
-  function retitle(text,href){
-    caption(text,href);
+  let revision=0;
+  async function retitle(text,href){
+    const request=++revision;
+    const title=find('.inscription');
+    if(title && title.textContent!==text && !reduced.matches)await closeCaption();
+    if(request===revision)caption(text,href);
   }
   let eclipse;
   function endVeil(){
@@ -454,49 +467,53 @@ KX.arcana = (() => {
   reduced.addEventListener('change',settle);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)settle()});
   function drawFool(start){
-    // Measure both endpoints once before starting compositor-only tracks.
+    // Batch all geometry reads (including flourish path sampling) before starting any animation
+    // so frame 0 starts cleanly on slow devices without clock drift.
     const base=major.getBoundingClientRect();
     const end=turn.querySelector('.front').getBoundingClientRect();
-    const scrollEl=find('.scroll');
     const x=base.x+base.width/2,y=base.y+base.height/2;
-    const fit=box=>`translate(${box.x+box.width/2-x}px,${box.y+box.height/2-y}px) scale(${box.width/base.width},${box.height/base.height})`;
-    const ease='cubic-bezier(.26,.04,.18,1)';
-    const duration=520;
-    const tracks=[];
-    const play=(target,frames,opts={})=>{
-      const anim=target.animate(frames,{duration,fill:'both',easing:ease,...opts});
-      tracks.push(anim);
-      return anim;
-    };
-    // Glide the Fool smoothly into the reading card slot without 3D perspective clipping.
-    const flip=play(major,[
-      {transform:fit(start),opacity:1},
-      {offset:.82,transform:fit(end),opacity:1},
-      {transform:fit(end),opacity:0}
-    ]);
-    play(find('.mast'),[{opacity:1,transform:'none'},{offset:.45,opacity:0,transform:'translateY(-12px)'},{opacity:0,transform:'translateY(-12px)'}]);
-    play(find('.hand'),[{opacity:1,transform:'none'},{offset:.45,opacity:0,transform:'scale(.95)'},{opacity:0,transform:'scale(.95)'}]);
-    play(find('.orbit'),[{opacity:1,transform:'none'},{offset:.5,opacity:0,transform:'scale(1.12)'},{opacity:0,transform:'scale(1.12)'}]);
-    play(scrollEl,[
-      {opacity:0,transform:'scale(.96)'},
-      {offset:.28,opacity:0,transform:'scale(.96)'},
-      {opacity:1,transform:'none'}
-    ]);
-    if(table.matches){
-      KX.deal.correspondence((target,frames)=>{
-        play(target,frames);
-      });
+    const dx=innerWidth/2-x,dy=innerHeight/2-y;
+    const lens=base.height*2.6;
+    const close=Math.min(innerHeight*.88,innerWidth*1.28);
+    const pose=(left,top,depth,roll,yaw,pitch,sx=1,sy=1)=>
+      `translate(${left}px,${top}px) perspective(${lens}px) translateZ(${depth}px) `+
+      `rotateZ(${roll}deg) rotateY(${yaw}deg) rotateX(${pitch}deg) scale(${sx},${sy})`;
+    const fit=(box,pitch)=>pose(box.x+box.width/2-x,box.y+box.height/2-y,0,0,0,pitch,
+      box.width/base.width,box.height/base.height);
+    const mailSpec=table.matches?KX.deal.measureCorrespondence():null;
+
+    const duration=1020;
+    const flip=major.animate([
+      {transform:fit(start,0),easing:'cubic-bezier(.42,0,.73,.55)'},
+      {offset:.24,transform:pose(dx,dy-base.height*.12,-lens*.28,-8,-14,66),
+        easing:'cubic-bezier(.28,.4,.34,1)'},
+      {offset:.54,transform:pose(dx,dy,lens*(1-base.height/close),3,4,185),
+        easing:'cubic-bezier(.43,0,.19,1)'},
+      {transform:fit(end,180)}
+    ],{duration,fill:'forwards'});
+    const tracks=root.getAnimations({subtree:true}).filter(a=>a.animationName &&
+      a.effect.getTiming().iterations===1 && a.playState==='running' &&
+      a.effect.target?.closest?.('.spread,.reading,.caption'));
+    for(const track of tracks){
+      const finishAt=track.effect.getComputedTiming().endTime;
+      if(finishAt<duration)track.effect.updateTiming({endDelay:duration-finishAt});
     }
+    const mail=[];
+    if(mailSpec)KX.deal.correspondence((target,frames)=>{
+      if(target)mail.push(target.animate(frames,{delay:280,duration:duration-280,fill:'both'}));
+    },mailSpec);
     flip.onfinish=land;
     flight={
       id:'profile',
       reverse(){
         if(!flip.currentTime){land();return}
-        for(const track of tracks)track.reverse();
+        for(const track of [...tracks,...mail])track.reverse();
+        flip.reverse();
       },
       cancel(){
         flip.onfinish=null;
-        for(const track of tracks)track.cancel();
+        flip.cancel();
+        for(const track of mail)track.cancel();
       }
     };
   }

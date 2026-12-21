@@ -1994,9 +1994,9 @@ KX.astral=(()=>{
       resetEdges();
       draw(true,true);
     }
-    // Fill the opening reveal cheaply while the transition runs, then sharpen on settle.
+    // Fill the opening reveal cleanly while the iris runs, then sharpen on settle.
     if(!cached && !previousView){
-      const ratio=Math.sqrt(1800/(width*height));
+      const ratio=Math.sqrt(6400/(width*height));
       const first={...view,preview:true,request:0,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
       display(first,renderJob(first));
     }
@@ -2346,7 +2346,9 @@ KX.astral=(()=>{
   $('#sky-motion').onclick=()=>motion(!paused);
   $('#prev-plate').onclick=()=>change(idx-1);
   $('#next-plate').onclick=()=>change(idx+1);
-  // Compositor-only aperture reveal (transform + opacity, no per-frame full-screen clip-path).
+  // Circular iris aperture with spinning astrolabe rim, spark-to-crystal flight,
+  // and dissolving glass dome — sampled at 16 points (down from 41) while heavy
+  // fractal compilation/rendering waits until settle() so the iris stays smooth.
   function transit(out){
     KX.sound('sweep');
     closing=out;
@@ -2357,26 +2359,54 @@ KX.astral=(()=>{
     }
     sky.classList.add('sky-transit');
     const crystal=$('.crystal');
-    const rect=(crystal.getClientRects().length?crystal:source)?.getBoundingClientRect();
-    const dx=rect?.width?(rect.left+rect.width/2-width/2)*.18:0;
-    const dy=rect?.height?(rect.top+rect.height/2-height/2)*.18:0;
-    const ease='cubic-bezier(.24,.04,.18,1)';
-    const duration=out?320:420;
+    const glass=crystal.getClientRects().length>0;
+    const rect=(glass?crystal:source)?.getBoundingClientRect();
+    const radius=glass?rect.width/2:0;
+    const dx=rect?.width?rect.left+rect.width/2-width/2:0;
+    const dy=rect?.height?rect.top+rect.height/2-height/2:0;
+    const size=Math.min(width,height),edge=Math.hypot(width,height)/2+2;
+    const ease=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
+    const dome=$('.sky-glass');
+    const iris=[],dial=[],flare=[],lens=[],reflection=[];
+    const initial=glass?radius*2/size:.32;
+    const star=glass && source?.closest('.minor') && source.querySelector('img').getBoundingClientRect();
+    const steps=16;
+    for(let i=0;i<=steps;i++){
+      const phase=i/steps;
+      const t=star?Math.max(0,(phase-.15)/.85):phase;
+      const travel=1-ease((t-.09)/.42);
+      const x=dx*travel,y=dy*travel;
+      const pose=(angle,scale)=>`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${angle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      const bloom=ease((t-.06)/.55),sweep=ease((t-.43)/.47);
+      const r=radius+(size*.28-radius)*bloom+(edge-size*.28)*sweep;
+      iris.push({clipPath:`circle(${r.toFixed(1)}px at ${(width/2+x).toFixed(1)}px ${(height/2+y).toFixed(1)}px)`});
+      dial.push({transform:pose(bloom*65+sweep*35,r/240),opacity:+(1-ease((t-.67)/.22)).toFixed(3)});
+      if(star && phase<.2){
+        const f=ease(phase/.2);
+        const sx=star.left+star.width*.5-width/2,sy=star.top+star.height*.16-height/2;
+        const tx=sx+(dx-sx)*f,ty=sy+(dy-sy)*f-Math.sin(Math.PI*f)*star.height*.46;
+        flare.push({transform:`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) rotate(${(f*135).toFixed(1)}deg) scale(${((.16+f*.34)*size/900).toFixed(3)})`,opacity:+ease(phase/.045).toFixed(3)});
+      }else{
+        const flash=ease(t/.14);
+        flare.push({transform:pose(bloom*90+(star?135:0),flash*size/560),
+          opacity:+(flash*(1-ease((t-.14)/.28))).toFixed(3)});
+      }
+      reflection.push({transform:pose(0,r/200),opacity:+(1-ease((t-.42)/.15)).toFixed(3)});
+      const zoom=ease(t/.56),scale=initial+(1.05-initial)*zoom-.05*ease((t-.56)/.44);
+      lens.push({transform:pose((glass?-28:-18)*(1-zoom),scale)});
+    }
     const play=(target,frames)=>passage.push(target.animate(frames,{
-      duration,direction:out?'reverse':'normal',fill:'both',easing:ease
+      duration:out?640:820,direction:out?'reverse':'normal',fill:'both'
     }));
-    play($('.sky-window'),[
-      {opacity:0,transform:`translate(${dx}px,${dy}px) scale(.92)`},
-      {opacity:1,transform:'none'}
-    ]);
-    play($('.sky-dial'),[
-      {opacity:0,transform:`translate(${dx}px,${dy}px) rotate(-24deg) scale(.62)`},
-      {offset:.45,opacity:.72,transform:'rotate(4deg) scale(1.02)'},
-      {opacity:0,transform:'rotate(22deg) scale(1.16)'}
-    ]);
-    play($('.sky-dusk'),[{opacity:0},{opacity:1}]);
-    for(const selector of ['.sky-top','.sky-zoom','.sky-bottom']){
-      play($(selector),[{opacity:0},{offset:.45,opacity:0},{opacity:1}]);
+    play($('.sky-window'),iris);
+    play($('.sky-dial'),dial);
+    play($('.sky-flare'),flare);
+    play($('.sky-image'),lens);
+    if(dome.offsetWidth)play(dome,reflection);
+    play($('.sky-dusk'),[{opacity:0},{opacity:.78,offset:.56},{opacity:1}]);
+    for(const [selector,from,start] of [['.sky-top','0 -16px',.56],['.sky-zoom','16px 0',.6],['.sky-bottom','0 20px',.64]]){
+      play($(selector),[{opacity:0,translate:from},{opacity:0,translate:from,offset:start,easing:'ease-out'},
+        {opacity:1,translate:'0 0'}]);
     }
     passage[0].onfinish=settle;
   }
@@ -2433,6 +2463,13 @@ KX.astral=(()=>{
     motion(reduced.matches);resize();
     change(Math.max(0,windows.findIndex(w=>w[0]===id)),true);
     transit(false);
+    // Start GPU/worker refinement on the next frame so the iris starts immediately without stalling.
+    requestAnimationFrame(()=>{
+      if(!sky.open||closing||!view)return;
+      startWasm();
+      KX.fieldGPU?.start(onGPUReady);
+      if(!cached||cached.preview)draw(true,true);
+    });
   }
   $('#sky-return').onclick=leave;
   sky.oncancel=e=>{e.preventDefault();leave()};

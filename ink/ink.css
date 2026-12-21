@@ -515,7 +515,7 @@
     --print-height:clamp(92px,44dvh - 155px,220px);
     width:min(72%,205px);height:calc(var(--print-height) + 16px);margin:8px auto 1.4em;
   }
-  .gate-print {transform-origin:50% 0}
+  .gate-print {transform-origin:50% 0;clip-path:inset(-16px -24px -32px)}
   .gate .etching {height:var(--print-height);object-fit:cover;object-position:50% 6%}
   .arms {width:27%;bottom:-1.1em}
   /* Keep the shield on the page when the print folds up. */
@@ -527,7 +527,7 @@
   .college:has([aria-expanded=true],#societies:not([hidden])) {
     .gate {height:36px;margin:0 auto}
     .gate-print {
-      transform:scaleY(0);opacity:0;visibility:hidden;
+      clip-path:inset(0 0 100%);transform:perspective(520px) rotateX(-68deg);opacity:0;visibility:hidden;
     }
     .gate::before {transform:scaleX(1);opacity:1}
     .arms {width:31px;bottom:0}

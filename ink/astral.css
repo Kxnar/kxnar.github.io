@@ -61,20 +61,21 @@ html.astral-open {overflow:hidden}
 #astral::backdrop {background:transparent}
 .sky-dusk,.sky-window {position:absolute;inset:0;background:#080d14}
 .sky-dusk {background:#04050c;opacity:0}
-.sky-dial,.sky-flare {
+.sky-dial {
   position:absolute;left:50%;top:50%;z-index:3;pointer-events:none;opacity:0;
   width:600px;height:600px;margin:-300px;
 }
-.sky-image {position:absolute;inset:0}
 .sky-flare {
-  background:radial-gradient(closest-side,#ffffef 1%,#ffe3a5 3%,#ffbc52aa 7%,#ffa32940 24%,transparent 65%);
+  position:absolute;left:50%;top:50%;z-index:3;pointer-events:none;opacity:0;
+  width:260px;height:260px;margin:-130px;
+  background:radial-gradient(closest-side,#ffffef 2%,#ffe3a5 8%,#ffbc52aa 18%,#ffa32940 42%,transparent 70%);
 }
-.sky-flare::before,.sky-flare::after {
+.sky-flare::before {
   content:'';position:absolute;inset:0;
   background:radial-gradient(closest-side,#fff,#ffe7a4 30%,#ffb54500);
-  clip-path:polygon(50% 0,52% 46%,100% 50%,52% 54%,50% 100%,48% 54%,0 50%,48% 46%);
+  clip-path:polygon(50% 0,53% 45%,100% 50%,53% 55%,50% 100%,47% 55%,0 50%,47% 45%);
 }
-.sky-flare::after {transform:rotate(45deg) scale(.52)}
+.sky-image {position:absolute;inset:0}
 #astral canvas,.sky-window::before,.sky-window::after {position:absolute;inset:0;width:100%;height:100%}
 #field {cursor:crosshair;touch-action:none}
 #field:active {cursor:grabbing}
@@ -85,7 +86,8 @@ html.astral-open {overflow:hidden}
     linear-gradient(#040813e0,transparent 18%,transparent 68%,#050718d4 89%,#050711f5)
 }
 .sky-window::after {inset:14px;width:auto;height:auto;border:1px solid #f5dfa852}
-#astral.sky-transit :is(.sky-window,.sky-dial,.sky-dusk) {will-change:transform,opacity}
+#astral.sky-transit .sky-window {will-change:clip-path}
+#astral.sky-transit :is(.sky-dial,.sky-flare,.sky-image,.sky-dusk,.sky-glass) {will-change:transform,opacity}
 #astral button {font:inherit;color:inherit;cursor:pointer;text-shadow:0 1px 5px #05060a;padding:.65em;min-height:44px;min-width:44px}
 #astral button:enabled:hover,#astral button:focus-visible {color:#fff4d7;text-shadow:0 0 16px #ffcc55}
 #astral button:disabled {opacity:.42;cursor:default}
