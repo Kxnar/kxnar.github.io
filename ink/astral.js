@@ -2089,6 +2089,15 @@ KX.astral=(()=>{
   let source,closing=false;
   const passage=[];
 
+  // The crystal uses the first plate. Render once at thumbnail size, with no
+  // viewer, worker pool or animation loop running behind the table.
+  function renderCrystal(canvas){
+    const [id,,cx,cy,span]=windows[0];
+    const {width:w,height:h}=canvas;
+    const plate=new ImageData(renderJob({id,cx,cy,span,w,h,zoom:1}),w,h);
+    canvas.getContext('2d').putImageData(plate,0,0);
+  }
+
   // Let the same branching system escape from The Star's card on the table.
   let previewFrame;
   function reach(card){
@@ -2347,19 +2356,24 @@ KX.astral=(()=>{
       return;
     }
     sky.classList.add('sky-transit');
-    const rect=source?.getBoundingClientRect();
+    const crystal=$('.crystal');
+    const glass=crystal.getClientRects().length>0;
+    const rect=(glass?crystal:source)?.getBoundingClientRect();
+    const radius=glass?rect.width/2:0;
     const dx=rect?.width?rect.left+rect.width/2-width/2:0;
     const dy=rect?.height?rect.top+rect.height/2-height/2:0;
     const size=Math.min(width,height),edge=Math.hypot(width,height)/2+2;
     const ease=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
-    const iris=[],dial=[],flare=[],lens=[];
+    const dome=$('.sky-glass');
+    const iris=[],dial=[],flare=[],lens=[],reflection=[];
+    const initial=glass?radius*2/size:.32;
     for(let i=0;i<=40;i++){
       const t=i/40;
       const travel=1-ease((t-.09)/.42);
       const x=dx*travel,y=dy*travel;
       const pose=(angle,scale)=>`translate(${x}px,${y}px) rotate(${angle}deg) scale(${scale})`;
       const bloom=ease((t-.06)/.55),sweep=ease((t-.43)/.47);
-      const r=size*.28*bloom+(edge-size*.28)*sweep;
+      const r=radius+(size*.28-radius)*bloom+(edge-size*.28)*sweep;
       iris.push({clipPath:`circle(${r}px at ${width/2+x}px ${height/2+y}px)`});
       // The rim in astrolabe.svg has a radius of 240 on a 600px face.
       dial.push({transform:pose(bloom*65+sweep*35,r/240),
@@ -2367,9 +2381,10 @@ KX.astral=(()=>{
       const flash=ease(t/.14);
       flare.push({transform:pose(bloom*90,flash*size/1250),
         opacity:flash*(1-ease((t-.14)/.28))});
-      // Straighten the image before the aperture reaches the viewport edges.
-      const zoom=ease(t/.56),scale=.32+.73*zoom-.05*ease((t-.56)/.44);
-      lens.push({transform:pose(-18*(1-zoom),scale)});
+      // Let the glass and brass foot dissolve as the field fills the window.
+      reflection.push({transform:pose(0,r/200),opacity:1-ease((t-.42)/.15)});
+      const zoom=ease(t/.56),scale=initial+(1.05-initial)*zoom-.05*ease((t-.56)/.44);
+      lens.push({transform:pose((glass?-28:-18)*(1-zoom),scale)});
     }
     const play=(target,frames)=>passage.push(target.animate(frames,{
       duration:out?1080:1380,direction:out?'reverse':'normal',fill:'both'
@@ -2378,6 +2393,7 @@ KX.astral=(()=>{
     play($('.sky-dial'),dial);
     play($('.sky-flare'),flare);
     play($('.sky-image'),lens);
+    if(dome.offsetWidth)play(dome,reflection);
     play($('.sky-dusk'),[{opacity:0},{opacity:.78,offset:.56},{opacity:1}]);
     for(const [selector,from,start] of [['.sky-top','0 -18px',.59],['.sky-zoom','18px 0',.63],['.sky-bottom','0 24px',.66]]){
       play($(selector),[{opacity:0,translate:from},{opacity:0,translate:from,offset:start,easing:'ease-out'},
@@ -2472,5 +2488,5 @@ KX.astral=(()=>{
       frame=requestAnimationFrame(animate);
     }
   });
-  return {open,stop,reach,visible:()=>sky.open};
+  return {open,stop,reach,renderCrystal,visible:()=>sky.open};
 })();

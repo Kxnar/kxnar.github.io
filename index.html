@@ -48,6 +48,7 @@
   <script defer src="portrait.js"></script>
   <script defer src="fractals.js"></script>
   <link rel="stylesheet" href="ink/astral.css">
+  <link rel="stylesheet" href="ink/table.css" id="table-style" media="(min-width:901px) and (min-height:571px)">
   <script defer src="ink/astral-gpu.js"></script>
   <script defer src="ink/astral.js"></script>
   <!-- <link rel="stylesheet" href="ink/castle.css"> -->
@@ -541,6 +542,13 @@
         </div>
       </section>
       <section class="reading" hidden>
+        <div class="tabletop" aria-hidden="true">
+          <div class="cloth"></div>
+          <div class="candles"><i></i><i></i></div>
+        </div>
+        <a class="scry" href="#fractals" aria-label="Explore Fractals" aria-haspopup="dialog">
+          <span class="crystal" aria-hidden="true"><canvas width="224" height="224"></canvas></span>
+        </a>
         <nav class="minor" aria-label="Other cards"></nav>
         <div class="scroll"><div class="folio">
           <div class="folio-top">
@@ -634,6 +642,7 @@
     <div class="legend">
       <a href="#sources">Colophon</a>
       <a class="caption" href="#profile"><span>The Fool</span></a>
+      <a class="to-table" href="#home">← Home</a>
       <button id="reveal-sky" aria-pressed="false">
         <span>Veil cards</span><span aria-hidden="true">Unveil cards</span>
       </button>
@@ -700,6 +709,7 @@
         <p id="sky-help">Drag to move &nbsp; · &nbsp; Pinch, scroll or press <kbd>+</kbd> / <kbd>−</kbd> to zoom</p>
       </div>
     </div>
+    <div class="sky-glass" aria-hidden="true"></div>
     <img class="sky-dial" src="ink/astrolabe.svg" loading="lazy" decoding="async" width="600" height="600" alt="">
     <div class="sky-flare" aria-hidden="true"></div>
   </dialog>

@@ -45,7 +45,7 @@ KX.deal = (() => {
   // leaving the slow orbital and starlight animations running underneath.
   function rest(scene){
     for(const animation of scene.getAnimations({subtree:true})){
-      if(animation.animationName && animation.effect.getTiming().iterations===1)animation.finish();
+      if((animation.animationName || animation.id==='lay') && animation.effect.getTiming().iterations===1)animation.finish();
     }
   }
   const centre=box=>[box.left+box.width/2,box.top+box.height/2];
@@ -94,7 +94,7 @@ KX.deal = (() => {
     academics:'M-85 76V-8Q-85-65 0-95Q85-65 85-8V76 M-80 76V-5Q-80-61 0-89Q80-61 80-5V76 M-96 76h28m136 0h28M-96-10h28m136 0h28 M-17-73Q0-62 17-73Q0-48-17-73Z',
     blog:'M0-102L10-23 88-51 26 0 88 51 10 23 0 102-10 23-88 51-26 0-88-51-10-23Z M-106 0H106 M-62-62L62 62M-62 62L62-62'
   };
-  function rise(id,stage,play){
+  function rise(id,stage,play,table){
     const portrait=id==='profile';
     const from=portrait?find('.portrait-card'):find('.hand a[href="#'+id+'"] img');
     const to=find('.minor a[href="#'+id+'"] img');
@@ -119,7 +119,7 @@ KX.deal = (() => {
       frame(.16,{strokeDashoffset:1}),frame(.61,{strokeDashoffset:0})]);
 
     // Two works fan out behind the Magician, then slip back into the deck.
-    if(id==='projects'){
+    if(id==='projects'&&!table){
       [...find('.work-fan').querySelectorAll('a img')].forEach((art,i)=>{
         const card=art.cloneNode(),side=i?1:-1;
         card.loading='eager';
@@ -140,18 +140,50 @@ KX.deal = (() => {
       frame(.55,{transform:'none',filter:'brightness(1.12)'},'cubic-bezier(.55,.02,.22,1)'),
       frame(1,{transform:end,filter:'sepia(.1)'})]);
   }
-  function read(id,back,done){
+  // The Minor Arcana travel from a single stack to their measured slots.
+  // Use the same timeline as the departing Magician so Back can gather them.
+  function layWorks(play,stage){
+    const pile=(stage || find('.works')).getBoundingClientRect();
+    const cards=[...find('.works').querySelectorAll('a')];
+    const slots=cards.map(a=>a.querySelector('img').getBoundingClientRect());
+    cards.forEach((a,i)=>{
+      const start=(stage ? .31 : .04)+i/cards.length*(stage ? .34 : .44);
+      const from=offset(pile,slots[i])+' rotate('+((i%5-2)*5)+'deg) scale(.78)';
+      play(a,[frame(0,{opacity:0,transform:from}),frame(start,{opacity:0,transform:from}),
+        frame(start+.075,{opacity:1}),frame(start+.35,{opacity:1,transform:'none'})]);
+      play(a.querySelector('span'),[frame(0,{opacity:0}),frame(start+.2,{opacity:0}),frame(start+.35,{opacity:1})]);
+    });
+    play(find('.selected-work'),[frame(0,{opacity:0}),frame(.52,{opacity:0,transform:'translateY(12px)'}),
+      frame(.96,{opacity:1,transform:'none'})]);
+  }
+  function lay(entering){
+    // Let the frame open on direct visits before the cards start moving.
+    layWorks((el,frames)=>el.animate(frames,{id:'lay',delay:entering?690:0,duration:820,fill:'backwards'}));
+  }
+  function read(id,back,done,table){
     rest(spread);
     rest(reading);
     const turn=timeline(back?880:1160,back,done);
     const {play,stage}=turn;
     turn.id=id;
-    rise(id,stage,play);
+    rise(id,stage,play,table);
     play(spread,[frame(0,{opacity:1,transform:'none'}),
       frame(.36,{opacity:0,transform:'scale(.84)'})]);
     play(find('.mast'),[frame(0,{transform:'none'}),frame(.32,{transform:'translateY(-30%)'})]);
     play(find('.orbit svg'),[frame(0,{transform:'none'}),frame(.39,{transform:'rotate(44deg) scale(1.38)'})]);
     play(find('.minor'),[frame(0,{opacity:0}),frame(.58,{opacity:0}),frame(.95,{opacity:1})]);
+    if(table){
+      play(find('.tabletop'),[frame(0,{opacity:0}),frame(.48,{opacity:1})]);
+      play(find('.scry'),[frame(0,{opacity:0}),frame(.27,{opacity:0}),frame(.62,{opacity:1})]);
+      for(const a of find('.minor').children){
+        const from='translate(var(--from,0%),25%) scale(.82)';
+        play(a,[frame(0,{transform:from}),frame(.54,{transform:from}),frame(.95,{transform:'none'})]);
+      }
+    }
+    if(table && id==='projects'){
+      layWorks(play,stage);
+      return turn;
+    }
     const fold=id==='blog'?'50% -5%':'-5% 50%';
     play(find('.scroll'),[frame(0,{clipPath:'inset('+fold+')'}),
       frame(.5,{clipPath:'inset('+fold+')',transform:'scale(.93)'}),
@@ -166,10 +198,10 @@ KX.deal = (() => {
       play(curl,[frame(0,{opacity:0}),frame(.5,{opacity:1,transform:axis+'(50%)'}),
         frame(.99,{opacity:0,transform:axis+'(-5%)'})]);
     }
-    play(find('.folio-top'),[frame(0,{opacity:0}),frame(.69,{opacity:0}),frame(.96,{opacity:1})]);
+    if(!table)play(find('.folio-top'),[frame(0,{opacity:0}),frame(.69,{opacity:0}),frame(.96,{opacity:1})]);
     play(find('.leaf'),[frame(0,{opacity:0}),frame(.63,{opacity:0,translate:'0 14px'}),
       frame(1,{opacity:1,translate:'0 0'})]);
     return turn;
   }
-  return {read,veil,rest};
+  return {read,veil,rest,lay};
 })();

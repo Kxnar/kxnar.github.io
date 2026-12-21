@@ -30,6 +30,10 @@ The historic illustrations are Pamela Colman Smith’s for the Rider–Waite–S
 - [Wands07](https://commons.wikimedia.org/wiki/File:Wands07.jpg)
 - [Wands08](https://commons.wikimedia.org/wiki/File:Wands08.jpg)
 
+## Reading table
+
+[Wood Table 001](https://polyhaven.com/a/wood_table_001) by Dimitrios Savva and Rico Cilliers, Poly Haven (CC0). The 1K diffuse photograph is lit with CSS. The mat uses the existing paper and grain textures with an SVG compass. The crystal shows the viewer’s Julia Dendrite.
+
 ## Lettering and ornament
 
 [Cinzel](https://fontsource.org/fonts/cinzel) and [Newsreader](https://fontsource.org/fonts/newsreader) are bundled with their respective font licences. The astronomical markings, corner flourishes and wax seals are drawn with SVG and CSS. The quill is an original SVG. The Star draws the fractals and surrounding branches procedurally.

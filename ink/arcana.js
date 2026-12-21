@@ -19,6 +19,7 @@ KX.arcana = (() => {
     ['fractals','XVII','The Star','Fractals','17.webp'],
   ];
   const art=file=>'ink/cards/'+file;
+  const table=matchMedia(document.getElementById('table-style').media);
   let active,ready=false;
   function cardLink([id,number,name,section,file],compact){
     const a=element('a');
@@ -262,6 +263,15 @@ KX.arcana = (() => {
     const [title,file,caption,copy=card.querySelector('.project-desc').textContent.trim()]=workDetails[slug];
     return {slug,title,file,caption,copy,card};
   });
+  let crystalPainted=false;
+  function paintGlass(){
+    if(!table.matches){
+      table.addEventListener('change',paintGlass,{once:true});
+      return;
+    }
+    KX.astral.renderCrystal(find('.crystal canvas'));
+    crystalPainted=true;
+  }
   function projects(key){
     const index=Math.max(0,works.findIndex(w=>w.slug===key));
     const list=find('.works');
@@ -523,7 +533,8 @@ KX.arcana = (() => {
     reading.hidden=home && !deal;
     reading.inert=home && !!deal;
     // Only unroll new paper. Between readings the sheet stays under the controls.
-    if(!home && !draw && !deal && (entering||previous==='home') && !reduced.matches){
+    const laying=table.matches && active==='projects';
+    if(!laying && !home && !draw && !deal && (entering||previous==='home') && !reduced.matches){
       find('.scroll').animate([
         {clipPath:'inset(0 50%)',transform:'scale(.96)'},
         {clipPath:'inset(-4% -5% -5%)',transform:'none'}
@@ -539,9 +550,10 @@ KX.arcana = (() => {
       }
       window.scrollTo(0,0);
       if(reverse)flight.reverse();
-      else if(deal)flight=KX.deal.read(route,true,land);
+      else if(deal)flight=KX.deal.read(route,true,land,table.matches);
       return;
     }
+    if(!crystalPainted)paintGlass();
     const index=deck.indexOf(card);
     const back=find('#go-previous');
     back.textContent=index===0?'← All cards':'← Previous';
@@ -561,11 +573,24 @@ KX.arcana = (() => {
     window.scrollTo(0,0);
     if(draw)drawFool(start);
     else if(reverse)flight.reverse();
-    else if(deal)flight=KX.deal.read(route,false,land);
+    else if(deal)flight=KX.deal.read(route,false,land,table.matches);
+    else if(laying && (entering || animate) && !reduced.matches)KX.deal.lay(entering);
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
     if(list.matches(':popover-open')||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
+    if(table.matches && active==='projects' && e.target.closest('.workshop,.leaf') && e.key.startsWith('Arrow')){
+      const cards=all('.works a');
+      const index=cards.indexOf(find('.works a[aria-current]'));
+      const columns=getComputedStyle(find('.works')).gridTemplateColumns.split(' ').length;
+      const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key];
+      if(step && index>=0){
+        e.preventDefault();
+        const next=cards[(index+step+cards.length)%cards.length];
+        next.focus({preventScroll:true});
+        next.click();
+      }
+    }
     if(e.key==='Escape'){
       if(root.classList.contains('veiled'))veil(false);
       else if(active!=='home')location.hash='home';

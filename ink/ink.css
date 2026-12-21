@@ -192,6 +192,8 @@
 .veiled .spread {opacity:0;pointer-events:none}
 .veiled .sky::before,.veiled .spark {opacity:0}
 
+.scry,.to-table,.tabletop,.sky-glass {display:none}
+
 /* A reading stays in the same mount, with the rest of the deck along the edge. */
 .reading {display:flex;align-items:stretch;justify-content:center;gap:2.1vw;padding:clamp(24px,5.5vh,68px) 5%;min-height:0}
 .vista:has(.reading:not([hidden])) .sky::before {opacity:0}

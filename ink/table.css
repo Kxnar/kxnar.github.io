@@ -1,0 +1,287 @@
+/* Inside the original mount, a cloth replaces the landscape for readings.
+   The landing spread and its Veil stay untouched. */
+#arcana .reading {
+  --hand-height:clamp(128px,min(24dvh,24vw),330px);
+  grid-area:1/1;display:grid;grid-template:var(--hand-height) minmax(0,1fr) / minmax(0,1fr);
+  gap:0;padding:0 4.6% 2.7dvh;
+}
+.tabletop {
+  display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse at 9% 15%,#ffac454f,transparent 28%),
+    radial-gradient(ellipse at 89% 18%,#8dafff26,transparent 20%),
+    radial-gradient(ellipse at 45% 30%,#270f032e,#10070496 89%),
+    #4b2413 url(wood-table.jpg) center / cover;
+  box-shadow:inset 0 0 12px 3px #0a0605,inset 0 0 4vw #120802cb;
+}
+.cloth {
+  position:absolute;inset:var(--hand-height) 2% 2%;rotate:-.28deg;
+  border-radius:9px;outline:1px dashed #d3a766ad;outline-offset:-7px;
+  background:var(--grain),radial-gradient(ellipse at 24% 8%,#354458 0%,#172f46 37%,#0e1e34 71%,#090f1d);
+  background-blend-mode:soft-light,normal;
+  box-shadow:inset 0 2px 2px #efd5a262,inset 0 -3px 3px #060b13,0 2px #060d1c,2px 5px 6px #090305cf,6px 12px 24px #11030285;
+}
+.cloth::before,.cloth::after {content:"";position:absolute;inset:0;border-radius:inherit}
+.cloth::before {background:url(paper.webp) center/cover;mix-blend-mode:soft-light;opacity:.35}
+.cloth::after {
+  background:url(celestial.svg) center 32% / min(82vw,126dvh) auto no-repeat;
+  opacity:.24;mask-image:linear-gradient(100deg,#000c,#0008 50%,#0001 80%);
+}
+.reading .scroll {justify-self:center;width:100%}
+#arcana:not([data-card=home]) #reveal-sky {display:none}
+#arcana:not([data-card=home]) .to-table {
+  display:block;grid-area:1/3;justify-self:end;padding-block:12px;
+}
+/* Seen slightly from above, each beeswax pillar sits in a brass saucer. */
+.candles {
+  position:absolute;left:3.8%;top:0;height:var(--hand-height);width:14%;
+  display:grid;place-items:center;isolation:isolate;
+}
+.candles i {
+  position:absolute;width:min(7.3vw,12dvh,158px);aspect-ratio:1.15;left:0;top:33%;
+  border-radius:50%;background:var(--grain),radial-gradient(ellipse,#281407 40%,#72411f 57%,#d29745 63%,#3e2310 66%,#f4ca75 69%,#402111 71%);
+  background-blend-mode:soft-light,normal;
+  box-shadow:inset 0 -4px 5px #281205,0 1px 1px #cf9753,0 4px 3px #190904,5px 12px 14px #260d01bd;
+}
+.candles i+i {width:min(5.3vw,8dvh,124px);left:45%;top:47%}
+.candles i::before {
+  content:"";position:absolute;left:17%;right:17%;bottom:18%;height:110%;border-radius:50% / 26%;
+  background:radial-gradient(ellipse 53% 26% at 50% 23%,#fffdd2 2%,#ffcb60 37%,#f59c3d 55%,#ffea8f 78%,#fce0a6 92%,transparent 97%),
+    radial-gradient(ellipse 4% 26% at 23% 43%,#ffdaa3 75%,#a06c3f 87%,transparent),
+    radial-gradient(ellipse 5% 16% at 31% 40%,#ffcd84 70%,#cd9655 79%,transparent),
+    radial-gradient(ellipse 3% 15% at 90% 40%,#ffcb77 71%,#8e572c 86%,transparent),
+    var(--grain),linear-gradient(90deg,#713c20,#d39658 14%,#fbcb85 46%,#c68d52 76%,#7d4b2d);
+  background-blend-mode:normal,normal,normal,normal,soft-light,normal;
+  box-shadow:inset 0 0 4px #ffc35e,3px 5px 6px #1709017a;
+}
+.candles i+i::before {height:86%}
+.candles i::after {
+  content:"";position:absolute;width:18%;height:50%;left:41%;bottom:100%;
+  border-radius:90% 24% 63% 50% / 79% 68% 36% 24%;transform-origin:50% 96%;
+  background:radial-gradient(ellipse at 50% 100%,#cb672b 1%,#ffffdf 24%,#fff095 67%,#ffab38);
+  box-shadow:0 0 4px 2px #ffbe39,0 0 10px 6px #ffaa27cb,0 0 27px 14px #ffb43975,0 0 65px 24px #ff8a104d;
+}
+.candles i+i::after {bottom:81%;scale:-1 1}
+
+
+/* The five Major Arcana are dealt above the reading. */
+.reading .minor {
+  display:flex;flex-direction:row;justify-content:center;align-items:center;
+  gap:0;width:100%;height:100%;margin:0;position:relative;
+  --major-height:clamp(70px,min(15dvh,15vw),215px);
+}
+#arcana .minor a {
+  height:auto;width:min(11.8vw,19dvh,260px);min-width:105px;
+  padding:0;flex-direction:column;gap:clamp(9px,1.4dvh,22px);
+  background:none;box-shadow:none;border:0;color:#e9d3ab;
+}
+#arcana .minor a:is(:hover,:focus-visible,[aria-current]) {color:#ffe1a7;box-shadow:none}
+.minor .card-type strong {display:block;white-space:nowrap;font:570 clamp(13px,min(1.12vw,2.1dvh),23px) var(--display);letter-spacing:.055em;text-shadow:0 2px 3px #110601}
+.minor .card-type small,.minor a[aria-current]::before {display:none}
+#arcana .minor img,#arcana .works img,.work-fan img {
+  display:block;width:100%;height:100%;object-fit:fill;
+  border-radius:4.2% / 2.4%;rotate:var(--tilt);outline:1px solid #624323aa;outline-offset:-1px;
+  box-shadow:0 1px #dbc196,0 2px 0 #967348,0 4px 4px #050710e0,2px 13px 16px #020611a8,0 0 32px #090f1e63;
+  filter:sepia(.26) saturate(.9) brightness(.96);
+}
+#arcana .minor img {
+  height:var(--major-height);width:auto;aspect-ratio:.58;
+  filter:saturate(.72) sepia(.28) brightness(.88);--tilt:0deg;
+}
+#arcana .minor a:nth-child(1) img {--tilt:-8deg}
+#arcana .minor a:nth-child(2) img {--tilt:-4deg}
+#arcana .minor a:nth-child(4) img {--tilt:4deg}
+#arcana .minor a:nth-child(5) img {--tilt:8deg}
+#arcana .minor a:is(:hover,:focus-visible,[aria-current]) img {
+  filter:none;translate:0 -4%;rotate:0deg;
+  outline:1px solid #f8d284;outline-offset:3px;
+  box-shadow:0 4px 6px #030913,0 12px 16px #040814ae,0 0 24px #f6b8555e;
+}
+#arcana .minor a[aria-current] strong::before,#arcana .minor a[aria-current] strong::after {
+  content:"✦";margin-inline:.29em;font-size:.7em;
+}
+
+/* A glass lens over a single thumbnail from the fractal renderer. */
+.crystal {
+  width:var(--diameter);aspect-ratio:1;display:grid;position:relative;isolation:isolate;
+  background:#152637;border-radius:50%;
+  box-shadow:0 8px 9px #020611de,0 0 2px 1px #f8dfbd,0 0 23px #66d5f551,0 0 60px #79aeed30;
+}
+.scry {
+  --diameter:min(8.6vw,12.2dvh,172px);
+  filter:drop-shadow(2px 9px 6px #140400b0);
+  display:grid;position:absolute;right:10.4%;top:calc(var(--hand-height)*.43);
+  translate:50% -50%;isolation:isolate;z-index:1;
+}
+html.astral-open .scry {opacity:0}
+[data-design=ink] .sky-glass {
+  display:block;
+  position:absolute;left:50%;top:50%;width:400px;height:400px;margin:-200px;
+  border-radius:50%;opacity:0;z-index:2;pointer-events:none;
+}
+.crystal canvas {
+  width:100%;height:100%;border-radius:50%;filter:saturate(.78) brightness(1.3);rotate:-28deg;
+}
+.scry::before {
+  content:"";position:absolute;top:0;left:50%;translate:-50% -19%;width:calc(var(--diameter)*1.61);
+  aspect-ratio:1;z-index:-1;background:url(celestial.svg) center/contain;opacity:.8;
+}
+.crystal::before,.sky-glass::before {
+  content:"";position:absolute;inset:0;border-radius:50%;z-index:1;
+  background:radial-gradient(ellipse 19% 9% at 31% 15%,#ffffffdc,transparent 90%),
+    radial-gradient(ellipse at 45% 80%,#aee6ff99,transparent 40%),
+    radial-gradient(circle at 50% 38%,transparent 34%,#8bd7f33b 53%,#162342b8 68%,#94ddff);
+  box-shadow:inset 1px 3px 5px #e8faffbf,inset -3px -4px 6px #7bc5ed99,inset 0 0 0 1px #fffbc660;
+}
+.crystal::after,.sky-glass::after {
+  content:"";position:absolute;inset:88% 10% -21%;z-index:2;
+  background:var(--grain),linear-gradient(90deg,#0c0c1ac9,#bf964855 23%,#ffedb880 30%,#86633377 49%,#36220bbb 68%,#fae9b64d 90%,#1f120cd4),linear-gradient(#1d1713,#ffdf98 10%,#997134 18%,#362214 25%,#ffd995 31%,#6a4825 38%,
+    #261a0c 52%,#f3c881 65%,#906133 75%,#352618 80%,#f6d593 88%,#4c321e 94%);
+  background-blend-mode:soft-light,normal,normal;
+  clip-path:polygon(0 0,100% 0,96% 19%,82% 30%,77% 51%,86% 64%,95% 70%,100% 90%,93% 100%,7% 100%,0 90%,5% 70%,14% 64%,23% 51%,18% 30%,4% 19%);
+}
+.scry:is(:hover,:focus-visible) .crystal {filter:brightness(1.22);scale:1.07}
+
+/* The hand and the Home link replace the duplicate navigation on paper. */
+.reading .folio-top {display:none}
+.reading .leaf {padding-block:1.6dvh}
+#arcana #turn-card .card-faces {width:min(19dvh,100%)}
+.reading .gate {width:min(95%,22dvh)}
+.reading .college-info {margin-bottom:.48em}
+.reading .visiting {margin-top:1.2em}
+#arcana .leaf :is(.biography,.college,.writing) h2 {
+  font-size:clamp(31px,min(3.85vw,6dvh),60px);
+}
+.reading .leaf:not(:has(.workshop:not([hidden]))) {font-size:clamp(16px,min(1.24vw,2.2dvh),21px)}
+.reading .seal {width:min(4.3em,8.7dvh)}
+
+@media(max-height:850px) {
+  .reading .college-info p:first-child {margin-bottom:.3em}
+  #arcana .leaf .college h2 {margin-bottom:.2em}
+  .reading #subjects li {padding:.22em 0}
+  .reading #society-toggle {margin-top:.36em}
+  .reading .turn {padding:0}
+  .reading .college-info {margin-bottom:.3em}
+  .reading .leaf:has(.college:not([hidden])) {padding-block:.6em}
+  .reading .tutorials {line-height:1.32}
+}
+
+/* All fourteen works stay on the cloth. The adjacent reading has a fixed
+   measure and its own vertical space, even as the project title changes. */
+.reading:has(.workshop:not([hidden])) {
+  .scroll {max-width:2040px}
+  .scroll::before {display:none}
+  .folio {
+    mask:none;background:none;box-shadow:none;color:var(--fg);color-scheme:dark;
+    --fg:#f0e5d3;--bright:#fff0ce;--brass:#c59e64;--accent:#f4cc8a;--hover:#fff2c6;--rule:#bf985e85;
+  }
+}
+#arcana .leaf:has(.workshop:not([hidden])) {
+  margin:0;padding:0;overflow:visible;contain:none;
+}
+.leaf .workshop {
+  --minor-height:min(10.9vw,calc(25dvh - 58px),17.9dvh,290px);
+  grid-template-columns:minmax(0,2.22fr) minmax(0,1fr);gap:4.2%;
+  align-items:center;height:100%;flex:1;min-height:0;
+}
+#arcana .workshop .works {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:start;
+  overflow:visible;margin:0;padding:0;gap:clamp(12px,2.8dvh,64px) 0;
+}
+#arcana .leaf .works h2 {display:none}
+#arcana .works a {
+  position:relative;display:flex;flex-direction:column;align-items:center;
+  text-align:center;font:485 clamp(15px,min(1.21vw,2.12dvh),25px)/1.13 var(--book);
+  color:var(--fg);background:none;padding:0 .12em;gap:clamp(10px,1.45dvh,28px);
+}
+#arcana .works a::before,.works small,.works a span::after {display:none}
+#arcana .works a span {display:block;text-wrap:balance;min-height:2.26em;text-shadow:0 2px 4px #060a11}
+#arcana .works a img {
+  height:var(--minor-height);width:auto;aspect-ratio:300/518;
+  mix-blend-mode:normal;border:none;--tilt:-2deg;
+  filter:sepia(.24) saturate(.94) brightness(.92);
+}
+#arcana .works a:nth-child(even) img {--tilt:1.6deg}
+#arcana .works a:nth-child(3n) img {--tilt:-.6deg}
+#arcana .works a:nth-child(5n) img {--tilt:2.7deg}
+#arcana .works a:is([aria-current],:focus-visible,:hover) {color:var(--accent)}
+#arcana .works a:is([aria-current],:focus-visible,:hover) img {
+  rotate:0deg;filter:none;translate:0 -4%;
+  box-shadow:0 3px 3px #030913,0 12px 16px #040814ae,0 0 25px #f6b8555e;
+}
+#arcana .works a[aria-current] img {outline:1px solid #f8d284;outline-offset:4px}
+#arcana .works a[aria-current] {font-weight:650}
+.selected-work {
+  display:grid;grid-template-rows:minmax(0,1fr) minmax(min-content,53%);position:relative;
+  align-items:center;align-self:center;overflow:visible;padding:0;height:96%;max-height:700px;
+}
+.selected-work::before {
+  content:"";position:absolute;inset:0 auto 0 -8%;
+  width:1px;background:linear-gradient(transparent,#dcb578 28%,#dcb578 72%,transparent);
+}
+.selected-work::after {
+  content:"✦";position:absolute;left:-8%;top:50%;translate:-50% -50%;
+  color:#efcc8b;padding:.25em 0;text-shadow:0 0 4px #122037,0 0 6px #122037;
+}
+.fan-space {display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);position:relative;place-items:center;width:100%;height:100%;container-type:size}
+.work-fan {
+  width:min(94cqw,88cqh * 1.68);margin:0;
+  aspect-ratio:1.68;
+}
+.work-fan a img {rotate:none;filter:sepia(.4) brightness(.82)}
+.work-fan a:is(:hover,:focus-visible) img {filter:none}
+.work-fan a:focus-visible {outline:2px solid var(--accent)}
+.work-description {align-self:start;margin-top:clamp(14px,1.8dvh,34px)}
+.work-description small {font-size:clamp(17px,1.34vw,26px);width:94%;color:var(--accent)}
+#arcana .leaf .work-description h2 {
+  font:530 clamp(29px,min(2.72vw,4.7dvh),56px)/1.06 var(--book);letter-spacing:-.03em;
+  margin:.45em 0 .24em;
+}
+.work-description p {
+  font:410 clamp(17px,min(1.38vw,2.38dvh),27px)/1.42 var(--book);
+  max-width:36ch;text-wrap:pretty;margin:0 auto .9em;
+}
+.work-description a {font-size:clamp(12px,1.02vw,20px);letter-spacing:.055em;text-shadow:0 2px 3px #110601}
+@media(max-height:710px),(max-width:1050px) {
+  .work-description p {font-size:16px;line-height:1.29}
+  .work-description small {font-size:15px}
+  #arcana .leaf .work-description h2 {font-size:28px}
+  .work-description .renderer-links {gap:.5em .75em}
+  .work-description {margin-top:10px}
+}
+
+@media(max-height:670px) {
+  .reading .minor {--major-height:12.6dvh}
+  .leaf .workshop {--minor-height:calc(24dvh - 63px)}
+  #arcana .works a {gap:7px}
+  .work-description p {margin-bottom:.55em}
+  .work-description .renderer-links {gap:.32em .65em}
+  .work-description a {letter-spacing:.03em}
+  .work-description .renderer-links {font-size:14px}
+  #arcana .leaf .work-description h2 {margin:.28em 0 .2em}
+  .selected-work {height:95%}
+  .reading .leaf {padding:1vh 3vw}
+  .reading .visiting {margin-top:.7em}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .crystal {transition:scale .4s var(--float),filter .4s}
+  .minor img,.works img {transition:translate .32s var(--float),rotate .32s var(--float),filter .25s,box-shadow .32s}
+  .to-table {animation:ink-appear .48s ease backwards}
+  .reading .leaf .workshop {animation:none}
+  .minor a {animation:table-deal .62s var(--settle) var(--deal) backwards}
+  .minor a:nth-child(1) {--from:200%}
+  .minor a:nth-child(2) {--from:100%}
+  .minor a:nth-child(4) {--from:-100%}
+  .minor a:nth-child(5) {--from:-200%}
+  @keyframes table-deal {
+    from {opacity:0;transform:translate(var(--from,0%),25%) scale(.82)}
+  }
+  .drawing .tabletop,.drawing .scry {animation:ink-appear .48s ease backwards}
+  .candles i::after {animation:candlelight 2.2s ease-in-out infinite alternate}
+  .candles i+i::after {animation-delay:-1.47s}
+  @keyframes candlelight {
+    0%,78% {transform:rotate(3deg)}
+    42% {transform:rotate(-5deg) scaleY(.91)}
+    54% {transform:rotate(-2deg) scaleY(1.06)}
+    100% {transform:rotate(-4deg) scaleY(.96)}
+  }
+}
