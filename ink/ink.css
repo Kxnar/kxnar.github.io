@@ -209,7 +209,7 @@
   flex:1;position:relative;isolation:isolate;max-width:1020px;min-height:0;min-width:0;
   display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);
 }
-.scroll::before,.folio {
+.scroll::before,.folio,.post {
   /* Pre-baked deckled contour (no runtime feTurbulence/feDisplacementMap) kept inline for file:// previews. */
   mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="none"><path fill="white" d="M8 8l6 2l6 1h6l6-1h6l6 1l6-1h30l6 2l6 2l6-1l6-1l6 1l6-1l6-1l6-4l6 2h12l6 1l6-3l6 1l6 2l6 2h12l6-1h6l6-1l6-1l6 2l6-1l6-2h12l6-1l6 1h6l6 2l6 2h6l6 1h6l6 1h6l6-3l6-5h6l6 1h6l6 2l6-1h12l6 1h6l6 1l6 1l6 1l6-1l6 1l6-3l6-3l6-1h6l6 4l6 3h12l6-2l6-2l6-3l6 1l6 3l6 1l6-2h6l6 1l6 1l6 3l6-2l6-1l6 1l6 2l6-3l6-2l6 3h6l6-1l6-1h24l6 4l6-1l6-4l6-1l6 1h6l6 2l6 2l6-1l6-1l6 3h12l6-1l6-2l6-1l6-3h18l6 1l6-2l6 1l6 1l6 1h6l6 2l6-1h18l6 3h6l6-2l6-2l6-2l6-1l6 2l6 1h6l6-1l6 2l6 1l6 3h6l6-2l6-1h24l6-2h12l6-1l6-1l6 2l6 2l6-2h6l6 1l6 1h12l6-2h6l-2 7l-1 6v6l2 6l1 6v12l2 6v12l-1 6v6l-2 6l-1 6v6l1 6v6l1 6v6l1 6l1 6l1 6l1 6l-2 6l-2 6v18l-2 6v6l1 6l-1 6l-1 6l1 6l3 6l2 6l3 6l-2 6l-2 6l-2 6l-4 6l2 6l2 6l-2 6v6l-1 6l-1 6l2 6v6l2 6l1 6l1 6l1 6l-2 6v6l-2 6v18l-2 6l-1 6l1 6l2 6l4 6l-2 6l-1 6l1 6l1 6l-1 6v6l-2 6l-1 6v12l3 6l1 6l-2 6l1 6l1 6v12l-3 6v12l-1 6l1 6l3 6l-2 6v6l-1 6l-2 6v6l1 6l-1 6l-1 6v6l1 6l1 6l1 6l1 6l-2 6v6l3 6l-1 6v6l1 6l4 6l-3 6l-2 6v12l-2 6l-1 6l-3 1l-6 1h-12l-6 1h-6l-6-1l-6 1h-12l-6-1l-6-1h-6l-6 1h-6l-6 1l-6 3l-6 2l-6-2l-6-1l-6 2l-6 1l-6-1l-6-1h-6l-6-2h-6l-6-1l-6-2h-12l-6-1l-6 1l-6 1h-6l-6 2l-6 3h-6l-6-3l-6-3l-6 1l-6-1h-6l-6 3l-6 2h-6l-6-2l-6-1h-6l-6-1l-6-1l-6 2h-6l-6-1l-6 1l-6-2l-6 1l-6 1h-6l-6 1l-6 1l-6 1l-6 2l-6-3h-6l-6 1l-6 2l-6 1h-6l-6-1l-6-2l-6-1l-6 1l-6-1l-6 1l-6 1l-6-1l-6-2h-24l-6-3l-6-1h-6l-6 3h-6l-6-2l-6 2l-6 2l-6 1l-6-1l-6-1h-18l-6 1l-6 2h-12l-6-2l-6-1h-6l-6-1l-6-1l-6-1h-6l-6 2l-6 1l-6 3l-6 1l-6 1l-6-3h-6l-6-1h-6l-6-2l-6-4h-6l-6 3l-6 3h-12l-6 1l-6-1l-6-1l-6-1l-6-2l-6 1l-6 2h-6l-6-1h-18l-6-1l-6 1l-6-2h-6l-6-2l-6 3l-6 1h-6l-6 4l-6-3l-6 1l-6-1l-6 1l-6-1l-6 1l-6-2h-6l-6 1h-6l-6-1l-6-1l-6-1l-6 1l-6 2l-6 1l-6 1h-6l-6 1l-6-3l1-6v-12l-2-6v-6l-2-6v-6l1-6l1-6l-1-6v-12l3-6l4-6v-6l-5-6l-1-6l2-6v-6l-2-6v-6l1-6l1-6l-2-6l-1-6l3-6v-30l1-6l-1-6v-6l-1-6v-30l1-6l-1-6l-1-6v-6l1-6l-1-6l-1-6l2-6l1-6v-6l-2-6l-1-6v-24l1-6l-1-6v-6l1-6l-1-6l2-6l-1-6l1-6l1-6l-3-6l1-6v-18l1-6l1-6l1-6v-6l-1-6v-18l-2-6l-1-6v-6l2-6v-18l-2-6l-1-6l1-6l-1-6v-6l1-6l2-6l-3-6l1-6l1-6l1-6v-12l1-6l1-6l-1-6v-30l1-6v-6l-1-6l-1-6l1-6v-12Z"/></svg>') center/100% 100% no-repeat;
 }
@@ -237,6 +237,8 @@
 #arcana .leaf h2 {font:540 clamp(31px,3.45vw,58px)/1.05 var(--book);letter-spacing:-.035em;color:var(--bright);margin:0 0 .6em;}
 .leaf p+p {margin-top:.95em}
 .leaf p a,.leaf .writing a {text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:1px}
+.stationery,.post {display:contents}
+.postmark,.flourish,.plume {display:none}
 .biography,.college {display:grid;grid-template-columns: minmax(0, .86fr) minmax(0,1.14fr);align-items:center;gap:7%}
 .historic {text-align:center}
 .historic img {width:auto;height:auto;max-height:42dvh;max-width:100%;box-shadow:0 10px 22px #0007;filter:sepia(.23) saturate(.8)}

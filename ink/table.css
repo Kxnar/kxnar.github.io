@@ -285,3 +285,170 @@ html.astral-open .scry {opacity:0}
     100% {transform:rotate(-4deg) scaleY(.96)}
   }
 }
+
+/* The Fool's correspondence. The letter, card and four seals all rest on the mat. */
+#arcana .minor a[href="#profile"] img {
+  background:#ebdcbd;padding:calc(var(--major-height)*.021);border-bottom:calc(var(--major-height)*.03) solid #ebdcbd;
+  box-shadow:0 0 0 1px #513923,0 2px #b49967,2px 9px 13px #110400af;
+}
+.reading:has(.biography:not([hidden])) {
+  .scroll {max-width:1750px}
+  .scroll::before {display:none}
+  .folio {background:none;mask:none;box-shadow:none}
+}
+#arcana .leaf:has(.biography:not([hidden])) {
+  margin:0;padding:0;contain:none;overflow:visible;
+}
+.leaf .biography {
+  display:grid;grid-template-columns:28fr 48fr 20fr;align-items:center;gap:2%;
+  height:100%;container-type:size;
+}
+.biography>div {display:contents}
+.biography .historic {position:relative;isolation:isolate;text-align:center}
+.historic::before {
+  content:"";position:absolute;top:44%;left:50%;translate:-50% -50%;
+  width:min(33cqw,87cqh);aspect-ratio:1;z-index:-1;
+  background:url(celestial.svg) center/contain no-repeat,radial-gradient(closest-side,#f7b96055,transparent);
+  filter:drop-shadow(0 0 5px #ffae4b4d);opacity:.87;
+}
+#arcana #turn-card .card-faces {
+  width:min(16cqw,38cqh,270px);margin:0 auto max(14px,3cqh);
+}
+#turn-card .card-faces img {
+  width:100%;height:auto;max-height:none;
+  border-radius:4% / 2.3%;padding:3.2% 3.2% 7%;background:#ebdcbd;
+  box-shadow:0 1px #fff4c8,0 3px #8a6942,0 6px 6px #050811b0,3px 15px 28px #02040ac4;
+}
+#turn-card .card-faces .reverse {height:100%;padding:1.8%;background:#231914}
+#turn-card>span:last-child {
+  font:italic 480 clamp(17px,1.65cqw,27px)/1.2 var(--book);color:#ffdf9e;
+  text-shadow:0 1px 6px #000;
+}
+#turn-card>span:last-child::before,#turn-card>span:last-child::after {
+  content:"✧";font-size:.74em;margin-inline:.75em;color:#f4c570;
+}
+#turn-card:is(:hover,:focus-visible)>span:last-child {color:white}
+#turn-card:focus-visible {outline-color:#f3d398}
+.stationery {
+  position:relative;isolation:isolate;display:grid;height:min(85cqh,36cqw);
+  filter:drop-shadow(2px 7px 6px #010716ad);
+}
+.stationery::before {
+  content:"";position:absolute;inset:1% 0 -1%;z-index:-1;rotate:-3deg;
+  background:linear-gradient(148deg,#f4cf9466,#4e251c55),url(paper.webp) center/cover;
+  box-shadow:0 3px 4px #0008,inset 0 0 26px #452c1380;
+}
+.post {
+  position:relative;display:flex;flex-direction:column;justify-content:center;
+  padding:4% 8% 3%;background:linear-gradient(177deg,#fff7e280,#f6dfb555),url(paper.webp) center/100% 100%;
+  box-shadow:inset 0 0 24px #7e4f214d;
+  color:#352218;font:430 clamp(16px,min(1.8cqw,4.45cqh),30px)/1.42 var(--book);
+}
+#arcana .leaf .biography .post h2 {
+  color:#4f2319;font:540 min(3.65cqw,9cqh)/1.14 var(--book);letter-spacing:-.045em;
+  padding-bottom:.25em;margin:0 0 .43em;
+  border-bottom:1px solid #82452661;
+}
+.post p+p {margin-top:.65em}
+.postmark {
+  position:absolute;display:block;width:min(5.2cqw,13cqh);aspect-ratio:.8;top:6%;right:5%;rotate:8deg;
+  padding:4px;background:#fcf3d5;filter:sepia(.35);
+  outline:2px dashed #f6e9c8;outline-offset:-.5px;
+}
+.postmark::before {
+  content:"";display:block;height:100%;background:#6a4837 url(tom-gate.webp) center 6%/cover;
+  background-blend-mode:luminosity;mix-blend-mode:multiply;border:1px solid #734932;
+}
+.postmark::after {
+  content:"";position:absolute;bottom:2%;right:60%;width:81%;aspect-ratio:1;
+  border-radius:50%;border:3px double #5c3227a6;rotate:-20deg;
+  background:repeating-linear-gradient(0deg,transparent 0 4px,#5b2d245e 4px 5px) center/100% 52% no-repeat;
+}
+.post .flourish {
+  display:block;align-self:flex-end;width:34%;height:auto;margin:3% 5% 0 0;
+  stroke-width:1.6;stroke:#6f3522;
+}
+.stationery .plume {
+  display:block;position:absolute;transform-origin:5% 96%;right:-4%;bottom:-1%;width:min(9.4cqw,23cqh);
+  aspect-ratio:1;background:url(quill.svg) center/contain;pointer-events:none;
+  filter:drop-shadow(2px 5px 3px #3c231b6b);
+}
+.biography .visiting {
+  display:grid;justify-self:end;width:90%;gap:min(3.3cqh,1.65cqw);margin:0;
+}
+.biography .visiting a {
+  --angle:2deg;
+  position:relative;display:flex;justify-content:flex-start;align-items:center;
+  gap:.85em;padding:0 0 0 .75em;margin:0;rotate:var(--angle);
+  font:630 clamp(13px,min(1.57cqw,4cqh),28px)/1.25 var(--display);letter-spacing:.045em;color:#592718;
+  height:min(15cqh,7.4cqw);
+  background:linear-gradient(#ffedc681,#f7deb950),url(paper.webp) center/cover;
+  border:1px solid #c6a572;outline:1px solid #8d55278c;outline-offset:-5px;
+  box-shadow:0 2px #9a7141,1px 3px 2px #090b166b,2px 7px 12px #06091480;
+}
+.biography .visiting a:nth-child(2) {--angle:-3deg;left:-4%}
+.biography .visiting a:nth-child(3) {--angle:1deg;left:1%}
+.biography .visiting a:nth-child(4) {--angle:-2deg;left:-3%}
+.biography .visiting a .seal {width:2.92em;margin:0;flex-shrink:0}
+.biography .seal svg {width:1.28em;height:1.28em}
+.biography .visiting a:is(:hover,:focus-visible) {
+  z-index:2;color:#8f2413;outline:2px solid #9a592a;rotate:0deg;translate:-4% -3%;
+  box-shadow:1px 3px #82512d,0 13px 19px #010510a6;
+}
+@media(prefers-reduced-motion:no-preference){
+  .biography .visiting a {transition:rotate .28s,translate .28s,box-shadow .28s}
+  .historic::before {transition:rotate 1.2s var(--settle)}
+  .historic:has([aria-pressed=true])::before {rotate:90deg}
+}
+
+/* Each reading has its own gesture. The card-stage remains transparent
+   to clicks while the live controls behind it change hands. */
+.card-stage[data-to] {
+  overflow:visible;clip-path:inset(-30dvh 0 0);grid-template:minmax(0,1fr) / minmax(0,1fr);
+  container-type:size;
+}
+.card-stage[data-to]>* {grid-area:1/1;pointer-events:none}
+.drawn-card {
+  height:63%;aspect-ratio:.58;position:relative;z-index:3;
+  transform-style:preserve-3d;
+}
+.drawn-card img,.drawn-card::before {
+  position:absolute;inset:0;width:100%;height:100%;border-radius:4% / 2.4%;
+  backface-visibility:hidden;box-shadow:0 2px 1px #b2854e,0 8px 18px #090406a6,0 0 45px #fabc6957;
+}
+[data-to=profile] .drawn-card img {background:#ebdcbd;padding:3.2% 3.2% 7%}
+.drawn-card::before,.pillar {
+  background:url(celestial.svg) center/94% auto no-repeat,var(--grain),linear-gradient(33deg,#0c1322,#233950);
+  background-blend-mode:normal,soft-light,normal;
+  border:3px double #f6d594;outline:1px solid #c8a16b;outline-offset:-9px;
+}
+.drawn-card::before {content:"";transform:rotateY(180deg)}
+.lemniscate,.lantern-light,.rising-moon {
+  position:relative;z-index:2;aspect-ratio:1;height:98%;
+  background:radial-gradient(closest-side,#ffecca,#ffc57555 43%,transparent);
+}
+.lemniscate {width:min(84cqw,170cqh);height:auto;aspect-ratio:260/136}
+.lemniscate svg,.lantern-light svg {
+  display:block;width:100%;height:100%;stroke:#ffe2a3;stroke-width:.72;
+  filter:drop-shadow(0 0 3px #ff9c37);
+}
+.lemniscate path,.flourish path {stroke-dasharray:1}
+.pillar {
+  width:29%;height:86%;border-radius:5px;
+  box-shadow:0 12px 28px #050712b0;transform-origin:left center;
+}
+.pillar.left {translate:-50% 0}
+.pillar.right {
+  translate:50% 0;transform-origin:right center;
+  background-color:#eed8af;background-image:url(celestial.svg),var(--grain);
+  background-blend-mode:multiply,soft-light;outline-color:#57371a;
+}
+.rising-moon {height:45%;translate:0 -20%}
+.rising-moon::before {
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 -9cqh 1px #ffe2a2;filter:drop-shadow(0 0 15px #ffc665);
+}
+.lantern-light {z-index:4;height:72%;background:radial-gradient(closest-side,#fffbe3,#ffdda1b3 17%,#eea33352 42%,transparent)}
+.lantern-light svg {stroke:#fff2ba;stroke-width:.65}
+.lantern-light path {fill:#fff2b82e}
+.lantern-light path:last-child {fill:#fff2b8}

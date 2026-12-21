@@ -137,6 +137,11 @@ KX.arcana = (() => {
     }
     find('.hand').append(handFrag);
     find('.minor').append(minorFrag);
+    // The top row uses the same historical deck as the other four cards.
+    const fool=find('.minor a[href="#profile"] img');
+    const matchDeck=()=>{fool.src=art(table.matches?'00.webp':deck[0][4])};
+    table.addEventListener('change',matchDeck);
+    matchDeck();
     const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
     const visitFrag=document.createDocumentFragment();
     for(const source of document.querySelectorAll('#home .links a')){
@@ -481,16 +486,27 @@ KX.arcana = (() => {
       const end=track.effect.getComputedTiming().endTime;
       if(end<1320)track.effect.updateTiming({endDelay:1320-end});
     }
+    const mail=[];
+    if(table.matches)KX.deal.correspondence((target,frames)=>{
+      mail.push(target.animate(frames,{delay:400,duration:920,fill:'both'}));
+    });
     flip.onfinish=land;
     flight={
       id:'profile',
       reverse(){
         if(!flip.currentTime){land();return}
-        for(const track of tracks)track.reverse();
+        for(const track of [...tracks,...mail])track.reverse();
         flip.reverse();
       },
-      cancel(){flip.onfinish=null;flip.cancel()}
+      cancel(){
+        flip.onfinish=null;
+        flip.cancel();
+        for(const track of mail)track.cancel();
+      }
     };
+  }
+  function changesCard(from,to){
+    return table.matches && deck.some(c=>c[0]===from) && deck.some(c=>c[0]===to);
   }
   function open(id,modules,entering){
     endVeil();
@@ -521,10 +537,8 @@ KX.arcana = (() => {
     if(moving)KX.sound('sweep');
     if(!home && active!==previous)closeGroups();
     const start=draw && major.getBoundingClientRect();
-    if(draw){
-      turnCard(false);
-      root.classList.add('drawing');
-    }
+    if(draw || (table.matches && moving && next==='profile'))turnCard(false);
+    if(draw)root.classList.add('drawing');
     root.dataset.card=active;
     root.classList.toggle('opening',entering);
     setVeil(false);
@@ -561,16 +575,25 @@ KX.arcana = (() => {
     back.href=index===0?'#home':index<0?'#blog':'#'+deck[index-1][0];
     find('#go-next').href='#'+deck[index+1][0];
     find('.arc-key').textContent=card?card[1]+'  ·  '+card[3]:'Colophon';
-    all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==active);
     all('.minor a').forEach(a=>{
       if(a.hash==='#'+active)a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     });
-    if(active==='projects')projects(location.hash.split('/')[1]);
-    if(active==='academics'&&!terms.size)academics(modules);
-    find('.leaf').scrollTop=0;
-    if(!(previous==='projects' && active==='projects' && document.activeElement.closest('.workshop')))find('.leaf').focus({preventScroll:true});
-    window.scrollTo(0,0);
+    const work=location.hash.split('/')[1];
+    function reveal(){
+      all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==next);
+      if(next==='projects')projects(work);
+      if(next==='academics'&&!terms.size)academics(modules);
+      const leaf=find('.leaf');
+      leaf.scrollTop=0;
+      if(!(previous==='projects' && next==='projects' && document.activeElement.closest('.workshop')))leaf.focus({preventScroll:true});
+      window.scrollTo(0,0);
+    }
+    if(animate && changesCard(previous,next)){
+      flight=KX.deal.change(previous,next,reveal,land);
+      return;
+    }
+    reveal();
     if(draw)drawFool(start);
     else if(reverse)flight.reverse();
     else if(deal)flight=KX.deal.read(route,false,land,table.matches);
@@ -597,5 +620,5 @@ KX.arcana = (() => {
       return;
     }
   });
-  return {open,closeCaption,settle};
+  return {open,closeCaption,settle,changesCard};
 })();

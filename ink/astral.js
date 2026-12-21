@@ -2367,8 +2367,12 @@ KX.astral=(()=>{
     const dome=$('.sky-glass');
     const iris=[],dial=[],flare=[],lens=[],reflection=[];
     const initial=glass?radius*2/size:.32;
+    // A spark leaves the illustrated star and strikes the glass before
+    // the aperture opens. Escaping mid-flight unwinds this path too.
+    const star=glass && source?.closest('.minor') && source.querySelector('img').getBoundingClientRect();
     for(let i=0;i<=40;i++){
-      const t=i/40;
+      const phase=i/40;
+      const t=star?Math.max(0,(phase-.15)/.85):phase;
       const travel=1-ease((t-.09)/.42);
       const x=dx*travel,y=dy*travel;
       const pose=(angle,scale)=>`translate(${x}px,${y}px) rotate(${angle}deg) scale(${scale})`;
@@ -2378,9 +2382,16 @@ KX.astral=(()=>{
       // The rim in astrolabe.svg has a radius of 240 on a 600px face.
       dial.push({transform:pose(bloom*65+sweep*35,r/240),
         opacity:1-ease((t-.67)/.22)});
-      const flash=ease(t/.14);
-      flare.push({transform:pose(bloom*90,flash*size/1250),
-        opacity:flash*(1-ease((t-.14)/.28))});
+      if(star && phase<.2){
+        const f=ease(phase/.2);
+        const sx=star.left+star.width*.5-width/2,sy=star.top+star.height*.16-height/2;
+        const tx=sx+(dx-sx)*f,ty=sy+(dy-sy)*f-Math.sin(Math.PI*f)*star.height*.46;
+        flare.push({transform:`translate(${tx}px,${ty}px) rotate(${f*135}deg) scale(${(.08+f*.17)*size/900})`,opacity:ease(phase/.045)});
+      }else{
+        const flash=ease(t/.14);
+        flare.push({transform:pose(bloom*90+(star?135:0),flash*size/1250),
+          opacity:flash*(1-ease((t-.14)/.28))});
+      }
       // Let the glass and brass foot dissolve as the field fills the window.
       reflection.push({transform:pose(0,r/200),opacity:1-ease((t-.42)/.15)});
       const zoom=ease(t/.56),scale=initial+(1.05-initial)*zoom-.05*ease((t-.56)/.44);

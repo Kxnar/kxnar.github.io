@@ -364,7 +364,7 @@
     const reading=inInk && from && from!==to && to!=='fractals' && !dialog;
     const project=inInk && from==='projects' && to===from && !dialog;
     const shell=!inInk && current!==to && to!=='ink' && !dialog;
-    if(reading && (to==='home'||(from==='home' && to!=='sources'))){
+    if(reading && (to==='home' || (from==='home' && to!=='sources') || KX.arcana.changesCard(from,to))){
       // Card flights keep both scenes live, including during a reversal.
       transition?.skipTransition();
       show();

@@ -19,13 +19,16 @@ KX.deal = (() => {
       root.classList.remove('dealing');
       done();
     };
-    const play=(target,frames)=>{
+    const play=(target,frames,portion=1)=>{
       // Hold the last pose until the entire scene has finished.
       const last=frames.at(-1);
       if(last.offset<1)frames.push({...last,offset:1});
-      const track=target.animate(frames,{duration,fill:'both',direction:back?'reverse':'normal'});
+      const track=target.animate(frames,{duration:duration*portion,fill:'both',direction:back?'reverse':'normal'});
       if(!tracks.length)track.onfinish=finish;
+      // A second wave can join after the previous reading has folded away.
+      if(tracks[0]?.startTime!=null)track.startTime=tracks[0].startTime;
       tracks.push(track);
+      return track;
     };
     return {stage,play,temporary,
       reverse(){
@@ -132,6 +135,17 @@ KX.deal = (() => {
     }
     const card=to.cloneNode();
     card.loading='eager';
+    if(portrait && table){
+      // Returning home turns the historical Fool back into the portrait.
+      const reverse=card.cloneNode();
+      reverse.src=find('#turn-card .reverse').src;
+      stage.append(reverse);
+      play(reverse,[frame(0,{transform:start}),frame(.46,{transform:'perspective(900px) rotateY(90deg)'})]);
+      play(card,[frame(0,{transform:'perspective(900px) rotateY(-90deg)'}),
+        frame(.46,{transform:'perspective(900px) rotateY(-90deg)'}),frame(.72,{transform:'none'}),frame(1,{transform:end})]);
+      stage.append(card);
+      return;
+    }
     stage.append(card);
     const tilt=id==='blog'?-13:id==='academics'?0:10;
     const lift=id==='academics'?'translateY(12%) rotateX(28deg)':'rotate('+tilt+'deg) rotateY('+tilt*3+'deg)';
@@ -203,5 +217,189 @@ KX.deal = (() => {
       frame(1,{opacity:1,translate:'0 0'})]);
     return turn;
   }
-  return {read,veil,rest,lay};
+  // A change of reading keeps the tabletop live. The outgoing objects are
+  // back in the pack by the time the lifted Major reaches the centre.
+  function collect(previous,play){
+    const scroll=find('.scroll');
+    if(previous==='projects'){
+      const pile=scroll.getBoundingClientRect();
+      const works=[...find('.works').querySelectorAll('a')];
+      const slots=works.map(a=>a.querySelector('img').getBoundingClientRect());
+      works.forEach((a,i)=>{
+        play(a,[frame(0,{transform:'none'}),frame(.18+i*.004,{
+          transform:offset(pile,slots[i])+' scale(.6) rotate('+((i-7)*2)+'deg)'
+        })]);
+      });
+      play(find('.selected-work'),fade(0,.15));
+    }else if(previous==='profile'){
+      for(const [i,slip] of [...find('.visiting').children].entries()){
+        play(slip,[frame(0,{transform:'none'}),frame(.17+i*.018,{transform:'translateX(-132%) rotate(-8deg)'})]);
+      }
+    }
+    const fold={
+      profile:'translateY(16%) rotate(-7deg) scale(.66)',
+      academics:'perspective(1000px) rotateX(68deg) scale(.61)',
+      blog:'translateY(20%) scale(.8,.12)',
+      projects:'scale(.9)'
+    };
+    return play(scroll,[frame(0,{opacity:1,transform:'none'},'ease-in'),
+      frame(1,{opacity:0,transform:fold[previous]})],.24);
+  }
+
+  const lifted='translateY(-6%) rotate(-5deg) scale(.95)';
+  function change(previous,id,reveal,done){
+    rest(reading);
+    const turn=timeline(1100,false,done);
+    const {play,stage}=turn;
+    const scroll=find('.scroll');
+    // Centre the effects over the cloth, leaving the other cards available.
+    stage.style.top=scroll.getBoundingClientRect().top-vista.getBoundingClientRect().top+'px';
+    stage.dataset.to=id;
+    const field=stage.getBoundingClientRect();
+    const source=find('.minor a[aria-current] img');
+    const face=source.cloneNode();
+    face.loading='eager';
+    const card=document.createElement('div');
+    card.className='drawn-card';
+    card.append(face);
+    stage.append(card);
+    // A click can arrive while the thumbnail is still straightening.
+    // Land on its unrotated slot, not the bounds of its tilted corners.
+    const slot=source.parentElement.getBoundingClientRect();
+    const height=source.offsetHeight;
+    const box={left:slot.left,width:slot.width,top:slot.top-height*.04,height};
+    const start=offset(box,field)+' scale('+height/card.offsetHeight+')';
+    // Lift immediately. The landing point is measured once the new objects
+    // are on the cloth, then the rest of the same flight is filled in.
+    const lift=[frame(0,{transform:start}),frame(.3,{transform:lifted+' rotateY(0deg)'})];
+    const flight=play(card,[...lift]);
+    play(source,[frame(0,{opacity:0}),frame(.66,{opacity:0}),frame(.86,{opacity:1})]);
+    scroll.inert=true;
+    const gathering=collect(previous,play);
+    let waiting=true;
+    function swap(){
+      gathering.onfinish=null;
+      gathering.cancel();
+      scroll.inert=false;
+      waiting=false;
+      reveal();
+      rest(scroll);
+    }
+    gathering.onfinish=()=>{
+      swap();
+      const scene={profile:letter,projects:conjure,academics:gates,blog:lantern}[id];
+      const landing=scene({play,stage,field,card,start});
+      const last=landing.at(-1);
+      last.opacity??=1;
+      flight.effect.setKeyframes([...lift,...landing,{...last,offset:last.offset+.06,opacity:0},{...last,offset:1,opacity:0}]);
+    };
+    return {cancel(){
+      if(waiting)swap();
+      turn.cancel();
+    }};
+  }
+
+  // The Fool lands on the compass. The quill follows the flourish on the
+  // page itself, so the nib meets the ink at any font size or aspect ratio.
+  function correspondence(play){
+    const paper=find('.stationery'),pen=find('.plume'),line=find('.flourish path');
+    const nib=pen.getBoundingClientRect(),matrix=line.getScreenCTM();
+    const length=line.getTotalLength();
+    const strokes=Array.from({length:41},(_,i)=>{
+      const p=line.getPointAtLength(length*i/40).matrixTransform(matrix);
+      const x=p.x-nib.left-nib.width*.05,y=p.y-nib.top-nib.height*.96;
+      return frame(.58+i*.008,{opacity:1,transform:'translate('+x+'px,'+y+'px) rotate('+(i*.45-16)+'deg)'},'linear');
+    });
+    play(pen,[frame(0,{opacity:0}),frame(.49,{opacity:0,transform:'translate(-160%,-110%) rotate(-38deg)'}),
+      ...strokes,frame(1,{opacity:1,transform:'none'})]);
+    play(line,[frame(0,{strokeDashoffset:1}),frame(.58,{strokeDashoffset:1},'linear'),frame(.9,{strokeDashoffset:0})]);
+    play(paper,[frame(0,{opacity:0}),frame(.27,{opacity:0,transform:'translate(16%,12%) rotate(10deg) scale(.8)'}),
+      frame(.57,{opacity:1,transform:'none'})]);
+    play(find('.postmark'),[frame(0,{opacity:0}),frame(.46,{opacity:0,transform:'scale(2) rotate(-16deg)'}),
+      frame(.61,{opacity:1,transform:'scale(.93)'}),frame(.66,{transform:'none'})]);
+    [...find('.visiting').children].forEach((a,i)=>{
+      const delay=.4+i*.058;
+      play(a,[frame(0,{opacity:0}),frame(delay,{opacity:0,transform:'translate(-115%,0) rotate(-10deg)'}),
+        frame(delay+.26,{opacity:1,transform:'none'})]);
+    });
+  }
+  function letter({play,field,card}){
+    const target=find('#turn-card .card-faces').getBoundingClientRect();
+    correspondence(play);
+    play(find('.historic'),[frame(0,{opacity:0}),frame(.4,{opacity:0,transform:'scale(.6)'}),
+      frame(.72,{opacity:1,transform:'none'})]);
+    play(find('#turn-card'),[frame(0,{opacity:0}),frame(.68,{opacity:0}),frame(.75,{opacity:1})]);
+    const landing=offset(target,field)+' scale('+target.height/card.offsetHeight+')';
+    return [frame(.46,{transform:'translate(-58%,-16%) rotate(9deg) scale(1.12)'}),
+      frame(.72,{transform:landing,opacity:1}),frame(.76,{transform:landing,opacity:0})];
+  }
+
+  function ornament(stage,name){
+    const node=document.createElement('div');
+    node.className=name;
+    stage.prepend(node);
+    return node;
+  }
+
+  // The Magician draws the two lobes of the infinity sign in opposite
+  // directions, then the pack flies out from beneath the card.
+  function conjure({play,stage,start}){
+    const loop=ornament(stage,'lemniscate');
+    loop.innerHTML='<svg viewBox="-130 -68 260 136">'+
+      [1,-1].map(sign=>'<path pathLength="1" transform="scale('+sign+' 1)" d="M0 0C-55-70-118-62-118 0S-55 70 0 0"/>').join('')+'</svg>';
+    for(const path of loop.querySelectorAll('path')){
+      play(path,[frame(0,{strokeDashoffset:1}),frame(.22,{strokeDashoffset:1},'linear'),
+        frame(.56,{strokeDashoffset:0})]);
+    }
+    play(loop,[frame(0,{opacity:0}),frame(.23,{opacity:1}),frame(.53,{opacity:1,transform:'scale(1)'}),
+      frame(.76,{opacity:0,transform:'scale(1.14)'})]);
+    layWorks(play,stage);
+    return [frame(.58,{transform:'translateY(0%) rotate(6deg) scale(1) rotateY(360deg)'},'ease-in-out'),
+      frame(.88,{transform:start})];
+  }
+
+  // The Priestess sits between two pillars. A pair of opposing doors open
+  // onto Tom Gate while the crescent rises above them.
+  function gates({play,stage,start}){
+    for(const side of [-1,1]){
+      const door=ornament(stage,'pillar '+(side<0?'left':'right'));
+      const closed='perspective(1000px) rotateY(0deg)';
+      play(door,[frame(0,{opacity:0}),frame(.24,{opacity:0,transform:'scale(.45)'}),
+        frame(.4,{opacity:1,transform:closed}),frame(.5,{opacity:1,transform:closed}),
+        frame(.88,{opacity:0,transform:'perspective(1000px) rotateY('+(side*102)+'deg)'})]);
+    }
+    const moon=ornament(stage,'rising-moon');
+    play(moon,[frame(0,{opacity:0}),frame(.27,{opacity:0,transform:'translateY(80%) scale(.36)'}),
+      frame(.5,{opacity:1,transform:'translateY(-30%) scale(1)'}),
+      frame(.8,{opacity:0,transform:'translateY(-80%) scale(1.23)'})]);
+    play(find('.scroll'),[frame(0,{clipPath:'inset(10% 50%)'}),frame(.45,{clipPath:'inset(10% 50%)'}),
+      frame(.83,{clipPath:'inset(-5%)'})]);
+    play(find('.gate-print'),[frame(0,{transform:'translateY(14%)',opacity:0}),
+      frame(.55,{opacity:0}),frame(.9,{transform:'none',opacity:1})]);
+    return [frame(.47,{transform:'none'}),frame(.84,{transform:start})];
+  }
+
+  // The Hermit's light swings down from the card and opens a pool of light
+  // over the letter, leaving a single star on the printed page.
+  function lantern({play,stage,start}){
+    const light=ornament(stage,'lantern-light');
+    light.innerHTML='<svg viewBox="-110 -110 220 220"><circle r="56" stroke-dasharray="1 4"/>'+
+      '<circle r="46"/><path d="'+emblems.blog+'"/><path transform="rotate(30) scale(.54)" d="'+emblems.blog+'"/></svg>';
+    const star=find('.lantern').getBoundingClientRect();
+    const end=offset(star,stage.getBoundingClientRect())+' scale(.13)';
+    play(light,[frame(0,{opacity:0}),frame(.26,{opacity:0,transform:'translate(-18%,-30%) scale(.14)'}),
+      frame(.48,{opacity:1,transform:'translate(-10%,-6%) rotate(-24deg) scale(.9)'}),
+      frame(.6,{opacity:1,transform:'rotate(20deg) scale(1.34)'}),
+      frame(.9,{opacity:0,transform:end})]);
+    const page=find('.scroll');
+    const box=page.getBoundingClientRect();
+    const centreY=(star.top+star.height/2-box.top)/box.height*100;
+    const circle=r=>'circle('+r+'% at 50% '+centreY+'%)';
+    play(page,[frame(0,{clipPath:circle(0)}),frame(.41,{clipPath:circle(0)}),
+      frame(.9,{clipPath:circle(100)})]);
+    play(find('.lantern'),[frame(0,{opacity:0}),frame(.68,{opacity:0,transform:'rotate(-52deg) scale(.4)'}),
+      frame(.93,{opacity:1,transform:'none'})]);
+    return [frame(.48,{transform:'translate(28%,-6%) rotate(12deg)'}),frame(.79,{transform:start})];
+  }
+  return {read,veil,rest,lay,change,correspondence};
 })();
