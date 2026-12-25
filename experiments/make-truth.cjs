@@ -1,4 +1,6 @@
 // node experiments/make-truth.cjs   (about a minute, eight threads) writes experiments/truth.json
+// stable[k] is 1 when moving the sample by a twentieth of a 1080p pixel in each direction changes its count
+// by less than 0.05. The other samples are chaotic within a pixel, so no single count is the right colour.
 // Reference escape counts from direct iteration with 640 fractional bits. No perturbation, no skipping,
 // no floating point until the escape test, so it shares no shortcut with the renderer it judges.
 const {Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
@@ -28,10 +30,18 @@ function direct(kind,x0,y0){
 }
 if(!isMainThread){
   parentPort.on('message',({i,scene})=>{
-    const fx=parse(scene.x),fy=parse(scene.y),out=[];
-    for(const [a,b] of scene.points)out.push(+direct(kinds.indexOf(scene.id),
-      fx+BigInt(Math.round(a*scene.span*S448)),fy+BigInt(Math.round(b*scene.span*S448))).toFixed(6));
-    parentPort.postMessage({i,out});
+    const fx=parse(scene.x),fy=parse(scene.y),kind=kinds.indexOf(scene.id),out=[],stable=[];
+    const nudge=BigInt(Math.round(scene.span/21600*S448));
+    for(const [a,b] of scene.points){
+      const x=fx+BigInt(Math.round(a*scene.span*S448)),y=fy+BigInt(Math.round(b*scene.span*S448));
+      const count=direct(kind,x,y);
+      out.push(+count.toFixed(6));
+      stable.push(+[[nudge,0n],[-nudge,0n],[0n,nudge],[0n,-nudge]].every(([p,q])=>{
+        const near=direct(kind,x+p,y+q);
+        return near<0?count<0:count>=0&&Math.abs(near-count)<.05;
+      }));
+    }
+    parentPort.postMessage({i,out,stable:stable.join('')});
   });
 }else{
   const minis=[ // Nuclei found by period detection and Newton's method near the Seahorse fixture.
@@ -59,8 +69,8 @@ if(!isMainThread){
   for(let t=0;t<8;t++){
     const w=new Worker(__filename);
     const give=()=>{if(next<scenes.length){w.postMessage({i:next,scene:scenes[next]});next++}else w.terminate()};
-    w.on('message',({i,out})=>{
-      scenes[i].counts=out;give();
+    w.on('message',({i,out,stable})=>{
+      scenes[i].counts=out;scenes[i].stable=stable;give();
       if(--left===0){
         fs.writeFileSync(__dirname+'/truth.json','[\n'+scenes.map(s=>JSON.stringify(s)).join(',\n')+'\n]\n');
         console.log(scenes.length,'scenes,',scenes.length*N*N,'points');
