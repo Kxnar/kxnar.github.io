@@ -188,8 +188,8 @@ function astralWasm(source){
 
 // Render a single field. This function also runs in a self-contained worker so
 // that opening the site directly from disk needs neither CORS nor a server.
-function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap}) {
-  if(w<=0||h<=0)return new Uint8ClampedArray(0);
+function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap,points}) {
+  if(!points&&(w<=0||h<=0))return new Uint8ClampedArray(0);
   const unit=span/(w<h?w:h);
   const invUnit=1/unit;
   const mem=renderField._c||(renderField._c={});
@@ -271,6 +271,47 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
     if(id!=='tree'&&id!=='sierpinski'&&id!=='fern'){
       const kind=id==='mandelbrot'?0:id==='dendrite'?1:id==='julia'?2:id==='burning-ship'?3:4;
       const max=100+Math.round(Math.log2(zoom)*18);
+      if(points){
+        const nPts=points.length;
+        const outPtr=wasm.workBase();
+        const radius=Math.hypot(w,h)*unit/2;
+        if(fx!==undefined){
+          const scale=2**448,mandel=kind===0||kind>=3;
+          if(mandel&&Math.hypot(Number(fx)/scale,Number(fy)/scale)+radius<=.25){
+            const res=new Float64Array(nPts);res.fill(-1);return res;
+          }
+          if(fx>=MIN512&&fx<=MAX512&&fy>=MIN512&&fy<=MAX512){
+            const end=max-1;
+            const orbBytes=((end+2)*16+15)&~15;
+            const orb1Ptr=outPtr,orb2Ptr=orb1Ptr+orbBytes,orbEnd=mandel?orb2Ptr:orb2Ptr+orbBytes;
+            const ptsPtr=orbEnd,cntPtr=(ptsPtr+nPts*16+15)&~15;
+            ensure(cntPtr+nPts*8);
+            const u32=new Uint32Array(memory.buffer,paramPtr,80);
+            const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
+            const ci=mandel?fy:BigInt((kind===1?.156:.6)*scale);
+            if(mandel){u32.fill(0,0,32);}else{writeFP512(u32,0,fx);writeFP512(u32,16,fy);}
+            writeFP512(u32,32,cr);writeFP512(u32,48,ci);
+            const refLast=ex.compute_deep_orbit(kind,paramPtr,paramPtr+64,paramPtr+128,paramPtr+192,end,orb1Ptr);
+            let zeroPtr=orb1Ptr,zLast=refLast;
+            if(!mandel){
+              u32.fill(0,64,80);
+              zLast=ex.compute_deep_orbit(kind,paramPtr+256,paramPtr+256,paramPtr+128,paramPtr+192,end,orb2Ptr);
+              zeroPtr=orb2Ptr;
+            }
+            const f64=new Float64Array(memory.buffer,ptsPtr,nPts*2);
+            for(let i=0;i<nPts;i++){f64[i*2]=points[i][0]*span;f64[i*2+1]=points[i][1]*span;}
+            ex.eval_deep_escape_points(ptsPtr,nPts,radius,kind,end,orb1Ptr,refLast,zeroPtr,zLast,cntPtr);
+            return new Float64Array(memory.buffer.slice(cntPtr,cntPtr+nPts*8));
+          }
+        }else{
+          const ptsPtr=outPtr,cntPtr=(ptsPtr+nPts*16+15)&~15;
+          ensure(cntPtr+nPts*8);
+          const f64=new Float64Array(memory.buffer,ptsPtr,nPts*2);
+          for(let i=0;i<nPts;i++){f64[i*2]=cx+points[i][0]*span;f64[i*2+1]=cy+points[i][1]*span;}
+          ex.eval_shallow_escape_points(ptsPtr,nPts,cx,cy,radius,max,kind,cntPtr);
+          return new Float64Array(memory.buffer.slice(cntPtr,cntPtr+nPts*8));
+        }
+      }
       const cScale=preview?16:32;
       const maxIdx=syncColorTbl(id,max,cScale,lutR,lutG,lutB);
       const outPtr=wasm.workBase();
@@ -326,7 +367,7 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
   }
 
   if(bands)throw new Error("WASM bands unavailable");
-  const pixels=wasm&&(id==='fern'||id==='sierpinski')?null:new Uint8ClampedArray(w*h*4);
+  const pixels=points||(wasm&&(id==='fern'||id==='sierpinski'))?null:new Uint8ClampedArray(w*h*4);
 
   // Separate pure helpers keep each hot loop small and monomorphic for JITs.
   function fillBg(pxs,w,h,cx,cy,unit,preview){
@@ -1155,6 +1196,16 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
 
   const kind=id==='mandelbrot'?0:id==='dendrite'?1:id==='julia'?2:id==='burning-ship'?3:4;
   const max=100+Math.round(Math.log2(zoom)*18);
+  if(points){
+    const nPts=points.length,out=new Float64Array(nPts);
+    if(fx!==undefined){
+      const evaluate=deepEvaluator(kind,fx,fy,max-1,Math.hypot(w,h)*unit/2);
+      for(let i=0;i<nPts;i++)out[i]=evaluate(points[i][0]*span,points[i][1]*span);
+    }else{
+      for(let i=0;i<nPts;i++)out[i]=evalByKind(kind,cx+points[i][0]*span,cy+points[i][1]*span,max);
+    }
+    return out;
+  }
   const cScale=preview?16:32;
   let tbl;
   if(mem.tblId===id&&mem.tblMax===max&&mem.tblScale===cScale){

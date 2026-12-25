@@ -1849,6 +1849,163 @@ static __attribute__((noinline)) void eval_deep_folded_8_tricorn(
   eval_deep_folded_8_t(1, dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
 }
 
+typedef struct {
+  int start;
+  int safe_end;
+  int stopped_by_fold;
+  double a, b;
+  double xx, xy, yx, yy, err;
+} DeepSetup;
+
+static void deep_setup_folded(
+  int kind, double radius, int end, const double* ref, int ref_last, DeepSetup* s
+) {
+  int gStart = 1;
+  double gxx = 1.0, gxy = 0.0, gyx = 0.0, gyy = 1.0, gErr = 0.0;
+  int stopped_by_fold = 0;
+  while (gStart < ref_last - 1) {
+    double u = ref[gStart << 1], v = ref[(gStart << 1) + 1];
+    double z = k_hypot2(u, v);
+    double delta = k_hypot4(gxx, gxy, gyx, gyy) * radius + gErr;
+    if (delta > z * 1e-16 || z + delta >= 16.0) break;
+    double au = k_fabs(u), av = k_fabs(v);
+    if (kind == 3 && delta >= (au < av ? au : av)) { stopped_by_fold = 1; break; }
+    double sign = (kind == 4 || u * v < 0.0) ? -1.0 : 1.0;
+    double a = 2.0 * (u * gxx - v * gyx) + 1.0;
+    double b = 2.0 * (u * gxy - v * gyy);
+    double c = 2.0 * sign * (v * gxx + u * gyx);
+    double d = 2.0 * sign * (v * gxy + u * gyy) + 1.0;
+    gErr = 2.0 * z * gErr + delta * delta;
+    if (gErr > 1e-11 * k_hypot4(a, b, c, d) * radius) break;
+    gxx = a; gxy = b; gyx = c; gyy = d;
+    gStart++;
+  }
+
+  int gSafeEnd = gStart;
+  if (!stopped_by_fold && gStart < ref_last && ref_last > 1) {
+    double D = k_hypot4(gxx, gxy, gyx, gyy) * radius + gErr;
+    while (gSafeEnd < ref_last - 1 && gSafeEnd < end) {
+      double u = ref[gSafeEnd << 1], v = ref[(gSafeEnd << 1) + 1];
+      double z = k_hypot2(u, v);
+      double nD = (2.0 * z + D) * D + radius;
+      double nu = ref[(gSafeEnd + 1) << 1], nv = ref[((gSafeEnd + 1) << 1) + 1];
+      double nz = k_hypot2(nu, nv);
+      if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
+      D = nD;
+      gSafeEnd++;
+    }
+  }
+  s->start = gStart;
+  s->safe_end = gSafeEnd;
+  s->stopped_by_fold = stopped_by_fold;
+  s->xx = gxx; s->xy = gxy; s->yx = gyx; s->yy = gyy; s->err = gErr;
+}
+
+static void deep_row_refine_folded(
+  const DeepSetup* gs, double dy, double dxMax, int end, const double* ref, int ref_last,
+  int* out_start, int* out_safe_end,
+  double* out_x0, double* out_xx, double* out_y0, double* out_yx
+) {
+  int start = gs->start, safe_end = gs->safe_end;
+  double x0_base = gs->xy * dy, xx = gs->xx, y0_base = gs->yy * dy, yx = gs->yx;
+  if (gs->stopped_by_fold && ref_last > 1) {
+    double err = gs->err;
+    while (start < ref_last - 1) {
+      double u = ref[start << 1], v = ref[(start << 1) + 1];
+      double z = k_hypot2(u, v);
+      double rx = k_fabs(xx) * dxMax + err;
+      double r_y = k_fabs(yx) * dxMax + err;
+      double delta = k_hypot2(k_fabs(x0_base) + rx, k_fabs(y0_base) + r_y);
+      if (delta > z * 1e-16 || z + delta >= 16.0) break;
+      double p = 2.0 * u * v;
+      double u0 = u + x0_base, v0 = v + y0_base;
+      int uPos = (u0 - rx > 0.0), uNeg = (u0 + rx < 0.0);
+      int vPos = (v0 - r_y > 0.0), vNeg = (v0 + r_y < 0.0);
+      int vZero = (v == 0.0 && y0_base == 0.0 && r_y == 0.0);
+      if (!(uPos || uNeg)) break;
+      if (!(vPos || vNeg || vZero)) break;
+      double sign, yOff;
+      if (vZero) {
+        sign = 1.0; yOff = 0.0;
+      } else {
+        int uvPos = (uPos && vPos) || (uNeg && vNeg);
+        if (p >= 0.0) {
+          if (uvPos) { sign = 1.0; yOff = 0.0; }
+          else       { sign = -1.0; yOff = -2.0 * p; }
+        } else {
+          if (!uvPos) { sign = -1.0; yOff = 0.0; }
+          else        { sign = 1.0; yOff = 2.0 * p; }
+        }
+      }
+      double nx0 = 2.0 * (u * x0_base - v * y0_base);
+      double nxx = 2.0 * (u * xx - v * yx) + 1.0;
+      double ny0 = 2.0 * sign * (v * x0_base + u * y0_base) + yOff + dy;
+      double nyx = 2.0 * sign * (v * xx + u * yx);
+      double nerr = 2.0 * z * err + delta * delta;
+      double sc1 = k_hypot2(nxx, nyx) * dxMax;
+      double sc2 = k_hypot2(nx0, ny0);
+      double sc = sc1 > sc2 ? sc1 : sc2;
+      if (nerr > 1e-11 * sc) break;
+      x0_base = nx0; xx = nxx; y0_base = ny0; yx = nyx; err = nerr;
+      start++;
+    }
+    double rx0 = k_fabs(xx) * dxMax + err, ry0 = k_fabs(yx) * dxMax + err;
+    double D = k_hypot2(k_fabs(x0_base) + rx0, k_fabs(y0_base) + ry0);
+    double dcMax = k_hypot2(dxMax, dy);
+    safe_end = start;
+    while (safe_end < ref_last - 1 && safe_end < end) {
+      double u = ref[safe_end << 1], v = ref[(safe_end << 1) + 1];
+      double z = k_hypot2(u, v);
+      double nD = (2.0 * z + D) * D + dcMax;
+      double nu = ref[(safe_end + 1) << 1], nv = ref[((safe_end + 1) << 1) + 1];
+      double nz = k_hypot2(nu, nv);
+      if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
+      D = nD;
+      safe_end++;
+    }
+  }
+  *out_start = start; *out_safe_end = safe_end;
+  *out_x0 = x0_base; *out_xx = xx; *out_y0 = y0_base; *out_yx = yx;
+}
+
+static void deep_setup_complex(
+  int mandel, double radius, int end, const double* ref, int ref_last, DeepSetup* s
+) {
+  int start = mandel ? 1 : 0;
+  double a = 1.0, b = 0.0, error = 0.0;
+  while (start < ref_last - 1) {
+    double u = ref[start << 1], v = ref[(start << 1) + 1];
+    double z = k_hypot2(u, v);
+    double delta = k_hypot2(a, b) * radius + error;
+    if (z + delta >= 16.0 || delta > z * 1e-16) break;
+    double next = 2.0 * (u * a - v * b) + (mandel ? 1.0 : 0.0);
+    double imag = 2.0 * (u * b + v * a);
+    double bound = 2.0 * z * error + delta * delta;
+    if (bound > 1e-11 * k_hypot2(next, imag) * radius) break;
+    a = next; b = imag; error = bound;
+    start++;
+  }
+
+  int safe_end = start;
+  if (start < ref_last) {
+    double D = k_hypot2(a, b) * radius + error;
+    double dcMax = mandel ? radius : 0.0;
+    while (safe_end < ref_last - 1 && safe_end < end) {
+      double u = ref[safe_end << 1], v = ref[(safe_end << 1) + 1];
+      double z = k_hypot2(u, v);
+      double nD = (2.0 * z + D) * D + dcMax;
+      double nu = ref[(safe_end + 1) << 1], nv = ref[((safe_end + 1) << 1) + 1];
+      double nz = k_hypot2(nu, nv);
+      if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
+      D = nD;
+      safe_end++;
+    }
+  }
+  s->start = start;
+  s->safe_end = safe_end;
+  s->a = a; s->b = b;
+}
+
 static void render_deep_escape_impl(
   uint8_t* pxs, int w, double full_hh, double unit, double radius,
   int kind, int end,
@@ -1860,41 +2017,8 @@ static void render_deep_escape_impl(
   double cs = (double)cScale;
 
   if (kind >= 3) {
-    int gStart = 1;
-    double gxx = 1.0, gxy = 0.0, gyx = 0.0, gyy = 1.0, gErr = 0.0;
-    int stopped_by_fold = 0;
-    while (gStart < ref_last - 1) {
-      double u = ref[gStart << 1], v = ref[(gStart << 1) + 1];
-      double z = k_hypot2(u, v);
-      double delta = k_hypot4(gxx, gxy, gyx, gyy) * radius + gErr;
-      if (delta > z * 1e-16 || z + delta >= 16.0) break;
-      double au = k_fabs(u), av = k_fabs(v);
-      if (kind == 3 && delta >= (au < av ? au : av)) { stopped_by_fold = 1; break; }
-      double sign = (kind == 4 || u * v < 0.0) ? -1.0 : 1.0;
-      double a = 2.0 * (u * gxx - v * gyx) + 1.0;
-      double b = 2.0 * (u * gxy - v * gyy);
-      double c = 2.0 * sign * (v * gxx + u * gyx);
-      double d = 2.0 * sign * (v * gxy + u * gyy) + 1.0;
-      gErr = 2.0 * z * gErr + delta * delta;
-      if (gErr > 1e-11 * k_hypot4(a, b, c, d) * radius) break;
-      gxx = a; gxy = b; gyx = c; gyy = d;
-      gStart++;
-    }
-
-    int gSafeEnd = gStart;
-    if (!stopped_by_fold && gStart < ref_last && ref_last > 1) {
-      double D = k_hypot4(gxx, gxy, gyx, gyy) * radius + gErr;
-      while (gSafeEnd < ref_last - 1 && gSafeEnd < end) {
-        double u = ref[gSafeEnd << 1], v = ref[(gSafeEnd << 1) + 1];
-        double z = k_hypot2(u, v);
-        double nD = (2.0 * z + D) * D + radius;
-        double nu = ref[(gSafeEnd + 1) << 1], nv = ref[((gSafeEnd + 1) << 1) + 1];
-        double nz = k_hypot2(nu, nv);
-        if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
-        D = nD;
-        gSafeEnd++;
-      }
-    }
+    DeepSetup gs;
+    deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
 
     double dxMax = hw * unit;
     uint8_t* out = pxs;
@@ -1904,65 +2028,9 @@ static void render_deep_escape_impl(
       uint32_t s = band_desc[bi * 3 + 2];
       for (int ry = 0; ry < rows; ry++) {
         double dy = ((double)(y0 + ry) - full_hh) * unit;
-        int start = gStart, safe_end = gSafeEnd;
-        double x0_base = gxy * dy, xx = gxx, y0_base = gyy * dy, yx = gyx;
-
-        if (stopped_by_fold && ref_last > 1) {
-          double err = gErr;
-          while (start < ref_last - 1) {
-            double u = ref[start << 1], v = ref[(start << 1) + 1];
-            double z = k_hypot2(u, v);
-            double rx = k_fabs(xx) * dxMax + err;
-            double r_y = k_fabs(yx) * dxMax + err;
-            double delta = k_hypot2(k_fabs(x0_base) + rx, k_fabs(y0_base) + r_y);
-            if (delta > z * 1e-16 || z + delta >= 16.0) break;
-            double p = 2.0 * u * v;
-            double u0 = u + x0_base, v0 = v + y0_base;
-            int uPos = (u0 - rx > 0.0), uNeg = (u0 + rx < 0.0);
-            int vPos = (v0 - r_y > 0.0), vNeg = (v0 + r_y < 0.0);
-            int vZero = (v == 0.0 && y0_base == 0.0 && r_y == 0.0);
-            if (!(uPos || uNeg)) break;
-            if (!(vPos || vNeg || vZero)) break;
-            double sign, yOff;
-            if (vZero) {
-              sign = 1.0; yOff = 0.0;
-            } else {
-              int uvPos = (uPos && vPos) || (uNeg && vNeg);
-              if (p >= 0.0) {
-                if (uvPos) { sign = 1.0; yOff = 0.0; }
-                else       { sign = -1.0; yOff = -2.0 * p; }
-              } else {
-                if (!uvPos) { sign = -1.0; yOff = 0.0; }
-                else        { sign = 1.0; yOff = 2.0 * p; }
-              }
-            }
-            double nx0 = 2.0 * (u * x0_base - v * y0_base);
-            double nxx = 2.0 * (u * xx - v * yx) + 1.0;
-            double ny0 = 2.0 * sign * (v * x0_base + u * y0_base) + yOff + dy;
-            double nyx = 2.0 * sign * (v * xx + u * yx);
-            double nerr = 2.0 * z * err + delta * delta;
-            double sc1 = k_hypot2(nxx, nyx) * dxMax;
-            double sc2 = k_hypot2(nx0, ny0);
-            double sc = sc1 > sc2 ? sc1 : sc2;
-            if (nerr > 1e-11 * sc) break;
-            x0_base = nx0; xx = nxx; y0_base = ny0; yx = nyx; err = nerr;
-            start++;
-          }
-          double rx0 = k_fabs(xx) * dxMax + err, ry0 = k_fabs(yx) * dxMax + err;
-          double D = k_hypot2(k_fabs(x0_base) + rx0, k_fabs(y0_base) + ry0);
-          double dcMax = k_hypot2(dxMax, dy);
-          safe_end = start;
-          while (safe_end < ref_last - 1 && safe_end < end) {
-            double u = ref[safe_end << 1], v = ref[(safe_end << 1) + 1];
-            double z = k_hypot2(u, v);
-            double nD = (2.0 * z + D) * D + dcMax;
-            double nu = ref[(safe_end + 1) << 1], nv = ref[((safe_end + 1) << 1) + 1];
-            double nz = k_hypot2(nu, nv);
-            if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
-            D = nD;
-            safe_end++;
-          }
-        }
+        int start, safe_end;
+        double x0_base, xx, y0_base, yx;
+        deep_row_refine_folded(&gs, dy, dxMax, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
 
         uint8_t* row = out + ((ry * w) << 2);
         int x = 0;
@@ -2007,36 +2075,10 @@ static void render_deep_escape_impl(
 
   // kind = 0, 1, 2
   int mandel = (kind == 0);
-  int start = mandel ? 1 : 0;
-  double a = 1.0, b = 0.0, error = 0.0;
-  while (start < ref_last - 1) {
-    double u = ref[start << 1], v = ref[(start << 1) + 1];
-    double z = k_hypot2(u, v);
-    double delta = k_hypot2(a, b) * radius + error;
-    if (z + delta >= 16.0 || delta > z * 1e-16) break;
-    double next = 2.0 * (u * a - v * b) + (mandel ? 1.0 : 0.0);
-    double imag = 2.0 * (u * b + v * a);
-    double bound = 2.0 * z * error + delta * delta;
-    if (bound > 1e-11 * k_hypot2(next, imag) * radius) break;
-    a = next; b = imag; error = bound;
-    start++;
-  }
-
-  int safe_end = start;
-  if (start < ref_last) {
-    double D = k_hypot2(a, b) * radius + error;
-    double dcMax = mandel ? radius : 0.0;
-    while (safe_end < ref_last - 1 && safe_end < end) {
-      double u = ref[safe_end << 1], v = ref[(safe_end << 1) + 1];
-      double z = k_hypot2(u, v);
-      double nD = (2.0 * z + D) * D + dcMax;
-      double nu = ref[(safe_end + 1) << 1], nv = ref[((safe_end + 1) << 1) + 1];
-      double nz = k_hypot2(nu, nv);
-      if (!(nz + nD < 15.999 && 2.0 * nD < nz * 0.999)) break;
-      D = nD;
-      safe_end++;
-    }
-  }
+  DeepSetup cs_setup;
+  deep_setup_complex(mandel, radius, end, ref, ref_last, &cs_setup);
+  int start = cs_setup.start, safe_end = cs_setup.safe_end;
+  double a = cs_setup.a, b = cs_setup.b;
 
   uint8_t* out = pxs;
   for (int bi = 0; bi < num_bands; bi++) {
@@ -2110,6 +2152,41 @@ static void render_deep_escape_impl(
       }
     }
     out += (rows * w) << 2;
+  }
+}
+
+EXPORT void eval_deep_escape_points(
+  const double* pts, int n_pts, double radius,
+  int kind, int end,
+  const double* ref, int ref_last, const double* zero, int zlast,
+  double* out_counts
+) {
+  if (kind >= 3) {
+    DeepSetup gs;
+    deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
+    for (int i = 0; i < n_pts; i++) {
+      double dx = pts[i << 1], dy = pts[(i << 1) + 1];
+      int start, safe_end;
+      double x0_base, xx, y0_base, yx;
+      deep_row_refine_folded(&gs, dy, radius, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
+      double dxs[8] = { dx, dx, dx, dx, dx, dx, dx, dx };
+      double counts[8];
+      if (kind == 4) eval_deep_folded_8_tricorn(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
+      else           eval_deep_folded_8_ship(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
+      out_counts[i] = counts[0];
+    }
+    return;
+  }
+  int mandel = (kind == 0);
+  DeepSetup cs_setup;
+  deep_setup_complex(mandel, radius, end, ref, ref_last, &cs_setup);
+  for (int i = 0; i < n_pts; i++) {
+    double dx = pts[i << 1], dy = pts[(i << 1) + 1];
+    double dxs[8] = { dx, dx, dx, dx, dx, dx, dx, dx };
+    double counts[8];
+    if (mandel) eval_deep_8_m1(dxs, dy, cs_setup.start, cs_setup.safe_end, end, cs_setup.a, cs_setup.b, ref, ref_last, zero, zlast, counts);
+    else        eval_deep_8_m0(dxs, dy, cs_setup.start, cs_setup.safe_end, end, cs_setup.a, cs_setup.b, ref, ref_last, zero, zlast, counts);
+    out_counts[i] = counts[0];
   }
 }
 
@@ -3493,6 +3570,44 @@ static void render_escape_full_impl(
       }
     }
     out += (rows * w) << 2;
+  }
+}
+
+EXPORT void eval_shallow_escape_points(
+  const double* pts, int n_pts, double cx, double cy, double radius,
+  int max_iter, int kind, double* out_counts
+) {
+  int safe_lim = compute_shallow_safe_lim(kind, cx, cy, radius, max_iter);
+  int batch_safe = (kind == 1 || kind == 2) ? 1 : (k_fabs(cx) + k_fabs(cy) + radius < 16.0);
+  int limMax = max_iter - 1;
+  if (safe_lim >= limMax) {
+    for (int i = 0; i < n_pts; i++) out_counts[i] = -1.0;
+    return;
+  }
+  for (int i = 0; i < n_pts; i++) {
+    double px = pts[i << 1], py = pts[(i << 1) + 1];
+    if (safe_lim >= 4) {
+      double p8[8] = { px, px, px, px, px, px, px, px };
+      double c8[8];
+      switch (kind) {
+        case 0: eval_shallow_8_safe_k0(p8, py, max_iter, safe_lim, batch_safe, c8); break;
+        case 1: eval_shallow_8_safe_k1(p8, py, max_iter, safe_lim, batch_safe, c8); break;
+        case 2: eval_shallow_8_safe_k2(p8, py, max_iter, safe_lim, batch_safe, c8); break;
+        case 3: eval_shallow_8_safe_k3(p8, py, max_iter, safe_lim, batch_safe, c8); break;
+        default: eval_shallow_8_safe_k4(p8, py, max_iter, safe_lim, batch_safe, c8); break;
+      }
+      out_counts[i] = c8[0];
+    } else {
+      double c4[4];
+      switch (kind) {
+        case 0: eval_shallow_4_k0(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 1: eval_shallow_4_k1(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 2: eval_shallow_4_k2(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 3: eval_shallow_4_k3(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+        default: eval_shallow_4_k4(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+      }
+      out_counts[i] = c4[0];
+    }
   }
 }
 
