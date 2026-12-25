@@ -1232,7 +1232,7 @@ KX.astral=(()=>{
   }
   let cache=document.createElement('canvas'),spare=document.createElement('canvas');
   let cacheCtx=cache.getContext('2d',{alpha:false}),sharp;
-  let deepBudget=8000,gpuPreviewBudget=420000;
+  let deepBudget=8000;
   let cached,cachedInField=false,glints=[],moveFrame,moving=false,previewBudget=36000;
 
   // A few bright samples on the fractal itself catch the light in succession.
@@ -1519,10 +1519,16 @@ KX.astral=(()=>{
     cacheCtx.drawImage(field,0,0,sw,sh);
     cachedInField=false;
   }
+  // The GPU paces itself, so it may aim for every device pixel.
+  function gpuSize(){
+    const ratio=Math.min(lowEnd?2:3,devicePixelRatio,Math.sqrt((lowEnd?2400000:8400000)/(width*height)));
+    return {w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
+  }
   function sizeField(previewBacking){
-    // Keep one stable backing size during motion; use HiDPI when settled.
-    const wPixels=previewBacking?width:overlay.width;
-    const hPixels=previewBacking?height:overlay.height;
+    // Keep one stable backing size during motion; use every rendered pixel when settled.
+    let wPixels=width,hPixels=height;
+    if(cached?.gpu)({w:wPixels,h:hPixels}=gpuSize());
+    else if(!previewBacking&&cached){wPixels=cached.w;hPixels=cached.h}
     if(field.width!==wPixels||field.height!==hPixels){
       field.width=wPixels;field.height=hPixels;
       lastDrawn=null;
@@ -1863,57 +1869,56 @@ KX.astral=(()=>{
       lightPoints({w:128,h:128},sampler.getImageData(0,0,128,128).data);
     },50);
   }
-  function drawGPU(preview){
-    if(!KX.fieldGPU||view.fx!==undefined)return false;
-    const budget=preview?gpuPreviewBudget:2350000;
-    const ratio=Math.min(preview?1:2,devicePixelRatio,
-      Math.sqrt(budget/(width*height)));
-    const job={...view,preview,request,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
-    if(KX.fieldGPU.canRender&&!KX.fieldGPU.canRender(job))return false;
-    const keep=preview&&sharperThan(job)&&covers(spare,sharp);
-    if(keep&&KX.fieldGPU.canRender){
-      if(cached&&cached.id===job.id)rememberOverview(cachedInField?field:cache,cached);
-      retainSharp(job);
-      sizeField(moving||preview);
-      project(spare,sharp);
-      lastDrawn=null;
-      setShown(view,request);
-      cached=job;cachedInField=true;fadePrevious();
-      return true;
-    }
-    const t0=preview?performance.now():0;
-    const source=KX.fieldGPU.render(job,fieldPalette(view.id));
-    if(!source)return false;
+  // Put a finished GPU frame on the field.
+  function presentGPU(job,source){
     if(cached&&cached.id===job.id)rememberOverview(cachedInField?field:cache,cached);
     retainSharp(job);
-    sizeField(moving||preview);
-    if(keep)project(spare,sharp);
-    else ctx.drawImage(source,0,0,width,height);
-    if(preview){
-      const dt=Math.max(1,performance.now()-t0);
-      if(dt>12||gpuPreviewBudget<420000){
-        const target=Math.max(24000,Math.min(420000,job.w*job.h*Math.min(1.5,10/dt)));
-        gpuPreviewBudget=gpuPreviewBudget*.35+target*.65;
-      }
-    }
-    if(!keep)rememberOverview(field,job);
+    cached=job;cachedInField=true;
+    sizeField(false);
+    ctx.drawImage(source,0,0,width,height);
+    rememberOverview(field,job);
     lastDrawn=null;
-    setShown(view,request);
-    cached=job;cachedInField=true;fadePrevious();
-    if(!preview&&!paused)scheduleGlints(request);
+    setShown(view,job.request);
+    fadePrevious();
+    if(!paused&&!moving)scheduleGlints(job.request);
+  }
+  // While moving, every frame is a render of that very view, at the resolution the GPU has time for.
+  // A settled view that is not at full resolution yet is then drawn in short pieces.
+  let gpuAgain=false;
+  function drawGPU(settle){
+    const gpu=KX.fieldGPU;
+    if(!gpu)return false;
+    const job={...view,...gpuSize(),request,gpu:true};
+    if(!gpu.canRender(job)){gpu.prepare?.(view.id)?.then(onGPUReady);return false}
+    const palette=fieldPalette(view.id);
+    if(settle){
+      if(cached?.gpu&&cached.request===request&&!cached.preview&&gpu.final(cached,palette))return true;
+      gpu.refine({...job,preview:false},palette,source=>{
+        if(sky.open&&view&&view.id===job.id&&request===job.request&&!viewDirty)presentGPU({...job,preview:false},source);
+      });
+      return true;
+    }
+    if(gpu.busy()){
+      // Move the last image along, and draw this view as soon as the GPU has caught up.
+      gpuAgain=true;
+      gpu.after(()=>{
+        if(!gpuAgain||!sky.open||!view)return;
+        gpuAgain=false;viewDirty=true;
+        moveFrame??=requestAnimationFrame(renderMove);
+      });
+      showCache();
+      return true;
+    }
+    gpuAgain=false;
+    const source=gpu.render(job,palette);
+    if(!source)return false;
+    presentGPU(job,source);
     return true;
   }
   function draw(preview=true,fullIfGPU=false){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
     viewDirty=false;
     if(preview||fullIfGPU)request++;
-    if(fullIfGPU && drawGPU(false)){
-      queued=null;
-      if(inFlight && (!inFlight.preview || inFlight.stage)){
-        stopWorkers();inFlight=null;
-      }
-      return true;
-    }
     if(preview && !stepZoom){
       refineTimer=setTimeout(()=>{
         moving=false;
@@ -1921,7 +1926,7 @@ KX.astral=(()=>{
         draw(false);
       },60);
     }
-    const accelerated=drawGPU(preview);
+    const accelerated=drawGPU(!preview);
     // Don't leave interaction queued behind a multi-megapixel refinement.
     if(inFlight && (!inFlight.preview || inFlight.stage)){
       stopWorkers();inFlight=queued=null;
@@ -1939,15 +1944,15 @@ KX.astral=(()=>{
     return false;
   }
   function onGPUReady(){
-    if(!sky.open||!view||inFlight&&!inFlight.preview)return;
-    if(moving){draw(true);return;}
+    if(!sky.open||!view||cached?.gpu&&!cached.preview&&cached.request===request)return;
+    if(moving){viewDirty=true;moveFrame??=requestAnimationFrame(renderMove);return;}
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
   function change(next,opening=false){
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     panning=false;overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
-    previewBudget=36000;deepBudget=8000;gpuPreviewBudget=Math.min(420000,Math.max(120000,gpuPreviewBudget*1.5));lastPreviewMs=16;
+    previewBudget=36000;deepBudget=8000;lastPreviewMs=16;
     const previousView=view;
     idx=(next+windows.length)%windows.length;
     const [id,title,cx,cy,span]=windows[idx];
@@ -2285,7 +2290,7 @@ KX.astral=(()=>{
       queueMicrotask(()=>{
         earlyQueued=false;
         if(!sky.open||!view||!viewDirty||inFlight||stepZoom)return;
-        if(view.fx===undefined&&KX.fieldGPU?.canRender?.({...view,preview:true,w:width,h:height}))return;
+        if(KX.fieldGPU?.canRender?.({...view,w:width,h:height}))return;
         if(!bestCovering(view)){
           updateMotionRate(performance.now());
           draw(true);

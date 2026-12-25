@@ -46,7 +46,7 @@ function fieldPlan(kind){
       zero=zero||orbit(0n,0n,...c);
     }
     plan.ref=ref;plan.zero=zero;
-    snapshots=[];state=null;
+    snapshots=[];state=null;seen=0;
   }
 
   // The prefix. a[k] is the coefficient of (offset/R)^k at iteration n, for k from 1 to TERMS.
@@ -129,7 +129,7 @@ function fieldPlan(kind){
 
   // Skip table over the critical orbit. Entry (level,j) advances 2^level iterations from m=1+j*2^level.
   // Layout in vec4 units, the same as on the GPU: matrices A and B by rows, then the radius.
-  let table,cap=0,builtDC=-1,builtVersion=-1,top=1;
+  let table,tableVersion=0,cap=0,builtDC=-1,builtVersion=-1,top=1;
   const slot=(level,j)=>12*((cap>>1)-(cap>>(level-1))+j);
   function skips(dc){
     // Radii depend on the largest pixel offset. Round it up so a zoom rebuilds once per octave.
@@ -138,7 +138,7 @@ function fieldPlan(kind){
     const usableEnd=zero.escaped?zero.last-1:zero.last;
     const need=2**Math.ceil(Math.log2(Math.max(1024,zero.last+2)));
     if(need!==cap){cap=need;table=new Float32Array(8*cap)}
-    builtVersion=zero.version;builtDC=bound;top=1;
+    builtVersion=zero.version;builtDC=bound;top=1;tableVersion++;
     const {re,im}=zero;
     const count=(usableEnd-1)>>2;
     for(let j=0;j<count;j++){
@@ -208,8 +208,10 @@ function fieldPlan(kind){
       }
       for(let first=m===0;;first=false){
         if(n>=limit)return done(-2);
-        if(m+1>=o.last)o.grow(o.last*2);
         let px,py;
+        // The shader restarts at the end of an orbit that has not escaped. That is only right once the
+        // pixel has left it, so make sure the orbit is long enough for the probes.
+        if(m===o.last&&!o.escaped&&x*x+y*y<1e-4)o.grow(Math.min(MAX_LIMIT,o.last*2));
         if(m===o.last){px=o.re[m]+x;py=o.im[m]+y}
         else{
           const u=o.re[m],v=o.im[m],p=2*u*v;
@@ -235,8 +237,38 @@ function fieldPlan(kind){
       }
     }
   }
-  const plan={kind,mandel,fold,TERMS,anchor,prefix,skips,trace,slot,
-    get fx(){return fx},get fy(){return fy},get table(){return table},get cap(){return cap},get top(){return top}};
+
+  // The iteration limit follows a 32x18 grid of escape counts, as set out in experiments/shade-reference.cjs.
+  // While the view moves only a few probes are renewed per frame. They also tell how much work a pixel is.
+  const GRID=576,MAX_LIMIT=50000,probes=new Float64Array(GRID),costs=new Float64Array(GRID);
+  let seen=0,cursor=0,limit=0,zoomed=0;
+  function survey(s,w,h,step,ox,oy,budget){
+    if(!(step<zoomed*4&&step>zoomed/4))seen=0;
+    zoomed=step;
+    if(!seen){probes.fill(NaN);limit=0}
+    const cap=Math.min(MAX_LIMIT,Math.max(s.n+4096,limit*4)),t=performance.now(),least=seen?0:64;
+    let done=0;
+    for(;done<GRID;done++){
+      if(done>=least&&!(done&7)&&performance.now()-t>budget)break;
+      cursor=(cursor+187)%GRID;
+      const x=((cursor%32+.5)/32-.5)*w*step+ox,y=(((cursor>>5)+.5)/18-.5)*h*step+oy;
+      probes[cursor]=trace(s,x,y,cap);costs[cursor]=trace.steps;
+    }
+    seen=Math.min(GRID,seen+done);
+    let work=0,known=0;
+    const escaped=[];
+    for(let i=0;i<GRID;i++)if(probes[i]===probes[i]){
+      work+=costs[i];known++;
+      if(probes[i]>=0)escaped.push(probes[i]);
+    }
+    escaped.sort((a,b)=>a-b);
+    const want=Math.max(200,4*(escaped[Math.floor(.99*escaped.length)]||0));
+    const next=Math.min(MAX_LIMIT,Math.ceil(2**(Math.ceil(2*Math.log2(want))/2)));
+    if(!(limit>=next&&limit<=2*next))limit=next;
+    return {limit,work:work/known};
+  }
+  const plan={kind,mandel,fold,TERMS,anchor,prefix,skips,trace,slot,survey,
+    get fx(){return fx},get fy(){return fy},get table(){return table},get tableVersion(){return tableVersion},get cap(){return cap},get top(){return top}};
   return plan;
 }
 
@@ -660,7 +692,10 @@ KX.fieldGPU=(()=>{
     const list=waiters;waiters=[];
     for(const fn of list)fn();
   }
+  // The viewer's callback is kept so that it can redraw when a lost device has been replaced or given up.
+  let lost;
   function start(onReady){
+    lost=onReady||lost;
     if(backend)return;
     if(starting){if(onReady)waiters.push(onReady);return startPromise;}
     if(attempt>=2)return;
@@ -682,7 +717,8 @@ KX.fieldGPU=(()=>{
   }
   function fail(target){
     if(backend?.target!==target)return;
-    backend=null;held=null;start();
+    backend=null;held=null;pending=0;idle=null;epoch++;
+    Promise.resolve(start()).then(()=>lost?.());
   }
 
   const S=2**448;
@@ -698,39 +734,38 @@ KX.fieldGPU=(()=>{
   }
   function transfer(plan,dc){
     const {ref,zero,mandel}=plan;
-    const changed=plan.skips(dc)||!held||held.zero!==zero;
+    plan.skips(dc);
     const cap=plan.cap,room=mandel?0:Math.max(ROW,2**Math.ceil(Math.log2(ref.last+2)));
     const size=cap*3+room;
     if(!held||held.zero!==zero||held.size!==size){
       if(!held||held.size!==size)backend.reserve(size);
-      held={size,zero,zeroVersion:-1};
+      held={size,zero};
     }
     const rows=last=>Math.ceil((last+1)/ROW)*ROW;
     if(held.zeroVersion!==zero.version){
       backend.upload(0,orbitTexels(zero,0,rows(zero.last)));
       held.zeroVersion=zero.version;
     }
-    if(changed)backend.upload(cap,plan.table);
+    if(held.table!==plan.tableVersion){backend.upload(cap,plan.table);held.table=plan.tableVersion}
     if(!mandel&&(held.ref!==ref||held.refVersion!==ref.version)){
       backend.upload(cap*3,orbitTexels(ref,0,rows(ref.last)));
       held.ref=ref;held.refVersion=ref.version;
     }
   }
   function canRender(job){
-    if(job.id!=='newton')return ids.includes(job.id);
+    if(!backend||!ids.includes(job.id)||Math.max(job.w,job.h)>backend.limit)return false;
+    if(!backend.ready(programId(job.id))||!backend.ready('shade'))return false;
+    if(job.id!=='newton')return true;
     const step=job.span/Math.min(job.w,job.h);
     // Leave at least eight float32 steps between neighbours, even off centre.
     return job.fx===undefined&&job.zoom<=512&&step>=Math.max(1,Math.abs(job.cx),Math.abs(job.cy))*2**-20;
   }
   const data=new Float32Array(4*SLOTS);
-  function render(job,palette){
+  // Work out everything one frame needs, and leave it in data and in the GPU buffers.
+  // Returns the program and the mean number of steps per pixel, or nothing if this is not possible yet.
+  function setup(job,palette,thorough){
     const {id,w,h,cx,cy,span}=job,kind=ids.indexOf(id),name=programId(id);
-    if(!backend||!canRender(job))return;
-    const {target}=backend;
-    try{
-      const missing=[name,'shade'].filter(part=>!backend.ready(part));
-      for(const part of missing)backend.prepare(part);
-      if(missing.some(part=>!backend.ready(part)))return;
+    let work=12;
       const step=span/Math.min(w,h);
       data[0]=w;data[1]=h;
       data[8]=cx;data[9]=cy;data[10]=step;
@@ -743,8 +778,11 @@ KX.fieldGPU=(()=>{
         if(plan.fx===undefined||Math.hypot(ox,oy)>4*reach){plan.anchor(fx,fy);ox=oy=0}
         const R=Math.hypot(ox,oy)+reach,s=plan.prefix(R);
         plan.ref.grow(s.n+768);plan.zero.grow(1000);
+        plan.skips(R);
+        const survey=plan.survey(s,w,h,step,ox,oy,thorough?1e9:.5);
+        work=survey.work;
         transfer(plan,R);
-        const re=Math.floor(Math.log2(R)),limit=s.n+16384;
+        const re=Math.floor(Math.log2(R)),{limit}=survey;
         let peak=0;
         for(const v of s.a)peak=Math.max(peak,Math.abs(v));
         const e=Math.floor(Math.log2(peak));
@@ -755,13 +793,84 @@ KX.fieldGPU=(()=>{
         data[20]=plan.cap;data[21]=plan.cap;data[22]=plan.top;data[23]=plan.mandel?1:0;
         for(let i=0;i<s.a.length;i++)data[44+i]=s.a[i]/2**e;
       }
-      if(target.width!==w)target.width=w;
-      if(target.height!==h)target.height=h;
-      backend.draw(name,data,[0,h],true);
-      return target;
-    }catch{fail(target)}
+    return {name,work};
+  }
+  // Pacing. rate is the measured number of steps per millisecond of each program, so that a frame can be
+  // sized before it is drawn. The GPU also has to draw the page, so no submission should take long.
+  const FRAME=9,PIECE=7,EXTRA=14,SCALES=[1,.875,.75,.625,.5,.4375,.375,.3125,.25,.1875,.125];
+  const rate={};
+  let pending=0,epoch=0,scale=.5,idle=null;
+  function submit(name,rows,show,steps){
+    backend.draw(name,data,rows,show);
+    pending++;
+    const from=performance.now(),mine=backend;
+    return mine.finished().then(()=>{
+      if(mine!==backend)return;
+      pending--;
+      const ms=performance.now()-from;
+      const now=steps/Math.max(.3,ms-.7);
+      // A lone slow frame may only have waited for something else, so move down more slowly than up.
+      rate[name]=rate[name]?rate[name]+(now-rate[name])*(now>rate[name]?.5:.25):now;
+      if(!pending&&idle){const fn=idle;idle=null;fn()}
+      return ms;
+    });
+  }
+  function resize({w,h}){
+    const {target}=backend;
+    if(target.width!==w)target.width=w;
+    if(target.height!==h)target.height=h;
+  }
+  // Draw one frame at the largest scale that fits the frame time. full is its size at scale 1.
+  function render(job,palette){
+    if(!canRender(job)||pending>1)return;
+    epoch++;
+    try{
+      const full={w:job.w,h:job.h},{name,work}=setup(job,palette,false);
+      const steps=full.w*full.h*(work+EXTRA),known=rate[name]||0;
+      const cost=k=>known?steps*k*k/known:k>.5?Infinity:0;
+      if(cost(scale)>FRAME*1.25)scale=SCALES.find(k=>cost(k)<=FRAME)||SCALES[SCALES.length-1];
+      else scale=Math.max(scale,SCALES.find(k=>cost(k)*1.15<=FRAME)||0);
+      job.w=Math.max(1,Math.round(full.w*scale));job.h=Math.max(1,Math.round(full.h*scale));
+      job.preview=scale<1;
+      const grown=Math.min(full.w,full.h)/Math.min(job.w,job.h);
+      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;
+      resize(job);
+      submit(name,[0,job.h],true,steps*scale*scale);
+      return backend.target;
+    }catch{fail(backend?.target)}
+  }
+  // Whether a frame drawn in motion already has the iteration limit a full survey of the view gives.
+  function final(job,palette){
+    const used=data[2];
+    setup(job,palette,true);
+    return data[2]===used;
+  }
+  // Draw a frame at its full size in bands, each short enough not to hold up the page.
+  // Calls done with the canvas unless another frame is started first.
+  async function refine(job,palette,done){
+    if(!canRender(job))return;
+    const mine=++epoch;
+    try{
+      const {name,work}=setup(job,palette,true);
+      resize(job);
+      let y=0;
+      while(y<job.h){
+        const row=job.w*(work+EXTRA);
+        const rows=Math.min(job.h-y,Math.max(4,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row)));
+        await submit(name,[y,y+rows],y+rows===job.h,rows*row);
+        y+=rows;
+        if(mine!==epoch||!backend)return;
+      }
+      done(backend.target);
+    }catch{fail(backend?.target)}
   }
   if(KX.gpuWarm)start();
-  return {start,render,canRender:job=>Boolean(backend&&canRender(job)),pending:()=>starting,
-    prepare:id=>Promise.all([programId(id),'shade'].map(part=>backend?.prepare(part))),finished:()=>backend.finished()};
+  return {start,render,refine,final,canRender,pending:()=>starting,busy:()=>pending>1,
+    // Run once when the GPU has caught up.
+    after(fn){if(pending)idle=fn;else fn()},
+    prepare(id){
+      const mine=backend;
+      if(!mine)return;
+      return (async()=>{for(const part of [programId(id),'shade'])await mine.prepare(part)})().catch(()=>fail(mine.target));
+    }};
 })();

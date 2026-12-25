@@ -73,14 +73,14 @@ function compare(ref,got){
   let smooth=0,wrong=0;
   for(let k=0;k<W*H;k++)if(ref.smooth[k]){
     smooth++;
-    for(let c=0;c<3;c++)if(Math.abs(ref.rgb[k*3+c]-got[k*3+c])>4){wrong++;break}
+    for(let c=0;c<3;c++)if(Math.abs(Math.min(255,ref.rgb[k*3+c])-got[k*3+c])>4){wrong++;break}
   }
   let blocks=0,off=0,worst=0;
   for(let y=0;y<H;y+=12)for(let x=0;x+12<=W;x+=12){
     blocks++;let far=0;
     for(let c=0;c<3;c++){
       let a=0,b=0;
-      for(let j=0;j<12;j++)for(let i=0;i<12;i++){const k=((y+j)*W+x+i)*3+c;a+=ref.rgb[k];b+=got[k]}
+      for(let j=0;j<12;j++)for(let i=0;i<12;i++){const k=((y+j)*W+x+i)*3+c;a+=Math.min(255,ref.rgb[k]);b+=got[k]}
       far=Math.max(far,Math.abs(a-b)/144);
     }
     worst=Math.max(worst,far);off+=far>8;
