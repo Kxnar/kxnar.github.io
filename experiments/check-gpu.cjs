@@ -31,8 +31,7 @@ patch('if(c.x< -8.0){return paint(pixel,0.0,0.0,vec3f(0.0));}',`
       var hi:f32=floor(v/65536.0);var mid:f32=floor((v-hi*65536.0)/256.0);
       if(u[0].x>0.0){return vec3f(hi,mid,v-hi*65536.0-mid*256.0)/255.0;}`);
 // Samples need the full 16x16 frame.
-patch('FRAME=9','FRAME=1e9');
-patch(':k>.5?Infinity:0',':0');
+patch('const cost=k=>known?steps*k*k/known:k>.5?Infinity:0;','const cost=k=>0;');
 const palette=Array(5).fill([0,0,0]);
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-webgpu',

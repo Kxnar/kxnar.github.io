@@ -701,7 +701,7 @@ KX.fieldGPU=(()=>{
       const p=encoder.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
       p.setPipeline(pipelines[id].ready);p.setBindGroup(0,bind);p.draw(3);p.end();
     }
-    return {target,prepare,asyncCompile:true,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
+    return {target,prepare,asyncCompile:true,previewMs:14,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
       reserve:texels=>reserve(texels*16),
       upload(texel,values){device.queue.writeBuffer(storage,texel*16,values)},
       release(){
@@ -1018,15 +1018,18 @@ KX.fieldGPU=(()=>{
     if(target.height!==h)target.height=h;
   }
   // Draw one frame at the largest scale that fits the frame time. full is its size at scale 1.
-  function render(job,palette){
+  function render(job,palette,lowEnd){
     if(!canRender(job)||pending>1)return;
     epoch++;
     try{
       const full={w:job.w,h:job.h},{name,work}=setup(job,palette,.5);
       const steps=full.w*full.h*(work+EXTRA),known=rate[name]||0;
       const cost=k=>known?steps*k*k/known:k>.5?Infinity:0;
-      if(cost(scale)>FRAME*1.25)scale=SCALES.find(k=>cost(k)<=FRAME)||SCALES[SCALES.length-1];
-      else scale=Math.max(scale,SCALES.find(k=>cost(k)*1.15<=FRAME)||0);
+      // WebGPU queue completion includes the browser round trip. Leave more
+      // headroom for the compositor on smaller devices and on the GL path.
+      const frame=lowEnd?FRAME:backend.previewMs??FRAME;
+      if(cost(scale)>frame*1.25)scale=SCALES.find(k=>cost(k)<=frame)||SCALES[SCALES.length-1];
+      else scale=Math.max(scale,SCALES.find(k=>cost(k)*1.15<=frame)||0);
       job.w=Math.max(1,Math.round(full.w*scale));job.h=Math.max(1,Math.round(full.h*scale));
       job.preview=scale<1;
       const grown=Math.min(full.w,full.h)/Math.min(job.w,job.h);
