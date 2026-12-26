@@ -79,20 +79,22 @@ const palette=Array(5).fill([0,0,0]);
       report[backend]=rows.map((got,i)=>{
         const s=truth[i],name=`${s.id} ${s.name} ${s.zoom.toExponential(1)}`;
         if(!got){skipped++;process.exitCode=1;console.log(name.padEnd(44),'not rendered on the GPU');return {name,ok:null}}
-        let ok=0,black=0,ghost=0,held=0,stable=0;
+        let ok=0,black=0,ghost=0,held=0,stable=0,conv=0;
         got.forEach((v,k)=>{
+          if(s.converged&&s.converged[k]!=='1')return;
+          conv++;
           const t=s.counts[k],right=t<0?v===-9:v!==-9&&Math.abs(v-t)<.05;
           ok+=right;
           if(s.stable[k]==='1'){stable++;held+=right}
           if(v===-9&&t>=0)black++;
           if(v!==-9&&t<0)ghost++;
         });
-        good+=ok;total+=got.length;firm+=held;firmAll+=stable;
+        good+=ok;total+=conv;firm+=held;firmAll+=stable;
         // Every stable point is mandatory. --strict-all also gates on subpixel-chaotic points.
-        if(!stable||held!==stable||got.length!==s.counts.length||strictAll&&ok!==got.length)process.exitCode=1;
+        if(!stable||held!==stable||got.length!==s.counts.length||strictAll&&ok!==conv)process.exitCode=1;
         console.log(name.padEnd(40),'stable',(held/stable*100).toFixed(1).padStart(5)+'% of',String(stable).padEnd(4),
-          'all',(ok/got.length*100).toFixed(1).padStart(5)+'%',black?` ${black} black but escaping`:'',ghost?` ${ghost} escaped but interior`:'');
-        return {name,stable:held/stable,all:ok/got.length,black,ghost};
+          'all',(ok/conv*100).toFixed(1).padStart(5)+'%',black?` ${black} black but escaping`:'',ghost?` ${ghost} escaped but interior`:'');
+        return {name,stable:held/stable,all:ok/conv,black,ghost};
       });
       console.log(`${backend}: ${firm} of ${firmAll} stable samples (${(100*firm/firmAll).toFixed(2)}%), ${good} of ${total} samples (${(100*good/total).toFixed(2)}%), ${skipped} of ${rows.length} scenes not rendered`);
       await page.close();

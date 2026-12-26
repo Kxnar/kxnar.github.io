@@ -331,10 +331,14 @@ KX.fieldGPU=(()=>{
       var n:f32=0.0;
       for(;n<39.0;n+=1.0){
         var sq:vec2f=mul(z,z);
-        var delta:vec2f=(vec2f(sq.x,-sq.y)/(dot(sq,sq)+1e-20)-z)/3.0;
+        var d2:f32=dot(sq,sq);
+        if(d2==0.0){return paint(pixel,0.0,0.0,vec3f(0.0));}
+        var delta:vec2f=(vec2f(sq.x,-sq.y)/d2-z)/3.0;
         z+=delta;
         if(dot(delta,delta)<1e-9){break;}
       }
+      var cube:vec2f=mul(mul(z,z),z)-vec2f(1.0,0.0);
+      if(!(dot(cube,cube)<1e-6)){return paint(pixel,0.0,0.0,vec3f(0.0));}
       if(z.x<=0.0){
         if(z.y>0.0){tint.y=0.47;}else{tint.z=1.75;}
       }
