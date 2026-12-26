@@ -78,7 +78,7 @@ const palette=Array(5).fill([0,0,0]);
       let good=0,total=0,firm=0,firmAll=0,skipped=0;
       report[backend]=rows.map((got,i)=>{
         const s=truth[i],name=`${s.id} ${s.name} ${s.zoom.toExponential(1)}`;
-        if(!got){skipped++;console.log(name.padEnd(44),'not rendered on the GPU');return {name,ok:null}}
+        if(!got){skipped++;process.exitCode=1;console.log(name.padEnd(44),'not rendered on the GPU');return {name,ok:null}}
         let ok=0,black=0,ghost=0,held=0,stable=0;
         got.forEach((v,k)=>{
           const t=s.counts[k],right=t<0?v===-9:v!==-9&&Math.abs(v-t)<.05;
@@ -88,6 +88,7 @@ const palette=Array(5).fill([0,0,0]);
           if(v!==-9&&t<0)ghost++;
         });
         good+=ok;total+=got.length;firm+=held;firmAll+=stable;
+        if(!stable||held/stable<.995)process.exitCode=1;
         console.log(name.padEnd(40),'stable',(held/stable*100).toFixed(1).padStart(5)+'% of',String(stable).padEnd(4),
           'all',(ok/got.length*100).toFixed(1).padStart(5)+'%',black?` ${black} black but escaping`:'',ghost?` ${ghost} escaped but interior`:'');
         return {name,stable:held/stable,all:ok/got.length,black,ghost};
