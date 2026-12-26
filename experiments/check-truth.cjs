@@ -26,10 +26,11 @@ if(!renderWasm.initWasm(fs.readFileSync(wasmPath))){
   process.exit(1);
 }
 
-function score(expected,actual,stable){
+function score({counts:expected,stable,converged},actual){
   const all={agree:0,falseInt:0,falseEsc:0,badCnt:0,n:0};
   const stb={agree:0,falseInt:0,falseEsc:0,badCnt:0,n:0};
   for(let i=0;i<expected.length;i++){
+    if(converged[i]!=='1')continue;
     const t=expected[i],g=actual[i],isStb=!stable||stable[i]==='1';
     let key;
     if(t<0&&g<0)key='agree';
@@ -58,14 +59,15 @@ console.log('-'.repeat(112));
 
 for(let si=0;si<truth.length;si++){
   const s=truth[si];
+  if(s.converged?.length!==s.counts.length||/[^01]/.test(s.converged))throw Error('Missing precision flags in scene '+si);
   const fx=parse(s.x),fy=parse(s.y);
   const cx=Number(fx)/S448,cy=Number(fy)/S448;
   const job={id:s.id,w:512,h:512,span:s.span,cx,cy,zoom:s.zoom,points:s.points};
   if(s.zoom>1e5){job.fx=fx;job.fy=fy;}
   const outJS=renderJS(job);
   const outW=renderWasm(job);
-  const rJS=score(s.counts,outJS,s.stable);
-  const rW=score(s.counts,outW,s.stable);
+  const rJS=score(s,outJS);
+  const rW=score(s,outW);
   // Jittered points otherwise exercise only the scalar remainder. Put each
   // one in a different lane of an eight-pixel run, with unrelated neighbours.
   const points=[];
@@ -73,12 +75,13 @@ for(let si=0;si<truth.length;si++){
     for(let lane=0;lane<8;lane++)points.push([lane===(i&7)?x:s.points[(i+lane+1)%s.points.length][0],y]);
   });
   const lanes=renderWasm({...job,points,limit:renderWasm._lastLimit});
-  const simd=score(s.counts,s.points.map((_,i)=>lanes[8*i+(i&7)]),s.stable);
+  const simd=score(s,s.points.map((_,i)=>lanes[8*i+(i&7)]));
   add(simdStable,simd.stb);add(simdAll,simd.all);
   if(simd.stb.n)minSIMD=Math.min(minSIMD,100*simd.stb.agree/simd.stb.n);
   if(simd.stb.agree!==simd.stb.n)console.log('SIMD mismatch',si,simd.stb);
   let diff=0,sdiff=0;
   for(let i=0;i<s.counts.length;i++){
+    if(s.converged[i]!=='1')continue;
     const a=outJS[i],b=outW[i];
     if((a<0)!==(b<0)||(a>=0&&Math.abs(a-b)>=0.05)){
       diff++;
@@ -98,6 +101,8 @@ for(let si=0;si<truth.length;si++){
     `${String(si).padStart(2)} ${s.name.padEnd(16)} ${s.id.padEnd(13)} ${s.zoom.toExponential(1).padEnd(10)} | ${fmt(pJSs,pJSa,rJS.stb).padEnd(26)} | ${fmt(pWs,pWa,rW.stb).padEnd(27)} | ${String(sdiff).padStart(2)}/${String(diff).padStart(2)}`
   );
 }
+const excluded=truth.reduce((n,s)=>n+s.counts.length,0)-totWAll.n;
+console.log('Excluded for precision disagreement:',excluded);
 const elapsed=((performance.now()-t0)/1000).toFixed(2);
 const oJSs=100*totJSStb.agree/totJSStb.n,oJSa=100*totJSAll.agree/totJSAll.n;
 const oWs=100*totWStb.agree/totWStb.n,oWa=100*totWAll.agree/totWAll.n;
