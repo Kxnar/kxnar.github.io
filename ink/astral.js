@@ -1409,6 +1409,39 @@ function renderJob(job){
 
 window.KX = window.KX || {};
 KX.astral=(()=>{
+  // An older cached renderer can draw previews but cannot finish a view.
+  const compatible=gpu=>gpu&&['start','pending','canRender','prepare','busy','after','render','refine','cancel','release']
+    .every(key=>typeof gpu[key]==='function');
+  if(KX.fieldGPU===undefined){
+    // Start the adapter request alongside the download. Neither blocks the site router.
+    const url=document.currentScript?.src?new URL('astral-gpu.js?v=2',document.currentScript.src).href:'ink/astral-gpu.js?v=2';
+    let loading,ready;
+    function start(callback){
+      ready=callback||ready;
+      if(loading)return loading;
+      if(navigator.gpu&&!KX.gpuWarm){
+        KX.gpuWarm=navigator.gpu.requestAdapter().then(a=>a&&a.requestDevice()).catch(()=>null);
+      }
+      loading=new Promise(resolve=>{
+        const script=document.createElement('script');
+        script.src=url;
+        script.onload=script.onerror=()=>{
+          if(!compatible(KX.fieldGPU)){
+            KX.fieldGPU=null;
+            KX.gpuWarm?.then(device=>device?.destroy());KX.gpuWarm=null;
+          }
+          resolve(KX.fieldGPU);
+        };
+        document.head.append(script);
+      }).then(async gpu=>{
+        await gpu?.start();
+        if(ready){gpu?.start(ready);ready()}
+      });
+      return loading;
+    }
+    KX.fieldGPU={start,pending:()=>!!loading,canRender:()=>false};
+    if(KX.gpuWarm)start();
+  }else if(!compatible(KX.fieldGPU))KX.fieldGPU=null;
   const wasmUrl=document.currentScript?.src?new URL('astral-kernels.wasm',document.currentScript.src).href:'ink/astral-kernels.wasm';
   const $=s=>document.querySelector(s);
   const sky=$('#astral'),field=$('#field'),overlay=$('#growth');
@@ -1782,6 +1815,22 @@ KX.astral=(()=>{
   function project(image,job,target=view){
     const {x,y,w,h}=projectionFor(image,job,target);
     ctx.drawImage(image,x,y,w,h);
+    matchDensity(job,target);
+  }
+  function matchDensity(job,target){
+    if((job.id!=='fern'&&job.id!=='sierpinski')||job.fx!==undefined||target.fx!==undefined)return;
+    // The full plate and the preview each stop at eight million samples.
+    // Compensate for their different hit densities when enlarging a point cloud.
+    const full=makeCPUJob(false,request);
+    const density=(zoom,w,h)=>Math.min(zoom*5,8000000/(w*h));
+    const ratio=density(target.zoom,full.w,full.h)/density(job.zoom,job.w,job.h);
+    const gain=Math.sqrt(ratio)*target.span/job.span;
+    if(gain<1){
+      ctx.save();ctx.fillStyle='#080d14';
+      ctx.globalAlpha=1-gain;
+      ctx.fillRect(0,0,width,height);
+      ctx.restore();
+    }
   }
   function covers(image,job){
     return coversTarget(image,job,view);
@@ -1866,7 +1915,7 @@ KX.astral=(()=>{
         return;
       }
       sizeField(previewBacking);
-      if(exact)ctx.drawImage(cache,0,0,width,height);
+      if(exact){ctx.drawImage(cache,0,0,width,height);matchDensity(job,view)}
       else project(image,job);
       lastDrawn={job,previewBacking};
       setShown(view,request);
@@ -2113,23 +2162,46 @@ KX.astral=(()=>{
     setShown(view,job.request);
     fadePrevious();
     if(!paused&&!moving)scheduleGlints(job.request);
+    if(!job.preview&&!moving){
+      // Compile the next escape-time program while its neighbour is on screen.
+      const next=windows.slice(idx+1).find(([id])=>['mandelbrot','julia','burning-ship','tricorn'].includes(id));
+      if(next)KX.fieldGPU?.warm?.(next[0]);
+    }
   }
   // While moving, every frame is a render of that very view, at the resolution the GPU has time for.
   // A settled view that is not at full resolution yet is then drawn in short pieces.
-  let gpuAgain=false;
-  function drawGPU(settle){
+  let gpuAgain=false,preparing,openingJob,fieldLost=false;
+  function drawGPU(settle,opening){
     const gpu=KX.fieldGPU;
     if(!gpu)return false;
     const job={...view,...gpuSize(),request,gpu:true};
-    if(!gpu.canRender(job)){gpu.prepare?.(view.id)?.then(onGPUReady);return false}
+    if(!gpu.canRender(job)){
+      // Several opening callbacks can wait for the same program. Redraw just once.
+      if(preparing?.id!==job.id){
+        const ready=gpu.prepare?.(job.id);
+        if(ready){
+          preparing=job;
+          ready.then(()=>{if(preparing===job){preparing=null;onGPUReady()}});
+        }
+      }
+      return false;
+    }
+    preparing=null;
     const palette=fieldPalette(view.id);
-    if(settle){
+    if(settle||opening){
+      if(opening){
+        clearTimeout(refineTimer);
+        openingJob=job;
+      }
+      gpuAgain=false;
       gpu.refine({...job,preview:false},palette,source=>{
+        if(openingJob===job)openingJob=null;
         if(source&&sky.open&&view&&view.id===job.id&&request===job.request&&!viewDirty)presentGPU({...job,preview:false},source);
-      },cached?.gpu&&cached.request===request&&!cached.preview);
+      },cached?.gpu&&cached.request===request&&!cached.preview,opening);
       return true;
     }
     if(gpu.busy()){
+      gpu.cancel?.();
       // Move the last image along, and draw this view as soon as the GPU has caught up.
       gpuAgain=true;
       gpu.after(()=>{
@@ -2148,6 +2220,7 @@ KX.astral=(()=>{
   }
   function draw(preview=true,fullIfGPU=false){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
+    if(fieldLost||document.hidden||closing||!sky.open)return false;
     viewDirty=false;
     if(preview||fullIfGPU)request++;
     if(preview && !stepZoom){
@@ -2157,13 +2230,15 @@ KX.astral=(()=>{
         draw(false);
       },60);
     }
-    const accelerated=drawGPU(!preview);
+    const accelerated=drawGPU(!preview,fullIfGPU&&!moving);
     // Don't leave interaction queued behind a multi-megapixel refinement.
     if(inFlight && (!inFlight.preview || inFlight.stage)){
       stopWorkers();inFlight=queued=null;
       if(!accelerated)startWorker();
     }
     if(accelerated){queued=null;return true;}
+    gpuAgain=false;openingJob=null;
+    KX.fieldGPU?.cancel?.(true);
     // Only the opening Dendrite already has a synchronous placeholder.
     // Gestures must keep receiving previews even if adapter discovery stalls.
     if(preview && fullIfGPU && view.id==='dendrite' && !cached && KX.fieldGPU?.pending()){
@@ -2174,12 +2249,20 @@ KX.astral=(()=>{
     else scheduleCPU(preview,request);
     return false;
   }
-  function onGPUReady(){
-    if(!sky.open||!view||cached?.gpu&&!cached.preview&&cached.request===request)return;
+  function onGPUReady(failed=false){
+    if(!sky.open||closing||fieldLost||document.hidden||!view)return;
+    // Completion can fail after the browser has accepted a copy from the GPU.
+    // A cached full-size job is no longer evidence that its pixels are visible.
+    if(failed){
+      openingJob=preparing=null;gpuAgain=false;
+      if(cached?.gpu){cached=sharp=null;cachedInField=false;lastDrawn=null;overviews.length=0}
+    }
+    if(cached?.gpu&&!cached.preview&&cached.request===request)return;
     if(moving){viewDirty=true;moveFrame??=requestAnimationFrame(renderMove);return;}
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
   function change(next,opening=false){
+    openingJob=null;
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     panning=false;overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
@@ -2226,12 +2309,10 @@ KX.astral=(()=>{
     btnOut.disabled=false;
     btnIn.disabled=false;
     dust=[];glints=[];sharp=cached=null;cachedInField=false;
-    if(!opening){
-      resetEdges();
-      draw(true,true);
-    }
+    if(!opening)resetEdges();
+    if(!opening||KX.fieldGPU?.canRender({...view,...gpuSize()}))draw(true,true);
     // Fill the opening reveal cleanly while the iris runs, then sharpen on settle.
-    if(!cached && !previousView){
+    if(!cached&&(!previousView||openingJob||preparing?.id===id)){
       const ratio=Math.sqrt(6400/(width*height));
       const first={...view,preview:true,request:0,w:Math.max(1,Math.round(width*ratio)),h:Math.max(1,Math.round(height*ratio))};
       display(first,renderJob(first));
@@ -2652,10 +2733,10 @@ KX.astral=(()=>{
     passage.length=0;
     if(!closing){
       $('#tendrils').style.opacity=0;
-      if(view){
+      if(view&&!document.hidden){
         startWasm();
         KX.fieldGPU?.start(onGPUReady);
-        if(!cached||cached.preview)draw(true,true);
+        if(openingJob?.request!==request&&(!cached||cached.preview))draw(true,true);
         if(!edges.length){resetEdges();paint();}
       }
       return;
@@ -2670,6 +2751,7 @@ KX.astral=(()=>{
     clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
+    KX.fieldGPU?.release?.();
     panning=false;overviews.length=0;shown=null;lastDrawn=null;frameLogZoom=0;zoomRate=0;lastMoveTime=0;viewDirty=false;earlyQueued=false;
     queued=sharp=cached=view=null;inFlight=null;cachedInField=false;
     pointers.clear();edges=[];dust=[];
@@ -2677,6 +2759,7 @@ KX.astral=(()=>{
   }
   function stop(){
     if(!sky.open||closing)return;
+    KX.fieldGPU?.cancel?.(true);openingJob=null;
     // Return goes home even when the link was inside a reading that is now hidden.
     if(!source?.getClientRects().length && document.documentElement.dataset.design==='ink'){
       source=$('.phases');
@@ -2693,6 +2776,8 @@ KX.astral=(()=>{
       if(closing)transit(false);
       return;
     }
+    closing=false;
+    if(!document.hidden&&navigator.gpu)KX.fieldGPU?.start();
     cancelAnimationFrame(previewFrame);
     document.documentElement.classList.add('astral-open');
     sky.showModal();
@@ -2701,10 +2786,10 @@ KX.astral=(()=>{
     transit(false);
     // Start GPU/worker refinement on the next frame so the iris starts immediately without stalling.
     requestAnimationFrame(()=>{
-      if(!sky.open||closing||!view)return;
+      if(!sky.open||closing||!view||document.hidden)return;
       startWasm();
       KX.fieldGPU?.start(onGPUReady);
-      if(!cached||cached.preview)draw(true,true);
+      if(openingJob?.request!==request&&(!cached||cached.preview))draw(true,true);
     });
   }
   $('#sky-return').onclick=leave;
@@ -2730,6 +2815,25 @@ KX.astral=(()=>{
     if(e.target.closest?.('a[href="#fractals"],#open-sky')){startWasm();KX.fieldGPU?.start();}
   },{passive:true});
   window.addEventListener('resize',resize);
+  // The compositor can lose the 2D destination as well as the source device.
+  // A worker or GPU completion while that canvas is lost cannot restore its pixels.
+  field.addEventListener('contextlost',()=>{
+    fieldLost=true;
+    if(!sky.open)return;
+    request++;openingJob=null;
+    KX.fieldGPU?.cancel?.(true);
+  });
+  field.addEventListener('contextrestored',()=>{
+    fieldLost=false;
+    if(!sky.open||closing||!view)return;
+    cached=sharp=lastDrawn=shown=null;cachedInField=false;overviews.length=0;
+    draw(true,true);
+  });
+  overlay.addEventListener('contextrestored',()=>{
+    if(!sky.open||closing||!view)return;
+    g.setTransform(overlayDpi,0,0,overlayDpi,0,0);
+    paint();
+  });
   reduced.addEventListener('change',()=>{
     if(!sky.open||!reduced.matches)return;
     if(passage.length)settle();
@@ -2739,9 +2843,22 @@ KX.astral=(()=>{
     if(document.hidden){
       cancelAnimationFrame(frame);
       if(passage.length)settle();
-    }else if(sky.open&&!paused){
-      previous=performance.now();
-      frame=requestAnimationFrame(animate);
+      if(!sky.open)return;
+      clearTimeout(refineTimer);clearTimeout(glintTimer);
+      cancelAnimationFrame(moveFrame);moveFrame=null;
+      if(stepZoom&&view)updateView(width/2,height/2,0,0,stepZoom.to);
+      stepZoom=openingJob=null;moving=gpuAgain=false;
+      request++;
+      KX.fieldGPU?.cancel?.(true);
+      stopWorkers();inFlight=queued=null;
+    }else if(sky.open&&view&&!closing){
+      startWasm();
+      KX.fieldGPU?.start(onGPUReady);
+      draw(true,true);
+      if(!paused){
+        previous=performance.now();
+        frame=requestAnimationFrame(animate);
+      }
     }
   });
   return {open,stop,reach,renderCrystal,visible:()=>sky.open};

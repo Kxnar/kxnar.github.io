@@ -1,5 +1,5 @@
 // Does the picture on screen belong to the camera during a gesture? Run from the site root, with Playwright:
-//   node experiments/check-gestures.cjs [--mode gpu,webgl,cpu] [--size phone,desktop] [--only text] [--keep dir] [--js astral.js]
+//   node experiments/check-gestures.cjs [--mode gpu,webgl,cpu] [--size phone,desktop] [--only text] [--keep dir] [--js astral.js] [--next-only]
 // Pinches in, out and back, pans, and zooms out fast, on a phone and a desktop viewport. Every painted frame is
 // recorded with its camera. Afterwards the same viewer settles on a sample of those cameras, and the two pictures
 // are compared as averages over 24 CSS pixel blocks: blurry previews pass; stale frames, a wrong scale, unpainted
@@ -9,10 +9,14 @@ const fs=require('node:fs');
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i<0?d:process.argv[i+1]};
 const truth=require('./truth.json');
 const pick=(name,id,zoom)=>truth.find(s=>s.name===name&&s.id===id&&s.zoom===zoom);
-const scenes=[pick('opening','dendrite',1),pick('opening','mandelbrot',400),pick('descent','julia',1e8),pick('descent','mandelbrot',1e50)]
+const scenes=[pick('opening','dendrite',1),pick('opening','mandelbrot',400),pick('descent','julia',1e8),pick('descent','mandelbrot',1e50),
+  pick('opening','burning-ship',1),pick('opening','tricorn',1),
+  ...[['fern',3.15,'0.0'],['tree',3.15,'0.05'],['sierpinski',3.25,'0.0'],['newton',2.05,'0.0']]
+    .map(([id,span,y])=>({id,span,x:'0.0',y,zoom:1}))]
   .filter(s=>(s.id+' '+s.zoom).includes(arg('only','')));
+const order=['dendrite','mandelbrot','fern','julia','burning-ship','tree','tricorn','sierpinski','newton'];
 const sizes={phone:[393,680,3],desktop:[1440,900,1]};
-// A phone gets every scene; the desktop repeats the two that stress it most, to keep the run near a minute.
+// Repeat the two most demanding boundary gestures on desktop. --only includes the selected view on either size.
 const desktop=s=>s.zoom>1&&s.zoom<1e9;
 const parse=(s,bits=448n)=>{
   const neg=s[0]==='-',[i,f='']=s.replace('-','').split('.');
@@ -45,7 +49,34 @@ const parse=(s,bits=448n)=>{
         await page.goto('https://local.test/index.html');
         if(mode==='cpu')await page.evaluate(()=>{KX.fieldGPU=null});
         else await page.evaluate(()=>KX.fieldGPU.start());
-        for(const s of scenes){
+        if(!arg('only')){
+          // Leave the watchdog outside the page. A microtask loop can starve all in-page timers.
+          for(const [i,id] of [...order,'return'].entries()){
+            let timer;
+            try{
+              await Promise.race([
+                new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(mode+' '+size+' stalled at '+id)),15000)}),
+                page.evaluate(async({i,id})=>{
+                  const sky=document.querySelector('#astral'),next=()=>new Promise(requestAnimationFrame);
+                  if(id==='return'){
+                    document.querySelector('#sky-return').click();
+                    while(sky.open)await next();
+                    return;
+                  }
+                  if(i===0)KX.astral.open(id);
+                  else document.querySelector('#next-plate').click();
+                  while(!probe.settled())await next();
+                  if(!sky.open||probe.view().id!==id)throw Error('wrong plate at '+id);
+                  const c=new OffscreenCanvas(40,24).getContext('2d',{willReadFrequently:true});
+                  c.drawImage(document.querySelector('#field'),0,0,40,24);
+                  if(new Set(c.getImageData(0,0,40,24).data).size<16)throw Error('blank '+id);
+                },{i,id})
+              ]);
+            }finally{clearTimeout(timer)}
+          }
+          console.log(mode,size,'nine plates and Return ok');
+        }
+        for(const s of process.argv.includes('--next-only')?[]:scenes){
           if(size==='desktop'&&!desktop(s)&&!arg('only'))continue;
           const rows=await page.evaluate(async({s,x,y,keep})=>{
             const sky=document.querySelector('#astral'),field=document.querySelector('#field');

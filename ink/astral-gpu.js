@@ -36,9 +36,9 @@ function fieldPlan(kind){
     return o;
   }
 
-  let ref,zero,fx,fy;
+  let ref,zero,fx,fy,axis;
   function anchor(x,y){
-    fx=x;fy=y;
+    fx=x;fy=y;axis=kind===3&&y===0n;
     if(mandel)ref=zero=orbit(0n,0n,x,y);
     else{
       const c=J.map(v=>BigInt(v*S));
@@ -46,29 +46,29 @@ function fieldPlan(kind){
       zero=zero||orbit(0n,0n,...c);
     }
     plan.ref=ref;plan.zero=zero;
-    snapshots=[];state=null;seen=0;
+    snapshots=[];state=null;seen=here=0;builtVersion=-1;
   }
 
   // The prefix. a[k] is the coefficient of (offset/R)^k at iteration n, for k from 1 to TERMS.
-  // Folds are not holomorphic, so they keep a real 2x2 matrix instead and stop before any fold.
+  // Folds are not holomorphic, so they keep a real 2x2 matrix instead and stop before a fold unless the whole reference is real.
   let snapshots=[],state;
-  const size=fold?4:2*TERMS;
+  const size=kind===3?5:fold?4:2*TERMS;
   function begin(R){
     const a=new Float64Array(size);
-    a[0]=R;if(fold)a[3]=R;
+    a[0]=R;if(fold)a[3]=R;if(axis)a[4]=R;
     return {n:mandel?1:0,R,a};
   }
   function rescale(s,R){
     const q=R/s.R,a=s.a.slice();
-    if(fold)for(let i=0;i<4;i++)a[i]*=q;
+    if(fold)for(let i=0;i<size;i++)a[i]*=q;
     else for(let k=0,f=q;k<TERMS;k++,f*=q){a[2*k]*=f;a[2*k+1]*=f}
     return {n:s.n,R,a};
   }
   function usable(s){
     const {n,a}=s,u=ref.re[n],v=ref.im[n],z=Math.hypot(u,v);
     if(fold){
-      const d=Math.hypot(a[0],a[1],a[2],a[3]);
-      return d<=z*EPS&&(kind===4||d<Math.min(Math.abs(u),Math.abs(v)))&&z+d<16;
+      const d=Math.hypot(a[0],a[1],a[2],a[3],a[4]??0);
+      return d<=z*EPS&&(axis||kind===4||d<Math.min(Math.abs(u),Math.abs(v)))&&z+d<16;
     }
     let d=0;
     for(let k=0;k<TERMS;k++)d+=Math.abs(a[2*k])+Math.abs(a[2*k+1]);
@@ -79,7 +79,13 @@ function fieldPlan(kind){
   const next=new Float64Array(size);
   function step(s){
     const {n,a,R}=s,u=2*ref.re[n],v=2*ref.im[n];
-    if(fold){
+    if(axis){
+      // On the real axis the Burning Ship stays real. The two half-planes have
+      // different vertical derivatives because the fold takes |2*x*y|.
+      a[0]=u*a[0]+R;
+      a[3]=Math.abs(u*a[3])+R;
+      a[4]=R-Math.abs(u*a[4]);
+    }else if(fold){
       const sign=kind===4||u*v<0?-1:1;
       const p=u*a[0]-v*a[2]+R,q=u*a[1]-v*a[3];
       a[2]=sign*(v*a[0]+u*a[2]);a[3]=sign*(v*a[1]+u*a[3])+R;
@@ -112,7 +118,7 @@ function fieldPlan(kind){
     ref.grow(s.n+2);
     // Extend while the following state would still be usable.
     let good=s,mark=snapshots.length?snapshots[snapshots.length-1].n:s.n;
-    if(usable(s))for(;;){
+    if(usable(s))while(good.n<MAX_LIMIT){
       if(good.n+2>=ref.last){
         ref.grow(ref.last+256);
         if(good.n+2>=ref.last)break;
@@ -120,7 +126,14 @@ function fieldPlan(kind){
       const t={n:good.n,R,a:good.a.slice()};
       step(t);
       if(!usable(t))break;
-      if(t.n>=mark+48){snapshots.push({n:t.n,R,a:t.a.slice()});mark=t.n}
+      if(t.n>=mark+48){
+        // An attracting cycle can keep the entire view inside the prefix forever.
+        // Stop extending it once both the reference and the series repeat.
+        const prev=snapshots.at(-1);
+        if(prev&&prev.R===R&&ref.re[mark]===ref.re[t.n]&&ref.im[mark]===ref.im[t.n]&&
+           t.a.every((v,k)=>v===prev.a[k]))break;
+        snapshots.push({n:t.n,R,a:t.a.slice()});mark=t.n;
+      }
       good=t;
     }
     state=good;
@@ -132,9 +145,9 @@ function fieldPlan(kind){
   let table,tableVersion=0,cap=0,builtDC=-1,builtVersion=-1,top=1;
   const slot=(level,j)=>12*((cap>>1)-(cap>>(level-1))+j);
   function skips(dc){
-    // Radii depend on the largest pixel offset. Round it up so a zoom rebuilds once per octave.
+    // Radii depend on the largest pixel offset. While zooming in, a table made for a wider view remains conservative.
     const bound=mandel?2**Math.ceil(Math.log2(dc)):0;
-    if(builtVersion===zero.version&&builtDC===bound)return false;
+    if(builtVersion===zero.version&&bound<=builtDC&&bound*256>=builtDC)return false;
     const usableEnd=zero.escaped?zero.last-1:zero.last;
     const need=2**Math.ceil(Math.log2(Math.max(1024,zero.last+2)));
     if(need!==cap){cap=need;table=new Float32Array(8*cap)}
@@ -185,7 +198,8 @@ function fieldPlan(kind){
   function trace(s,ox,oy,limit){
     const {a,n:start,R}=s,tx=ox/R,ty=oy/R;
     let x=0,y=0,m=start,n=start,o=ref,re=o.re,im=o.im,last=o.last,steps=0;
-    if(fold){x=a[0]*tx+a[1]*ty;y=a[2]*tx+a[3]*ty}
+    if(axis){x=a[0]*tx;y=(ty<0?a[4]:a[3])*ty}
+    else if(fold){x=a[0]*tx+a[1]*ty;y=a[2]*tx+a[3]*ty}
     else for(let k=TERMS-1;k>=0;k--){
       const u=x+a[2*k],v=y+a[2*k+1];
       x=u*tx-v*ty;y=u*ty+v*tx;
@@ -398,6 +412,7 @@ KX.fieldGPU=(()=>{
       e=i32(u[3].z);
       ${fold?'d=mat(u[11],t);':'d=vec2f(0.0);'+
         Array.from({length:12},(_,i)=>11-i).map(k=>`d=mul(d+u[${11+(k>>1)}].${k%2?'zw':'xy'},t);`).join('')}
+      ${id==='burning-ship'?'if(u[12].y>0.0&&t.y<0.0){d.y=u[12].x*t.y;}':''}
       cm=${mandel?'t*u[3].x':'vec2f(0.0)'};dc=cm*p2(i32(u[3].y));
       far=u[0].w>0.0&&e< -40;
       if(!far){d*=p2(e);}
@@ -470,9 +485,30 @@ KX.fieldGPU=(()=>{
         L--;
       }
     }
+    ${id==='burning-ship'?`
+    // In a wide view c itself is resolved to a small fraction of a pixel.
+    // After perturbation has lost its advantage, avoid orbit fetches and
+    // restarts by carrying the actual pixel orbit through its long tail.
+    fn tail(limit:i32)->bool{
+      var z:vec2f=at(i).xy+d;
+      var c:vec2f=at(1).xy+dc;
+      off+=i;i=0;
+      for(var step:i32=0;step<64;step++){
+        z=vec2f(z.x*z.x-z.y*z.y,abs(2.0*z.x*z.y))+c;
+        off++;
+        var r:f32=dot(z,z);
+        if(r>=256.0){
+          if(off<limit){result=vec2f(f32(off),1.0-log2(0.5*log(r)));}
+          return false;
+        }
+      }
+      d=z;
+      return off<limit;
+    }`:''}
     // Up to a round of steps. False once the result is known.
     fn advance()->bool{
       var limit:i32=i32(u[0].z);
+      ${id==='burning-ship'?'if(u[2].z>0.000015&&i+off>=64){return tail(limit);}':''}
       if(far){creep();return result.x< -8.0&&i+off<limit;}
       if(near){near=false;leap();}
       var Z:vec2f=at(i).xy;
@@ -550,15 +586,21 @@ KX.fieldGPU=(()=>{
   const queue=`
     @group(0) @binding(2) var<storage,read_write> taken:atomic<u32>;
     @group(0) @binding(3) var counts:texture_storage_2d<rg32float,write>;
-    @compute @workgroup_size(64) fn compute(){
+    @compute @workgroup_size(64) fn compute(@builtin(global_invocation_id) id:vec3u,@builtin(num_workgroups) groups:vec3u){
       let wide=(u32(u[0].x)+7u)/8u;
       let total=u32(u[2].w);
       let size=vec2u(u[0].xy);
       var pixel=vec2u(0u);
       var busy=false;
+      // When all lanes start with scaled deltas they take the same long skips.
+      // Keep those neighbours together instead of mixing different orbit phases.
+      var own=id.x;
+      let scaled=u[0].w>0.0&&u[3].z< -40.0;
       loop{
         if(!busy){
-          let k=atomicAdd(&taken,1u);
+          var k=own;
+          if(scaled){own+=64u*groups.x;}
+          else{k=atomicAdd(&taken,1u);}
           if(k>=total){break;}
           let block=k>>6u;
           pixel=vec2u((block%wide)*8u+(k&7u),u32(u[1].w)+(block/wide)*8u+((k>>3u)&7u));
@@ -655,9 +697,13 @@ KX.fieldGPU=(()=>{
       const p=encoder.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
       p.setPipeline(pipelines[id].ready);p.setBindGroup(0,bind);p.draw(3);p.end();
     }
-    return {target,prepare,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
+    return {target,prepare,asyncCompile:true,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
       reserve:texels=>reserve(texels*16),
       upload(texel,values){device.queue.writeBuffer(storage,texel*16,values)},
+      release(){
+        counts?.destroy();storage?.destroy();
+        counts=storage=shadeGroup=countGroup=group=null;
+      },
       // Count the given rows, and colour the whole frame when asked to.
       draw(id,data,rows,show){
         const {width,height}=target;
@@ -678,10 +724,13 @@ KX.fieldGPU=(()=>{
           device.queue.writeBuffer(taken,0,new Uint32Array(1));
           const p=encoder.beginComputePass();
           p.setPipeline(pipelines[id].ready);p.setBindGroup(0,countGroup);
-          p.dispatchWorkgroups(Math.min(512,blocks));p.end();
+          p.dispatchWorkgroups(Math.min(data[3]&&data[14]<-40?65535:512,blocks));p.end();
         }
         device.queue.writeBuffer(uniform,0,data);
-        if(id==='newton')pass(encoder,id,group);
+        if(id==='newton'){
+          if(!storage)reserve(16*ROW);
+          pass(encoder,id,group);
+        }
         else if(show)pass(encoder,'shade',shadeGroup);
         device.queue.submit([encoder.finish()]);
       },
@@ -691,6 +740,10 @@ KX.fieldGPU=(()=>{
     const target=canvas(),gl=target.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
     if(!gl||gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision<23||
        !gl.getExtension('EXT_color_buffer_float'))return;
+    // WebGL reports failed allocations and uploads through the error flag, not exceptions.
+    function check(){
+      if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL resource failure');
+    }
     const programs={};
     function prepare(id){
       if(programs[id])return programs[id].wait;
@@ -721,18 +774,23 @@ KX.fieldGPU=(()=>{
     }
     function texture(unit){
       gl.activeTexture(gl.TEXTURE0+unit);
-      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      const t=gl.createTexture();
+      if(!t)throw Error('No WebGL texture');
+      gl.bindTexture(gl.TEXTURE_2D,t);
       for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
       for(const side of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,side,gl.CLAMP_TO_EDGE);
-      return gl.getParameter(gl.TEXTURE_BINDING_2D);
+      return t;
     }
     // Unit 0 holds the orbits, unit 1 the counts.
+    const fences=new Set();
     texture(0);
     const counts=texture(1),frame=gl.createFramebuffer();
+    if(!frame)return;
     let cw=0,ch=0;
     const reserve=texels=>{
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,ROW,Math.ceil(texels/ROW),0,gl.RGBA,gl.FLOAT,null);
+      check();
     };
     reserve(ROW);
     function pass(id,data,unit){
@@ -742,12 +800,23 @@ KX.fieldGPU=(()=>{
     }
     target.addEventListener('webglcontextlost',()=>fail(target));
     return {target,prepare,reserve,ready:id=>programs[id],limit:gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      cancel(){for(const stop of fences)stop()},
+      release(){
+        cw=ch=0;
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1,1,0,gl.RGBA,gl.FLOAT,null);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,1,1,0,gl.RG,gl.FLOAT,null);
+      },
       upload(texel,values){
         gl.activeTexture(gl.TEXTURE0);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,texel/ROW,ROW,values.length/4/ROW,gl.RGBA,gl.FLOAT,values);
+        check();
       },
       draw(id,data,rows,show){
         const {width,height}=target;
+        if(gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height)throw Error('WebGL target unavailable');
         gl.viewport(0,0,width,height);
         if(id==='newton'){pass(id,data,0);return}
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
@@ -756,6 +825,8 @@ KX.fieldGPU=(()=>{
           gl.activeTexture(gl.TEXTURE1);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,cw,ch,0,gl.RG,gl.FLOAT,null);
           gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,counts,0);
+          check();
+          if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete framebuffer');
         }
         gl.enable(gl.SCISSOR_TEST);gl.scissor(0,rows[0],width,rows[1]-rows[0]);
         pass(id,data,0);
@@ -765,11 +836,27 @@ KX.fieldGPU=(()=>{
       },
       finished(){
         const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(!sync)throw Error('No WebGL fence');
+        const deadline=performance.now()+2000;
         gl.flush();
-        return new Promise(resolve=>{
+        return new Promise((resolve,reject)=>{
+          let timer;
+          function stop(){
+            clearTimeout(timer);
+            fences.delete(stop);
+            gl.deleteSync(sync);
+            resolve(false);
+          }
+          fences.add(stop);
           (function poll(){
-            if(gl.isContextLost()||gl.getSyncParameter(sync,gl.SYNC_STATUS)===gl.SIGNALED){gl.deleteSync(sync);resolve()}
-            else setTimeout(poll,1);
+            try{
+              const status=gl.isContextLost()?null:gl.getSyncParameter(sync,gl.SYNC_STATUS);
+              if(status===gl.UNSIGNALED&&performance.now()<deadline){timer=setTimeout(poll,4);return}
+              fences.delete(stop);
+              gl.deleteSync(sync);
+              if(status===gl.SIGNALED)resolve();
+              else reject(Error('WebGL fence failed'));
+            }catch(error){fences.delete(stop);reject(error)}
           })();
         });
       }};
@@ -783,7 +870,7 @@ KX.fieldGPU=(()=>{
   function start(onReady){
     lost=onReady||lost;
     if(backend)return;
-    if(starting){if(onReady)waiters.push(onReady);return startPromise;}
+    if(starting){if(onReady&&!waiters.includes(onReady))waiters.push(onReady);return startPromise;}
     if(attempt>=2)return;
     if(attempt===0&&navigator.gpu){
       if(onReady)waiters.push(onReady);
@@ -803,8 +890,9 @@ KX.fieldGPU=(()=>{
   }
   function fail(target){
     if(backend?.target!==target)return;
+    backend?.cancel?.();
     backend=null;held=null;pending=0;idle=null;epoch++;
-    Promise.resolve(start()).then(()=>lost?.());
+    Promise.resolve(start()).then(()=>lost?.(true));
   }
 
   const S=2**448;
@@ -847,6 +935,23 @@ KX.fieldGPU=(()=>{
     return job.fx===undefined&&job.zoom<=512&&step>=Math.max(1,Math.abs(job.cx),Math.abs(job.cy))*2**-20;
   }
   const data=new Float32Array(4*SLOTS);
+  // The 32x18 probe grid is identical at every resolution of the same aspect ratio.
+  // Precompute the five opening plates for common aspect ratios (check-gpu-plan.cjs).
+  // Each pair holds the iteration limit and the mean number of iterations.
+  const plates=[
+    [0,0,1.72,2048,50,2897,52,2897,73,2897,64,2897,39],
+    [0,0,2.06,725,18,1024,22,1024,29,1024,25,1024,22],
+    [-.74365,.13183,.005,5793,123,4096,107,2897,94,4096,101,4096,149],
+    [-1.755,-.027,.069,5793,537,11586,1200,23171,2731,4096,467,1449,155],
+    [-.12,0,2.94,256,18,256,20,256,20,256,21,256,14]
+  ];
+  function openingSurvey(kind,{w,h,cx,cy,zoom,span,fx}){
+    if(zoom!==1||fx!==undefined)return;
+    const a=plates[kind];
+    if(cx!==a[0]||cy!==a[1]||span!==a[2])return;
+    const i=w*9===h*16?3:w*5===h*8?5:w*3===h*4?7:w*2===h*3?9:w*16===h*9?11:0;
+    if(i)return {limit:a[i],work:a[i+1],complete:true};
+  }
   // Work out everything one frame needs, and leave it in data and in the GPU buffers.
   // Returns the program and the mean number of steps per pixel, or nothing if this is not possible yet.
   function setup(job,palette,budget){
@@ -865,19 +970,20 @@ KX.fieldGPU=(()=>{
         const R=Math.hypot(ox,oy)+reach,s=plan.prefix(R);
         plan.ref.grow(s.n+768);plan.zero.grow(1000);
         plan.skips(R);
-        const survey=plan.survey(s,w,h,step,ox,oy,budget);
+        const survey=openingSurvey(kind,job)||plan.survey(s,w,h,step,ox,oy,budget);
         ({work,complete}=survey);
         transfer(plan,R);
         const re=Math.floor(Math.log2(R)),{limit}=survey;
         let peak=0;
         for(const v of s.a)peak=Math.max(peak,Math.abs(v));
-        const e=Math.floor(Math.log2(peak));
+        const e=peak?Math.floor(Math.log2(peak)):0;
         data[2]=limit;data[3]=span<1e-25?1:0;
         data[4]=step/R;data[5]=ox/R;data[6]=oy/R;
         data[12]=R/2**re;data[13]=re;data[14]=e;data[15]=s.n;
         data[16]=plan.ref.last;data[17]=plan.mandel?0:plan.cap*3;data[18]=plan.zero.last;data[19]=0;
         data[20]=plan.cap;data[21]=plan.cap;data[22]=plan.top;data[23]=plan.mandel?1:0;
         for(let i=0;i<s.a.length;i++)data[44+i]=s.a[i]/2**e;
+        if(kind===3)data[49]=plan.fy===0n?1:0;
       }
     return {name,work,complete};
   }
@@ -890,16 +996,17 @@ KX.fieldGPU=(()=>{
     backend.draw(name,data,rows,show);
     pending++;
     const from=performance.now(),mine=backend;
-    return mine.finished().then(()=>{
+    return mine.finished().then(completed=>{
       if(mine!==backend)return;
       pending--;
+      if(completed===false)return;
       const ms=performance.now()-from;
       const now=steps/Math.max(.3,ms-.7);
       // A lone slow frame may only have waited for something else, so move down more slowly than up.
       rate[name]=rate[name]?rate[name]+(now-rate[name])*(now>rate[name]?.5:.25):now;
       if(!pending&&idle){const fn=idle;idle=null;fn()}
       return ms;
-    });
+    }).catch(()=>fail(mine.target));
   }
   function resize({w,h}){
     const {target}=backend;
@@ -919,7 +1026,10 @@ KX.fieldGPU=(()=>{
       job.w=Math.max(1,Math.round(full.w*scale));job.h=Math.max(1,Math.round(full.h*scale));
       job.preview=scale<1;
       const grown=Math.min(full.w,full.h)/Math.min(job.w,job.h);
-      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;data[27]=1/grown;
+      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;
+      // Across the Ship's folds, scaling slope linearly with preview resolution
+      // washes out dense regions. Use a weaker correction until full resolution.
+      data[27]=job.id==='burning-ship'?1/Math.sqrt(grown):1/grown;
       resize(job);
       submit(name,[0,job.h],true,steps*scale*scale);
       return backend.target;
@@ -929,7 +1039,7 @@ KX.fieldGPU=(()=>{
   // was drawn at full size with the resulting limit there is nothing left to do. Otherwise draw it in bands,
   // each short enough not to hold up the page. Calls done with the canvas, or with nothing if the last frame
   // stands, unless another frame is started first.
-  async function refine(job,palette,done,drawn){
+  async function refine(job,palette,done,drawn,opening){
     if(!canRender(job))return;
     const mine=++epoch,used=drawn?data[2]:0;
     const current=()=>mine===epoch&&backend;
@@ -942,22 +1052,56 @@ KX.fieldGPU=(()=>{
       if(used&&data[2]===used)return done();
       const {name,work}=state,row=job.w*(work+EXTRA);
       resize(job);
+      // Newton writes straight to the output target. It has no count bands to refine.
+      if(name==='newton'){
+        submit(name,[0,job.h],true,row*job.h);
+        return done(backend.target);
+      }
+      // A small band can spend more time waiting for a fence than computing.
+      // Keep enough work in each submission, bounded by both pixels and estimated steps.
+      const batch=Math.min(600000/job.w,(opening?128000000:48000000)/row);
+      let floor=Math.max(8,Math.floor(batch/8)*8);
+      if(opening){
+        // Use 8-row aligned halves or quarters before falling back to short bands.
+        const pixels=job.w*job.h,steps=row*job.h;
+        if(pixels<=2400000&&steps<=80000000)floor=job.h;
+        else if(pixels<=2100000&&steps<=320000000)floor=Math.ceil(job.h/16)*8;
+        else if(pixels<=2100000&&steps<=1200000000)floor=Math.ceil(job.h/32)*8;
+      }
+      let previous;
       for(let y=0;y<job.h;){
-        const rows=Math.min(job.h-y,Math.max(8,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
-        await submit(name,[y,y+rows],y+rows===job.h,rows*row);
+        const rows=Math.min(job.h-y,Math.max(floor,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
+        const sent=submit(name,[y,y+rows],y+rows===job.h,rows*row);
+        if(y+rows===job.h)return done(backend.target);
+        // Keep one band queued so the GPU can keep working during the browser round trip.
+        if(previous)await previous;
+        previous=sent;
         y+=rows;
         if(!current())return;
       }
-      done(backend.target);
     }catch{fail(backend?.target)}
   }
   if(KX.gpuWarm)start();
   return {start,render,refine,canRender,pending:()=>starting,busy:()=>pending>1,
+    cancel(drop=false){
+      epoch++;
+      if(drop){idle=null;backend?.cancel?.()}
+    },
+    release(){
+      this.cancel(true);
+      held=null;
+      if(backend){
+        backend.target.width=backend.target.height=1;
+        backend.release();
+      }
+    },
+    warm(id){if(backend?.asyncCompile)this.prepare(id)},
     // Run once when the GPU has caught up.
     after(fn){if(pending)idle=fn;else fn()},
     prepare(id){
       const mine=backend;
-      if(!mine)return;
-      return (async()=>{for(const part of [programId(id),'shade'])await mine.prepare(part)})().catch(()=>fail(mine.target));
+      if(!mine||!ids.includes(id)||mine.ready(programId(id))&&mine.ready('shade'))return;
+      return Promise.resolve().then(()=>Promise.all([mine.prepare(programId(id)),mine.prepare('shade')]))
+        .catch(()=>fail(mine.target));
     }};
 })();
