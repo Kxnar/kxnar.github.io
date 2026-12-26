@@ -145,9 +145,9 @@ function fieldPlan(kind){
   let table,tableVersion=0,cap=0,builtDC=-1,builtVersion=-1,top=1;
   const slot=(level,j)=>12*((cap>>1)-(cap>>(level-1))+j);
   function skips(dc){
-    // Radii depend on the largest pixel offset. Round it up so a zoom rebuilds once per octave.
+    // Radii depend on the largest pixel offset. While zooming in, a table made for a wider view remains conservative.
     const bound=mandel?2**Math.ceil(Math.log2(dc)):0;
-    if(builtVersion===zero.version&&builtDC===bound)return false;
+    if(builtVersion===zero.version&&bound<=builtDC&&bound*256>=builtDC)return false;
     const usableEnd=zero.escaped?zero.last-1:zero.last;
     const need=2**Math.ceil(Math.log2(Math.max(1024,zero.last+2)));
     if(need!==cap){cap=need;table=new Float32Array(8*cap)}
