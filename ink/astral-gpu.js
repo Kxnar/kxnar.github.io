@@ -502,6 +502,10 @@ KX.fieldGPU=(()=>{
           return false;
         }
       }
+      // A repeated float32 state will follow the same orbit indefinitely.
+      // The negative checkpoint distinguishes the direct orbit from perturbation.
+      if(look<0&&z.x==seenZ.x&&z.y==seenZ.y){return false;}
+      if(off>=-look){seenZ=z;look=-2*off;}
       d=z;
       return off<limit;
     }`:''}
