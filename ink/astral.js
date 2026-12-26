@@ -1930,7 +1930,7 @@ KX.astral=(()=>{
     setShown(view,job.request);
     fadePrevious();
     if(!paused&&!moving)scheduleGlints(job.request);
-    if(!job.preview&&job.zoom===1){
+    if(!job.preview&&!moving){
       // Compile the next escape-time program while its neighbour is on screen.
       const next=windows.slice(idx+1).find(([id])=>['mandelbrot','julia','burning-ship','tricorn'].includes(id));
       if(next)KX.fieldGPU?.warm?.(next[0]);
