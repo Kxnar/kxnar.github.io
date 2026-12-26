@@ -1049,6 +1049,11 @@ KX.fieldGPU=(()=>{
       if(used&&data[2]===used)return done();
       const {name,work}=state,row=job.w*(work+EXTRA);
       resize(job);
+      // Newton writes straight to the output target. It has no count bands to refine.
+      if(name==='newton'){
+        submit(name,[0,job.h],true,row*job.h);
+        return done(backend.target);
+      }
       // A small band can spend more time waiting for a fence than computing.
       // Keep enough work in each submission, bounded by both pixels and estimated steps.
       const light=opening&&row*job.h<=80000000&&job.w*job.h<=2400000;
