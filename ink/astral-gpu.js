@@ -700,6 +700,10 @@ KX.fieldGPU=(()=>{
     return {target,prepare,asyncCompile:true,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
       reserve:texels=>reserve(texels*16),
       upload(texel,values){device.queue.writeBuffer(storage,texel*16,values)},
+      release(){
+        counts?.destroy();storage?.destroy();
+        counts=storage=shadeGroup=countGroup=group=null;
+      },
       // Count the given rows, and colour the whole frame when asked to.
       draw(id,data,rows,show){
         const {width,height}=target;
@@ -723,7 +727,10 @@ KX.fieldGPU=(()=>{
           p.dispatchWorkgroups(Math.min(data[3]&&data[14]<-40?65535:512,blocks));p.end();
         }
         device.queue.writeBuffer(uniform,0,data);
-        if(id==='newton')pass(encoder,id,group);
+        if(id==='newton'){
+          if(!storage)reserve(16*ROW);
+          pass(encoder,id,group);
+        }
         else if(show)pass(encoder,'shade',shadeGroup);
         device.queue.submit([encoder.finish()]);
       },
@@ -775,6 +782,7 @@ KX.fieldGPU=(()=>{
       return t;
     }
     // Unit 0 holds the orbits, unit 1 the counts.
+    const fences=new Set();
     texture(0);
     const counts=texture(1),frame=gl.createFramebuffer();
     if(!frame)return;
@@ -792,6 +800,15 @@ KX.fieldGPU=(()=>{
     }
     target.addEventListener('webglcontextlost',()=>fail(target));
     return {target,prepare,reserve,ready:id=>programs[id],limit:gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      cancel(){for(const stop of fences)stop()},
+      release(){
+        cw=ch=0;
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1,1,0,gl.RGBA,gl.FLOAT,null);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,1,1,0,gl.RG,gl.FLOAT,null);
+      },
       upload(texel,values){
         gl.activeTexture(gl.TEXTURE0);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,texel/ROW,ROW,values.length/4/ROW,gl.RGBA,gl.FLOAT,values);
@@ -823,14 +840,23 @@ KX.fieldGPU=(()=>{
         const deadline=performance.now()+2000;
         gl.flush();
         return new Promise((resolve,reject)=>{
+          let timer;
+          function stop(){
+            clearTimeout(timer);
+            fences.delete(stop);
+            gl.deleteSync(sync);
+            resolve(false);
+          }
+          fences.add(stop);
           (function poll(){
             try{
               const status=gl.isContextLost()?null:gl.getSyncParameter(sync,gl.SYNC_STATUS);
-              if(status===gl.UNSIGNALED&&performance.now()<deadline){setTimeout(poll,4);return}
+              if(status===gl.UNSIGNALED&&performance.now()<deadline){timer=setTimeout(poll,4);return}
+              fences.delete(stop);
               gl.deleteSync(sync);
               if(status===gl.SIGNALED)resolve();
               else reject(Error('WebGL fence failed'));
-            }catch(error){reject(error)}
+            }catch(error){fences.delete(stop);reject(error)}
           })();
         });
       }};
@@ -864,6 +890,7 @@ KX.fieldGPU=(()=>{
   }
   function fail(target){
     if(backend?.target!==target)return;
+    backend?.cancel?.();
     backend=null;held=null;pending=0;idle=null;epoch++;
     Promise.resolve(start()).then(()=>lost?.(true));
   }
@@ -969,9 +996,10 @@ KX.fieldGPU=(()=>{
     backend.draw(name,data,rows,show);
     pending++;
     const from=performance.now(),mine=backend;
-    return mine.finished().then(()=>{
+    return mine.finished().then(completed=>{
       if(mine!==backend)return;
       pending--;
+      if(completed===false)return;
       const ms=performance.now()-from;
       const now=steps/Math.max(.3,ms-.7);
       // A lone slow frame may only have waited for something else, so move down more slowly than up.
@@ -1041,7 +1069,18 @@ KX.fieldGPU=(()=>{
   }
   if(KX.gpuWarm)start();
   return {start,render,refine,canRender,pending:()=>starting,busy:()=>pending>1,
-    cancel(){epoch++},
+    cancel(drop=false){
+      epoch++;
+      if(drop){idle=null;backend?.cancel?.()}
+    },
+    release(){
+      this.cancel(true);
+      held=null;
+      if(backend){
+        backend.target.width=backend.target.height=1;
+        backend.release();
+      }
+    },
     warm(id){if(backend?.asyncCompile)this.prepare(id)},
     // Run once when the GPU has caught up.
     after(fn){if(pending)idle=fn;else fn()},
