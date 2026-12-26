@@ -24,3 +24,31 @@ for(const x of [1n,2n]){
   assert(plan.survey(s,640,360,1e-15,0,0,Infinity).work>0);
 }
 console.log('Interior prefixes, survey reset and skip table reuse passed');
+const S=2**448;
+for(const span of [1e-12,1e-30,1e-50,1e-96,1e-100]){
+  const ship=fieldPlan(3);
+  ship.anchor(-2n<<448n,0n);
+  const s=ship.prefix(span);
+  assert(s.n>1);
+  ship.zero.grow(1000);
+  ship.skips(span);
+  let max=0;
+  for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+    const dx=i*span/8,dy=j*span/8;
+    const cr=ship.fx+BigInt(dx*S),ci=BigInt(dy*S);
+    let x=0n,y=0n,expected=-1;
+    for(let n=1;n<512;n++){
+      const p=x*y;
+      [x,y]=[((x*x-y*y)>>448n)+cr,((p<0n?-p:p)>>447n)+ci];
+      const r=Number(x*x+y*y)/S/S;
+      if(r>=256){expected=n+1-Math.log2(.5*Math.log(r));break}
+    }
+    const actual=ship.trace(s,dx,dy,512);
+    if(expected<0)assert(actual<0);
+    else{
+      max=Math.max(max,Math.abs(actual-expected));
+      assert(Math.abs(actual-expected)<.05);
+    }
+  }
+  console.log('Burning Ship axis',span,s.n,max);
+}

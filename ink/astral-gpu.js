@@ -36,9 +36,9 @@ function fieldPlan(kind){
     return o;
   }
 
-  let ref,zero,fx,fy;
+  let ref,zero,fx,fy,axis;
   function anchor(x,y){
-    fx=x;fy=y;
+    fx=x;fy=y;axis=kind===3&&y===0n;
     if(mandel)ref=zero=orbit(0n,0n,x,y);
     else{
       const c=J.map(v=>BigInt(v*S));
@@ -50,25 +50,25 @@ function fieldPlan(kind){
   }
 
   // The prefix. a[k] is the coefficient of (offset/R)^k at iteration n, for k from 1 to TERMS.
-  // Folds are not holomorphic, so they keep a real 2x2 matrix instead and stop before any fold.
+  // Folds are not holomorphic, so they keep a real 2x2 matrix instead and stop before a fold unless the whole reference is real.
   let snapshots=[],state;
-  const size=fold?4:2*TERMS;
+  const size=kind===3?5:fold?4:2*TERMS;
   function begin(R){
     const a=new Float64Array(size);
-    a[0]=R;if(fold)a[3]=R;
+    a[0]=R;if(fold)a[3]=R;if(axis)a[4]=R;
     return {n:mandel?1:0,R,a};
   }
   function rescale(s,R){
     const q=R/s.R,a=s.a.slice();
-    if(fold)for(let i=0;i<4;i++)a[i]*=q;
+    if(fold)for(let i=0;i<size;i++)a[i]*=q;
     else for(let k=0,f=q;k<TERMS;k++,f*=q){a[2*k]*=f;a[2*k+1]*=f}
     return {n:s.n,R,a};
   }
   function usable(s){
     const {n,a}=s,u=ref.re[n],v=ref.im[n],z=Math.hypot(u,v);
     if(fold){
-      const d=Math.hypot(a[0],a[1],a[2],a[3]);
-      return d<=z*EPS&&(kind===4||d<Math.min(Math.abs(u),Math.abs(v)))&&z+d<16;
+      const d=Math.hypot(a[0],a[1],a[2],a[3],a[4]??0);
+      return d<=z*EPS&&(axis||kind===4||d<Math.min(Math.abs(u),Math.abs(v)))&&z+d<16;
     }
     let d=0;
     for(let k=0;k<TERMS;k++)d+=Math.abs(a[2*k])+Math.abs(a[2*k+1]);
@@ -79,7 +79,13 @@ function fieldPlan(kind){
   const next=new Float64Array(size);
   function step(s){
     const {n,a,R}=s,u=2*ref.re[n],v=2*ref.im[n];
-    if(fold){
+    if(axis){
+      // On the real axis the Burning Ship stays real. The two half-planes have
+      // different vertical derivatives because the fold takes |2*x*y|.
+      a[0]=u*a[0]+R;
+      a[3]=Math.abs(u*a[3])+R;
+      a[4]=R-Math.abs(u*a[4]);
+    }else if(fold){
       const sign=kind===4||u*v<0?-1:1;
       const p=u*a[0]-v*a[2]+R,q=u*a[1]-v*a[3];
       a[2]=sign*(v*a[0]+u*a[2]);a[3]=sign*(v*a[1]+u*a[3])+R;
@@ -192,7 +198,8 @@ function fieldPlan(kind){
   function trace(s,ox,oy,limit){
     const {a,n:start,R}=s,tx=ox/R,ty=oy/R;
     let x=0,y=0,m=start,n=start,o=ref,re=o.re,im=o.im,last=o.last,steps=0;
-    if(fold){x=a[0]*tx+a[1]*ty;y=a[2]*tx+a[3]*ty}
+    if(axis){x=a[0]*tx;y=(ty<0?a[4]:a[3])*ty}
+    else if(fold){x=a[0]*tx+a[1]*ty;y=a[2]*tx+a[3]*ty}
     else for(let k=TERMS-1;k>=0;k--){
       const u=x+a[2*k],v=y+a[2*k+1];
       x=u*tx-v*ty;y=u*ty+v*tx;
@@ -405,6 +412,7 @@ KX.fieldGPU=(()=>{
       e=i32(u[3].z);
       ${fold?'d=mat(u[11],t);':'d=vec2f(0.0);'+
         Array.from({length:12},(_,i)=>11-i).map(k=>`d=mul(d+u[${11+(k>>1)}].${k%2?'zw':'xy'},t);`).join('')}
+      ${id==='burning-ship'?'if(u[12].y>0.0&&t.y<0.0){d.y=u[12].x*t.y;}':''}
       cm=${mandel?'t*u[3].x':'vec2f(0.0)'};dc=cm*p2(i32(u[3].y));
       far=u[0].w>0.0&&e< -40;
       if(!far){d*=p2(e);}
@@ -885,6 +893,7 @@ KX.fieldGPU=(()=>{
         data[16]=plan.ref.last;data[17]=plan.mandel?0:plan.cap*3;data[18]=plan.zero.last;data[19]=0;
         data[20]=plan.cap;data[21]=plan.cap;data[22]=plan.top;data[23]=plan.mandel?1:0;
         for(let i=0;i<s.a.length;i++)data[44+i]=s.a[i]/2**e;
+        if(kind===3)data[49]=plan.fy===0n?1:0;
       }
     return {name,work,complete};
   }
