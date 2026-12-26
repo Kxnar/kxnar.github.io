@@ -1194,7 +1194,36 @@ KX.astral=(()=>{
   // An older cached renderer can draw previews but cannot finish a view.
   const compatible=gpu=>gpu&&['start','pending','canRender','prepare','busy','after','render','refine','cancel','release']
     .every(key=>typeof gpu[key]==='function');
-  if(!compatible(KX.fieldGPU))KX.fieldGPU=null;
+  if(KX.fieldGPU===undefined){
+    // Start the adapter request alongside the download. Neither blocks the site router.
+    const url=document.currentScript?.src?new URL('astral-gpu.js?v=2',document.currentScript.src).href:'ink/astral-gpu.js?v=2';
+    let loading,ready;
+    function start(callback){
+      ready=callback||ready;
+      if(loading)return loading;
+      if(navigator.gpu&&!KX.gpuWarm){
+        KX.gpuWarm=navigator.gpu.requestAdapter().then(a=>a&&a.requestDevice()).catch(()=>null);
+      }
+      loading=new Promise(resolve=>{
+        const script=document.createElement('script');
+        script.src=url;
+        script.onload=script.onerror=()=>{
+          if(!compatible(KX.fieldGPU)){
+            KX.fieldGPU=null;
+            KX.gpuWarm?.then(device=>device?.destroy());KX.gpuWarm=null;
+          }
+          resolve(KX.fieldGPU);
+        };
+        document.head.append(script);
+      }).then(async gpu=>{
+        await gpu?.start();
+        if(ready){gpu?.start(ready);ready()}
+      });
+      return loading;
+    }
+    KX.fieldGPU={start,pending:()=>!!loading,canRender:()=>false};
+    if(KX.gpuWarm)start();
+  }else if(!compatible(KX.fieldGPU))KX.fieldGPU=null;
   const wasmUrl=document.currentScript?.src?new URL('astral-kernels.wasm',document.currentScript.src).href:'ink/astral-kernels.wasm';
   const $=s=>document.querySelector(s);
   const sky=$('#astral'),field=$('#field'),overlay=$('#growth');

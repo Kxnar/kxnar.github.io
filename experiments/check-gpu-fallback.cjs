@@ -52,9 +52,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
         await check('adapter pending',false);
       }else{
         await page.evaluate(async()=>{
-          const gpu=KX.fieldGPU;
-          await gpu.start();
-          const prepare=gpu.prepare;
+          await KX.fieldGPU.start();
+          const gpu=KX.fieldGPU,prepare=gpu.prepare;
           window.preparations=0;
           gpu.prepare=id=>{
             // Stop a broken implementation from starving the browser event loop.
