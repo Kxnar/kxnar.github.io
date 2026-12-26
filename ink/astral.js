@@ -1474,7 +1474,22 @@ KX.astral=(()=>{
       inFlight=null;queued=null;draw(false);
     }
   }
-  function receive({data}){
+  function sendChunk(cur,target){
+    const ci=cur.next++;
+    const bands=cur.chunks[ci],rbuf=bufPool.pop();
+    const msg={__p:1,frameId:cur.frameId,job:cur.base,ci,bands,rbuf,rcap:cur.cap};
+    if(rbuf)target.postMessage(msg,[rbuf]);
+    else target.postMessage(msg);
+  }
+  function beginBatch(cur,limit){
+    cur.job.limit=cur.base.limit=limit;
+    for(let i=0;i<cur.count;i++)sendChunk(cur,i?helpers[i-1]:worker);
+  }
+  function receive({data,target}){
+    if(data.__survey){
+      if(batch&&data.frameId===batch.frameId)beginBatch(batch,data.limit);
+      return;
+    }
     if(!data.__p){
       if(data.limit)data.job.limit=data.limit;
       complete(data.job,data.result,data.ms);
@@ -1501,6 +1516,7 @@ KX.astral=(()=>{
       }
     }
     if(buf&&bufPool.length<16&&buf.byteLength>=cur.cap)bufPool.push(buf);
+    if(cur.next<cur.chunks.length)sendChunk(cur,target);
     if(--cur.remaining===0){
       batch=null;
       idleTimer=setTimeout(releaseHelpers,10000);
@@ -1528,6 +1544,12 @@ KX.astral=(()=>{
             const dy=precise?Number(data.fy-lastV.fy)/S448:data.cy-lastV.cy;
             if(Math.hypot(dx,dy)<=2*Math.max(data.span,lastV.span))prevLimit=lastV.limit;
           }
+        }
+        if(data.__survey){
+          const limit=renderField({...data,probeOnly:true,prevLimit});
+          lastV={id:data.id,cx:data.cx,cy:data.cy,fx:data.fx,fy:data.fy,span:data.span,limit};
+          postMessage({__survey:1,frameId:data.frameId,limit});
+          return;
         }
         const result=renderJob(prevLimit?{...data,prevLimit}:data);
         const limit=renderField._lastLimit||0;
@@ -1561,35 +1583,26 @@ KX.astral=(()=>{
     try{
       while(helpers.length<count-1)helpers.push(createWorker());
     }catch{releaseHelpers();parallelFailed=true;return false}
-    const prevLimit=cached&&cached.id===id&&cached.limit?cached.limit:0;
-    const limit=job.limit||renderField({id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,fx,fy,prevLimit,probeOnly:true});
-    job.limit=limit;
-    // Interleave narrow strips to distribute expensive regions in one round trip.
-    const stripH=24;
+    // Interleave the first batch and reserve every third strip for whichever
+    // worker finishes first. Keep the initial bundles equal in size.
+    const stripH=Math.max(8,Math.min(24,Math.floor(h/(count*3))));
+    const strips=Math.ceil(h/stripH);
+    const initial=Math.max(1,Math.floor(strips*2/(count*3)));
     const chunks=Array.from({length:count},()=>[]);
-    const rowCounts=new Int32Array(count);
-    let y=0,slot=0;
-    while(y<h){
-      const rows=Math.min(stripH,h-y);
-      chunks[slot].push(y,rows);
-      rowCounts[slot]+=rows;
-      y+=rows;
-      if(++slot===count)slot=0;
+    let assigned=0;
+    for(let index=0;index<strips;index++){
+      const y=index*stripH,rows=Math.min(stripH,h-y);
+      if(index%3===2||assigned>=count*initial)chunks.push([y,rows]);
+      else chunks[assigned++%count].push(y,rows);
     }
-    let maxRows=0;
-    for(let i=0;i<count;i++)if(rowCounts[i]>maxRows)maxRows=rowCounts[i];
-    const cap=maxRows*w*4;
-    while(bufPool.length&&bufPool[bufPool.length-1].byteLength<cap)bufPool.pop();
+    const cap=initial*stripH*w*4;
+    bufPool=bufPool.filter(buf=>buf.byteLength>=cap);
     const frameId=nextFrameId++;
-    const base={id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,preview:Boolean(job.preview),fx,fy,limit};
-    batch={job,frameId,cap,pixels:new Uint8ClampedArray(w*h*4),chunks,remaining:count};
-    for(let i=0;i<count;i++){
-      const rbuf=bufPool.length?bufPool.pop():null;
-      const msg={__p:1,frameId,job:base,ci:i,bands:chunks[i],rbuf,rcap:cap};
-      const target=i?helpers[i-1]:worker;
-      if(rbuf)target.postMessage(msg,[rbuf]);
-      else target.postMessage(msg);
-    }
+    const base={id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,preview:Boolean(job.preview),fx,fy};
+    batch={job,base,frameId,cap,pixels:new Uint8ClampedArray(w*h*4),chunks,count,next:0,remaining:chunks.length};
+    // Keep the 576-point survey off the UI thread and reuse the primary worker's orbit.
+    if(job.limit)beginBatch(batch,job.limit);
+    else worker.postMessage({...base,__survey:1,frameId});
     return true;
   }
   // Keep a bounded multi-scale pyramid of wider views for instant, border-free
