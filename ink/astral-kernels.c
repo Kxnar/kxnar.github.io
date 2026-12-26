@@ -1487,9 +1487,76 @@ static __attribute__((noinline)) void eval_deep_4_from_m1(
 }
 
 // 8-wide Mandelbrot (mandel=1) with stack-loaded dxs (zero spills!) + two 4-wide finishers.
+// Beyond the linear prefix the quadratic terms matter well before the
+// escape/rebase tests can fire. Expand in t = (dx + i dy) / radius, |t| <= 1.
+enum { DEGREE = 6 };
+typedef struct {
+  double re[DEGREE], im[DEGREE], scale;
+} Series;
+
+static int extend_series(Series* s, int start, int safe, const double* ref,
+                         double a, double b, double radius, double error, int mandel) {
+  s->scale = 0;
+  if (safe - start < 24 || !(radius > 0)) return start;
+  double re[DEGREE] = {a*radius}, im[DEGREE] = {b*radius};
+  for (; start < safe; start++) {
+    double u = ref[2*start], v = ref[2*start+1];
+    double mag[DEGREE], total = 0, tail = 0;
+    for (int i = 0; i < DEGREE; i++) {
+      mag[i] = k_sqrt(re[i]*re[i] + im[i]*im[i]);
+      total += mag[i];
+    }
+    // Bound the discarded products of degree > DEGREE, plus amplification
+    // of the previous error by squaring Z + P + error.
+    for (int i = 0; i < DEGREE; i++)
+      for (int j = DEGREE-1-i; j < DEGREE; j++) tail += mag[i]*mag[j];
+    double next_error = (2*(k_sqrt(u*u+v*v) + total) + error)*error + tail;
+    double nr = 2*(u*re[0]-v*im[0]) + (mandel ? radius : 0);
+    double ni = 2*(v*re[0]+u*im[0]);
+    if (!(next_error <= 1e-8 * k_sqrt(nr*nr+ni*ni))) break;
+    for (int i = DEGREE-1; i > 0; i--) {
+      double x = 2*(u*re[i]-v*im[i]), y = 2*(u*im[i]+v*re[i]);
+      for (int j = 0; j < i; j++) {
+        int k = i-1-j;
+        x += re[j]*re[k] - im[j]*im[k];
+        y += 2*re[j]*im[k];
+      }
+      re[i] = x; im[i] = y;
+    }
+    re[0] = nr; im[0] = ni; error = next_error;
+  }
+  for (int i = 0; i < DEGREE; i++) {
+    s->re[i] = re[i]; s->im[i] = im[i];
+  }
+  s->scale = 1 / radius;
+  return start;
+}
+
+static inline void series_point(const Series* s, double dx, double dy, double* x, double* y) {
+  double u = dx*s->scale, v = dy*s->scale, a = s->re[DEGREE-1], b = s->im[DEGREE-1];
+  for (int i = DEGREE-2; i >= 0; i--) {
+    double na = a*u - b*v + s->re[i];
+    b = a*v + b*u + s->im[i]; a = na;
+  }
+  *x = a*u - b*v; *y = a*v + b*u;
+}
+
+static inline void series_pair(const Series* s, v128_t dx, v128_t dy, v128_t* x, v128_t* y) {
+  v128_t u = wasm_f64x2_mul(dx, wasm_f64x2_splat(s->scale));
+  v128_t v = wasm_f64x2_mul(dy, wasm_f64x2_splat(s->scale));
+  v128_t a = wasm_f64x2_splat(s->re[DEGREE-1]), b = wasm_f64x2_splat(s->im[DEGREE-1]);
+  for (int i = DEGREE-2; i >= 0; i--) {
+    v128_t na = wasm_f64x2_sub(wasm_f64x2_mul(a,u), wasm_f64x2_mul(b,v));
+    b = wasm_f64x2_add(wasm_f64x2_add(wasm_f64x2_mul(a,v), wasm_f64x2_mul(b,u)), wasm_f64x2_splat(s->im[i]));
+    a = wasm_f64x2_add(na, wasm_f64x2_splat(s->re[i]));
+  }
+  *x = wasm_f64x2_sub(wasm_f64x2_mul(a,u), wasm_f64x2_mul(b,v));
+  *y = wasm_f64x2_add(wasm_f64x2_mul(a,v), wasm_f64x2_mul(b,u));
+}
+
 static __attribute__((noinline)) void eval_deep_8_m1(
   const double dxs[8], double dy,
-  int start, int safe_end, int end, double a, double b,
+  int start, int safe_end, int end, double a, double b, const Series* series,
   const double* ref, int ref_last, const double* zero, int zlast,
   double counts[8]
 ) {
@@ -1522,6 +1589,12 @@ static __attribute__((noinline)) void eval_deep_8_m1(
   v128_t xD = wasm_f64x2_sub(wasm_f64x2_mul(va, dx6), vbdy);
   v128_t yD = wasm_f64x2_add(vady, wasm_f64x2_mul(vb, dx6));
 
+  if (series->scale) {
+    series_pair(series, wasm_v128_load(dxs), vdy, &xA, &yA);
+    series_pair(series, wasm_v128_load(dxs+2), vdy, &xB, &yB);
+    series_pair(series, wasm_v128_load(dxs+4), vdy, &xC, &yC);
+    series_pair(series, wasm_v128_load(dxs+6), vdy, &xD, &yD);
+  }
   for (int m = start; m < safe_end; m++) {
     double zr = ref[m << 1], zi = ref[(m << 1) + 1];
     v128_t twoZr = wasm_f64x2_splat(zr + zr);
@@ -1555,7 +1628,7 @@ static __attribute__((noinline)) void eval_deep_8_m1(
 // 8-wide Julia/Dendrite (mandel=0, no dx/dy regs -> zero spills!) branchless safe prefix + two 4-wide finishers.
 static __attribute__((noinline)) void eval_deep_8_m0(
   const double dxs[8], double dy,
-  int start, int safe_end, int end, double a, double b,
+  int start, int safe_end, int end, double a, double b, const Series* series,
   const double* ref, int ref_last, const double* zero, int zlast,
   double counts[8]
 ) {
@@ -1588,6 +1661,12 @@ static __attribute__((noinline)) void eval_deep_8_m0(
   v128_t xD = wasm_f64x2_sub(wasm_f64x2_mul(va, dxD), vbdy);
   v128_t yD = wasm_f64x2_add(vady, wasm_f64x2_mul(vb, dxD));
 
+  if (series->scale) {
+    series_pair(series, wasm_v128_load(dxs), vdy, &xA, &yA);
+    series_pair(series, wasm_v128_load(dxs+2), vdy, &xB, &yB);
+    series_pair(series, wasm_v128_load(dxs+4), vdy, &xC, &yC);
+    series_pair(series, wasm_v128_load(dxs+6), vdy, &xD, &yD);
+  }
   for (int m = start; m < safe_end; m++) {
     double zr = ref[m << 1], zi = ref[(m << 1) + 1];
     v128_t twoZr = wasm_f64x2_splat(zr + zr);
@@ -2100,6 +2179,7 @@ typedef struct {
   int safe_end;
   int stopped_by_fold;
   double a, b;
+  Series series;
   double xx, xy, yx, yy, err;
 } DeepSetup;
 
@@ -2247,7 +2327,7 @@ static void deep_setup_complex(
       safe_end++;
     }
   }
-  s->start = start;
+  s->start = extend_series(&s->series, start, safe_end, ref, a, b, radius, error, mandel);
   s->safe_end = safe_end;
   s->a = a; s->b = b;
 }
@@ -2485,12 +2565,13 @@ static void render_deep_escape_impl(
             ((double)(x + 6) - hw) * unit, ((double)(x + 7) - hw) * unit
           };
           double counts[8];
-          eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
+          eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
           double lx = a * dx - b * dy, ly = a * dy + b * dx;
+          if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
           double cnt;
           if (start == ref_last) {
             double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
@@ -2509,12 +2590,13 @@ static void render_deep_escape_impl(
             ((double)(x + 6) - hw) * unit, ((double)(x + 7) - hw) * unit
           };
           double counts[8];
-          eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
+          eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
           double lx = a * dx - b * dy, ly = a * dy + b * dx;
+          if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
           double cnt;
           if (start == ref_last) {
             double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
@@ -2606,13 +2688,14 @@ EXPORT void eval_deep_escape_points(
       double dxs[8];
       for (int j = 0; j < 8; j++) dxs[j] = pts[(i + j) << 1];
       double counts[8];
-      if (mandel) eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
-      else        eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
+      if (mandel) eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
+      else        eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
       for (int j = 0; j < 8; j++) out_counts[i + j] = counts[j];
     } else {
       for (int j = 0; j < run; j++) {
         double dx = pts[(i + j) << 1];
         double lx = a * dx - b * dy, ly = a * dy + b * dx;
+        if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
         if (start == ref_last) {
           double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
           out_counts[i + j] = (r >= 256.0) ? k_smooth(start, r)
