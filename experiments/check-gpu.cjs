@@ -48,7 +48,7 @@ const palette=Array(5).fill([0,0,0]);
       if(backend==='webgl2')await page.evaluate(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
       await page.evaluate(body=>{const s=document.createElement('script');s.textContent=body;document.head.append(s)},source);
       await page.evaluate(()=>new Promise(done=>{KX.fieldGPU.start(done);if(!KX.fieldGPU.pending())done()}));
-      const rows=await page.evaluate(async({scenes,palette,force})=>{
+      const rows=await page.evaluate(async({scenes,palette,force,backend})=>{
         const read=document.createElement('canvas');read.width=read.height=16;
         const ctx=read.getContext('2d',{willReadFrequently:true});
         const all=[];
@@ -63,6 +63,8 @@ const palette=Array(5).fill([0,0,0]);
           probeData.set(s.points.flat().map(v=>v*16),68);
           const out=KX.fieldGPU.render(job,palette);
           if(!out)return null;
+          // Adapter or device failure can silently switch the renderer to WebGL2.
+          if(!out.getContext(backend))throw Error('Expected a '+backend+' canvas for '+s.id+' at '+s.zoom);
           ctx.drawImage(out,0,0);
           const d=ctx.getImageData(0,0,16,16).data,counts=[];
           for(let i=0;i<256;i++){
@@ -71,7 +73,7 @@ const palette=Array(5).fill([0,0,0]);
           }
           return counts;
         }
-      },{palette,force,scenes:truth.map(s=>({id:s.id,zoom:s.zoom,span:s.span,points:s.points,
+      },{palette,force,backend,scenes:truth.map(s=>({id:s.id,zoom:s.zoom,span:s.span,points:s.points,
         cx:Number(parse(s.x))/S,cy:Number(parse(s.y))/S,fx:String(parse(s.x)),fy:String(parse(s.y))}))});
       console.log('\n'+backend);
       // A stable sample is one whose true count hardly changes within a twentieth of a pixel.
