@@ -964,7 +964,7 @@ KX.fieldGPU=(()=>{
     after(fn){if(pending)idle=fn;else fn()},
     prepare(id){
       const mine=backend;
-      if(!mine)return;
+      if(!mine||!ids.includes(id)||mine.ready(programId(id))&&mine.ready('shade'))return;
       return (async()=>{for(const part of [programId(id),'shade'])await mine.prepare(part)})().catch(()=>fail(mine.target));
     }};
 })();
