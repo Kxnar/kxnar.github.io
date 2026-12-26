@@ -565,15 +565,21 @@ KX.fieldGPU=(()=>{
   const queue=`
     @group(0) @binding(2) var<storage,read_write> taken:atomic<u32>;
     @group(0) @binding(3) var counts:texture_storage_2d<rg32float,write>;
-    @compute @workgroup_size(64) fn compute(){
+    @compute @workgroup_size(64) fn compute(@builtin(global_invocation_id) id:vec3u,@builtin(num_workgroups) groups:vec3u){
       let wide=(u32(u[0].x)+7u)/8u;
       let total=u32(u[2].w);
       let size=vec2u(u[0].xy);
       var pixel=vec2u(0u);
       var busy=false;
+      // When all lanes start with scaled deltas they take the same long skips.
+      // Keep those neighbours together instead of mixing different orbit phases.
+      var own=id.x;
+      let scaled=u[0].w>0.0&&u[3].z< -40.0;
       loop{
         if(!busy){
-          let k=atomicAdd(&taken,1u);
+          var k=own;
+          if(scaled){own+=64u*groups.x;}
+          else{k=atomicAdd(&taken,1u);}
           if(k>=total){break;}
           let block=k>>6u;
           pixel=vec2u((block%wide)*8u+(k&7u),u32(u[1].w)+(block/wide)*8u+((k>>3u)&7u));
@@ -693,7 +699,7 @@ KX.fieldGPU=(()=>{
           device.queue.writeBuffer(taken,0,new Uint32Array(1));
           const p=encoder.beginComputePass();
           p.setPipeline(pipelines[id].ready);p.setBindGroup(0,countGroup);
-          p.dispatchWorkgroups(Math.min(512,blocks));p.end();
+          p.dispatchWorkgroups(Math.min(data[3]&&data[14]<-40?65535:512,blocks));p.end();
         }
         device.queue.writeBuffer(uniform,0,data);
         if(id==='newton')pass(encoder,id,group);
