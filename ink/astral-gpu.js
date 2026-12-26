@@ -868,6 +868,23 @@ KX.fieldGPU=(()=>{
     return job.fx===undefined&&job.zoom<=512&&step>=Math.max(1,Math.abs(job.cx),Math.abs(job.cy))*2**-20;
   }
   const data=new Float32Array(4*SLOTS);
+  // The 32x18 probe grid is identical at every resolution of the same aspect ratio.
+  // Precompute the five opening plates for common aspect ratios (check-gpu-plan.cjs).
+  // Each pair holds the iteration limit and the mean number of iterations.
+  const plates=[
+    [0,0,1.72,2048,50,2897,52,2897,73,2897,64,2897,39],
+    [0,0,2.06,725,18,1024,22,1024,29,1024,25,1024,22],
+    [-.74365,.13183,.005,5793,123,4096,107,2897,94,4096,101,4096,149],
+    [-1.755,-.027,.069,5793,537,11586,1200,23171,2731,4096,467,1449,155],
+    [-.12,0,2.94,256,18,256,20,256,20,256,21,256,14]
+  ];
+  function openingSurvey(kind,{w,h,cx,cy,zoom,span,fx}){
+    if(zoom!==1||fx!==undefined)return;
+    const a=plates[kind];
+    if(cx!==a[0]||cy!==a[1]||span!==a[2])return;
+    const i=w*9===h*16?3:w*5===h*8?5:w*3===h*4?7:w*2===h*3?9:w*16===h*9?11:0;
+    if(i)return {limit:a[i],work:a[i+1],complete:true};
+  }
   // Work out everything one frame needs, and leave it in data and in the GPU buffers.
   // Returns the program and the mean number of steps per pixel, or nothing if this is not possible yet.
   function setup(job,palette,budget){
@@ -886,7 +903,7 @@ KX.fieldGPU=(()=>{
         const R=Math.hypot(ox,oy)+reach,s=plan.prefix(R);
         plan.ref.grow(s.n+768);plan.zero.grow(1000);
         plan.skips(R);
-        const survey=plan.survey(s,w,h,step,ox,oy,budget);
+        const survey=openingSurvey(kind,job)||plan.survey(s,w,h,step,ox,oy,budget);
         ({work,complete}=survey);
         transfer(plan,R);
         const re=Math.floor(Math.log2(R)),{limit}=survey;

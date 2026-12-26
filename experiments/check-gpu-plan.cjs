@@ -52,3 +52,31 @@ for(const span of [1e-12,1e-30,1e-50,1e-96,1e-100]){
   }
   console.log('Burning Ship axis',span,s.n,max);
 }
+
+// Recompute each cached opening with the independent fixed-point reference.
+const {iterationLimit,MAX_LIMIT}=require('./shade-reference.cjs');
+const viewer=fs.readFileSync('ink/astral.js','utf8').split('window.KX')[0];
+const deepEvaluator=Function(viewer+';return deepEvaluator')();
+const gpu=fs.readFileSync('ink/astral-gpu.js','utf8').replace('if(KX.gpuWarm)start();','return openingSurvey;');
+const lookup=Function('window','KX',gpu+';return KX.fieldGPU')({},{});
+const parse=s=>{
+  const [i,f='']=s.replace('-','').split('.');
+  return (s[0]==='-'?-1n:1n)*(BigInt(i+f)<<448n)/10n**BigInt(f.length);
+};
+for(const s of require('./truth.json').filter(s=>s.name==='opening'&&s.zoom===1)){
+  const kind=['dendrite','julia','mandelbrot','burning-ship','tricorn'].indexOf(s.id);
+  for(const [w,h] of [[16,9],[16,10],[4,3],[3,2],[9,16]]){
+    const job={...s,w,h,cx:+s.x,cy:+s.y},unit=s.span/Math.min(w,h);
+    const at=deepEvaluator([1,2,0,3,4][kind],parse(s.x),parse(s.y),MAX_LIMIT,Math.hypot(w,h)*unit/2);
+    const counts=[];
+    for(let y=0;y<18;y++)for(let x=0;x<32;x++){
+      counts.push(at(((x+.5)*w/32-w/2)*unit,((y+.5)*h/18-h/2)*unit));
+    }
+    const limit=iterationLimit(counts);
+    const work=Math.ceil(counts.reduce((a,b)=>a+(b<0?limit:Math.min(limit,b)),0)/counts.length);
+    assert.deepEqual(lookup(kind,job),{limit,work,complete:true});
+    assert.equal(lookup(kind,{...job,cx:job.cx+unit}),undefined);
+    assert.equal(lookup(kind,{...job,w:w+.01}),undefined);
+  }
+}
+console.log('Opening surveys match the reference');
