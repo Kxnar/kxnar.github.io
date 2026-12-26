@@ -1965,8 +1965,15 @@ KX.astral=(()=>{
     else scheduleCPU(preview,request);
     return false;
   }
-  function onGPUReady(){
-    if(!sky.open||!view||cached?.gpu&&!cached.preview&&cached.request===request)return;
+  function onGPUReady(failed=false){
+    if(!sky.open||closing||!view)return;
+    // Completion can fail after the browser has accepted a copy from the GPU.
+    // A cached full-size job is no longer evidence that its pixels are visible.
+    if(failed){
+      openingJob=preparing=null;gpuAgain=false;
+      if(cached?.gpu){cached=sharp=null;cachedInField=false;lastDrawn=null;overviews.length=0}
+    }
+    if(cached?.gpu&&!cached.preview&&cached.request===request)return;
     if(moving){viewDirty=true;moveFrame??=requestAnimationFrame(renderMove);return;}
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }

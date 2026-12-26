@@ -733,6 +733,10 @@ KX.fieldGPU=(()=>{
     const target=canvas(),gl=target.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
     if(!gl||gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision<23||
        !gl.getExtension('EXT_color_buffer_float'))return;
+    // WebGL reports failed allocations and uploads through the error flag, not exceptions.
+    function check(){
+      if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('WebGL resource failure');
+    }
     const programs={};
     function prepare(id){
       if(programs[id])return programs[id].wait;
@@ -763,18 +767,22 @@ KX.fieldGPU=(()=>{
     }
     function texture(unit){
       gl.activeTexture(gl.TEXTURE0+unit);
-      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      const t=gl.createTexture();
+      if(!t)throw Error('No WebGL texture');
+      gl.bindTexture(gl.TEXTURE_2D,t);
       for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
       for(const side of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,side,gl.CLAMP_TO_EDGE);
-      return gl.getParameter(gl.TEXTURE_BINDING_2D);
+      return t;
     }
     // Unit 0 holds the orbits, unit 1 the counts.
     texture(0);
     const counts=texture(1),frame=gl.createFramebuffer();
+    if(!frame)return;
     let cw=0,ch=0;
     const reserve=texels=>{
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,ROW,Math.ceil(texels/ROW),0,gl.RGBA,gl.FLOAT,null);
+      check();
     };
     reserve(ROW);
     function pass(id,data,unit){
@@ -787,9 +795,11 @@ KX.fieldGPU=(()=>{
       upload(texel,values){
         gl.activeTexture(gl.TEXTURE0);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,texel/ROW,ROW,values.length/4/ROW,gl.RGBA,gl.FLOAT,values);
+        check();
       },
       draw(id,data,rows,show){
         const {width,height}=target;
+        if(gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height)throw Error('WebGL target unavailable');
         gl.viewport(0,0,width,height);
         if(id==='newton'){pass(id,data,0);return}
         gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
@@ -798,6 +808,8 @@ KX.fieldGPU=(()=>{
           gl.activeTexture(gl.TEXTURE1);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,cw,ch,0,gl.RG,gl.FLOAT,null);
           gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,counts,0);
+          check();
+          if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete framebuffer');
         }
         gl.enable(gl.SCISSOR_TEST);gl.scissor(0,rows[0],width,rows[1]-rows[0]);
         pass(id,data,0);
@@ -807,11 +819,18 @@ KX.fieldGPU=(()=>{
       },
       finished(){
         const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+        if(!sync)throw Error('No WebGL fence');
+        const deadline=performance.now()+2000;
         gl.flush();
-        return new Promise(resolve=>{
+        return new Promise((resolve,reject)=>{
           (function poll(){
-            if(gl.isContextLost()||gl.getSyncParameter(sync,gl.SYNC_STATUS)===gl.SIGNALED){gl.deleteSync(sync);resolve()}
-            else setTimeout(poll,1);
+            try{
+              const status=gl.isContextLost()?null:gl.getSyncParameter(sync,gl.SYNC_STATUS);
+              if(status===gl.UNSIGNALED&&performance.now()<deadline){setTimeout(poll,4);return}
+              gl.deleteSync(sync);
+              if(status===gl.SIGNALED)resolve();
+              else reject(Error('WebGL fence failed'));
+            }catch(error){reject(error)}
           })();
         });
       }};
@@ -846,7 +865,7 @@ KX.fieldGPU=(()=>{
   function fail(target){
     if(backend?.target!==target)return;
     backend=null;held=null;pending=0;idle=null;epoch++;
-    Promise.resolve(start()).then(()=>lost?.());
+    Promise.resolve(start()).then(()=>lost?.(true));
   }
 
   const S=2**448;
