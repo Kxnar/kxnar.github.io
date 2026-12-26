@@ -485,9 +485,30 @@ KX.fieldGPU=(()=>{
         L--;
       }
     }
+    ${id==='burning-ship'?`
+    // In a wide view c itself is resolved to a small fraction of a pixel.
+    // After perturbation has lost its advantage, avoid orbit fetches and
+    // restarts by carrying the actual pixel orbit through its long tail.
+    fn tail(limit:i32)->bool{
+      var z:vec2f=at(i).xy+d;
+      var c:vec2f=at(1).xy+dc;
+      off+=i;i=0;
+      for(var step:i32=0;step<64;step++){
+        z=vec2f(z.x*z.x-z.y*z.y,abs(2.0*z.x*z.y))+c;
+        off++;
+        var r:f32=dot(z,z);
+        if(r>=256.0){
+          if(off<limit){result=vec2f(f32(off),1.0-log2(0.5*log(r)));}
+          return false;
+        }
+      }
+      d=z;
+      return off<limit;
+    }`:''}
     // Up to a round of steps. False once the result is known.
     fn advance()->bool{
       var limit:i32=i32(u[0].z);
+      ${id==='burning-ship'?'if(u[2].z>0.000015&&i+off>=64){return tail(limit);}':''}
       if(far){creep();return result.x< -8.0&&i+off<limit;}
       if(near){near=false;leap();}
       var Z:vec2f=at(i).xy;
