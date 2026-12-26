@@ -1,11 +1,11 @@
-// node experiments/check-gpu.cjs [--backends webgpu,webgl2] [--js astral-gpu.js] [--force] [--json out.json]
+// node experiments/check-gpu.cjs [--backends webgpu,webgl2] [--js astral-gpu.js] [--force] [--strict-all] [--json out.json]
 // Runs the real shader over the sample points of truth.json and compares escape counts.
 // Needs Playwright (NODE_PATH) and a Chromium with a real GPU (CHROME). --force also tries views
 // the renderer would hand to the CPU. Only the pixel position and the output colour are patched.
 const {chromium}=require('playwright');
 const fs=require('node:fs');
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i<0?d:process.argv[i+1]};
-const force=process.argv.includes('--force');
+const force=process.argv.includes('--force'),strictAll=process.argv.includes('--strict-all');
 const truth=JSON.parse(fs.readFileSync(__dirname+'/truth.json','utf8'));
 const S=2**448,B=448n;
 const parse=s=>{const neg=s[0]==='-',[i,f='']=s.replace('-','').split('.');const v=BigInt(i+f)*(1n<<B)/10n**BigInt(f.length);return neg?-v:v};
@@ -88,7 +88,8 @@ const palette=Array(5).fill([0,0,0]);
           if(v!==-9&&t<0)ghost++;
         });
         good+=ok;total+=got.length;firm+=held;firmAll+=stable;
-        if(!stable||held/stable<.995)process.exitCode=1;
+        // Every stable point is mandatory. --strict-all also gates on subpixel-chaotic points.
+        if(!stable||held!==stable||got.length!==s.counts.length||strictAll&&ok!==got.length)process.exitCode=1;
         console.log(name.padEnd(40),'stable',(held/stable*100).toFixed(1).padStart(5)+'% of',String(stable).padEnd(4),
           'all',(ok/got.length*100).toFixed(1).padStart(5)+'%',black?` ${black} black but escaping`:'',ghost?` ${ghost} escaped but interior`:'');
         return {name,stable:held/stable,all:ok/got.length,black,ghost};
