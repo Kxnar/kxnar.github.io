@@ -1191,6 +1191,10 @@ function renderJob(job){
 
 window.KX = window.KX || {};
 KX.astral=(()=>{
+  // An older cached renderer can draw previews but cannot finish a view.
+  const compatible=gpu=>gpu&&['start','pending','canRender','prepare','busy','after','render','refine','cancel','release']
+    .every(key=>typeof gpu[key]==='function');
+  if(!compatible(KX.fieldGPU))KX.fieldGPU=null;
   const wasmUrl=document.currentScript?.src?new URL('astral-kernels.wasm',document.currentScript.src).href:'ink/astral-kernels.wasm';
   const $=s=>document.querySelector(s);
   const sky=$('#astral'),field=$('#field'),overlay=$('#growth');
