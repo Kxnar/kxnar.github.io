@@ -1560,6 +1560,22 @@ KX.astral=(()=>{
   function project(image,job,target=view){
     const {x,y,w,h}=projectionFor(image,job,target);
     ctx.drawImage(image,x,y,w,h);
+    matchDensity(job,target);
+  }
+  function matchDensity(job,target){
+    if((job.id!=='fern'&&job.id!=='sierpinski')||job.fx!==undefined||target.fx!==undefined)return;
+    // The full plate and the preview each stop at eight million samples.
+    // Compensate for their different hit densities when enlarging a point cloud.
+    const full=makeCPUJob(false,request);
+    const density=(zoom,w,h)=>Math.min(zoom*5,8000000/(w*h));
+    const ratio=density(target.zoom,full.w,full.h)/density(job.zoom,job.w,job.h);
+    const gain=Math.sqrt(ratio)*target.span/job.span;
+    if(gain<1){
+      ctx.save();ctx.fillStyle='#080d14';
+      ctx.globalAlpha=1-gain;
+      ctx.fillRect(0,0,width,height);
+      ctx.restore();
+    }
   }
   function covers(image,job){
     return coversTarget(image,job,view);
@@ -1644,7 +1660,7 @@ KX.astral=(()=>{
         return;
       }
       sizeField(previewBacking);
-      if(exact)ctx.drawImage(cache,0,0,width,height);
+      if(exact){ctx.drawImage(cache,0,0,width,height);matchDensity(job,view)}
       else project(image,job);
       lastDrawn={job,previewBacking};
       setShown(view,request);
