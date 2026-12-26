@@ -2109,11 +2109,11 @@ static void deep_setup_folded(
   int gStart = 1;
   double gxx = 1.0, gxy = 0.0, gyx = 0.0, gyy = 1.0, gErr = 0.0;
   int stopped_by_fold = 0;
-  while (gStart < ref_last - 1) {
+  while (gStart < ref_last - 1 && gStart < end) {
     double u = ref[gStart << 1], v = ref[(gStart << 1) + 1];
     double z = k_hypot2(u, v);
     double delta = k_hypot4(gxx, gxy, gyx, gyy) * radius + gErr;
-    if (delta > z * 1e-16 || z + delta >= 16.0) break;
+    if (delta > z * 1e-11 || z + delta >= 16.0) break;
     double au = k_fabs(u), av = k_fabs(v);
     if (kind == 3 && delta >= (au < av ? au : av)) { stopped_by_fold = 1; break; }
     double sign = (kind == 4 || u * v < 0.0) ? -1.0 : 1.0;
@@ -2122,7 +2122,7 @@ static void deep_setup_folded(
     double c = 2.0 * sign * (v * gxx + u * gyx);
     double d = 2.0 * sign * (v * gxy + u * gyy) + 1.0;
     gErr = 2.0 * z * gErr + delta * delta;
-    if (gErr > 1e-11 * k_hypot4(a, b, c, d) * radius) break;
+    if (gErr > 1e-9 * k_hypot4(a, b, c, d) * radius) break;
     gxx = a; gxy = b; gyx = c; gyy = d;
     gStart++;
   }
@@ -2156,13 +2156,13 @@ static void deep_row_refine_folded(
   double x0_base = gs->xy * dy, xx = gs->xx, y0_base = gs->yy * dy, yx = gs->yx;
   if (gs->stopped_by_fold && ref_last > 1) {
     double err = gs->err;
-    while (start < ref_last - 1) {
+    while (start < ref_last - 1 && start < end) {
       double u = ref[start << 1], v = ref[(start << 1) + 1];
       double z = k_hypot2(u, v);
       double rx = k_fabs(xx) * dxMax + err;
       double r_y = k_fabs(yx) * dxMax + err;
       double delta = k_hypot2(k_fabs(x0_base) + rx, k_fabs(y0_base) + r_y);
-      if (delta > z * 1e-16 || z + delta >= 16.0) break;
+      if (delta > z * 1e-11 || z + delta >= 16.0) break;
       double p = 2.0 * u * v;
       double u0 = u + x0_base, v0 = v + y0_base;
       int uPos = (u0 - rx > 0.0), uNeg = (u0 + rx < 0.0);
@@ -2191,7 +2191,7 @@ static void deep_row_refine_folded(
       double sc1 = k_hypot2(nxx, nyx) * dxMax;
       double sc2 = k_hypot2(nx0, ny0);
       double sc = sc1 > sc2 ? sc1 : sc2;
-      if (nerr > 1e-11 * sc) break;
+      if (nerr > 1e-9 * sc) break;
       x0_base = nx0; xx = nxx; y0_base = ny0; yx = nyx; err = nerr;
       start++;
     }
@@ -2219,15 +2219,15 @@ static void deep_setup_complex(
 ) {
   int start = mandel ? 1 : 0;
   double a = 1.0, b = 0.0, error = 0.0;
-  while (start < ref_last - 1) {
+  while (start < ref_last - 1 && start < end) {
     double u = ref[start << 1], v = ref[(start << 1) + 1];
     double z = k_hypot2(u, v);
     double delta = k_hypot2(a, b) * radius + error;
-    if (z + delta >= 16.0 || delta > z * 1e-16) break;
+    if (z + delta >= 16.0 || delta > z * 1e-11) break;
     double next = 2.0 * (u * a - v * b) + (mandel ? 1.0 : 0.0);
     double imag = 2.0 * (u * b + v * a);
     double bound = 2.0 * z * error + delta * delta;
-    if (bound > 1e-11 * k_hypot2(next, imag) * radius) break;
+    if (bound > 1e-9 * k_hypot2(next, imag) * radius) break;
     a = next; b = imag; error = bound;
     start++;
   }
@@ -2252,6 +2252,119 @@ static void deep_setup_complex(
   s->a = a; s->b = b;
 }
 
+// When the reference returns very close to zero, rebasing makes the same
+// interval useful many times. The linear part of a step maps dz to A dz + B dc.
+// Matrices also cover reflection in the Ship and Tricorn maps.
+typedef struct { double xx, xy, yx, yy; } Matrix;
+typedef struct {
+  Matrix a, b;
+  double radius, growth, offset;
+  int steps;
+} LinearBlock;
+typedef struct {
+  LinearBlock level[12];
+  int count, period;
+} ReturnMap;
+
+static inline Matrix compose(Matrix x, Matrix y) {
+  return (Matrix){x.xx*y.xx + x.xy*y.yx, x.xx*y.xy + x.xy*y.yy,
+                  x.yx*y.xx + x.yy*y.yx, x.yx*y.xy + x.yy*y.yy};
+}
+
+// growth*r + offset bounds the true output for |dz| <= r, |dc| <= viewport radius.
+// At a leaf the discarded term has norm |dz|^2 <= 1e-11 |Z| |dz|. Its effect
+// on a later step is bounded by multiplying by 2*(|Z| + radius) at that step.
+// Pull the right block's input disk back through the left output bound.
+static LinearBlock join_blocks(LinearBlock left, LinearBlock right) {
+  double r = (right.radius - left.offset) / left.growth;
+  Matrix b = compose(right.a, left.b);
+  b.xx += right.b.xx; b.xy += right.b.xy;
+  b.yx += right.b.yx; b.yy += right.b.yy;
+  return (LinearBlock){compose(right.a, left.a), b, r < left.radius ? r : left.radius,
+    right.growth * left.growth, right.growth * left.offset + right.offset, left.steps + right.steps};
+}
+
+static void build_returns(ReturnMap* map, int kind, const double* ref, int last, double radius) {
+  map->count = 0;
+  if (radius > 1e-11 || last < 16) return;
+  int parameter = kind == 0 || kind >= 3;
+  int period = 1;
+  // A short reference is safe here: at the return, squaring the reference
+  // contributes much less than one pixel to the next perturbation.
+  for (; period < last && period <= 2048; period++) {
+    double x = ref[2*period], y = ref[2*period+1];
+    if (x*x + y*y < radius*1e-14) break;
+  }
+  if (period < 16 || period >= last || period > 2048) return;
+  map->period = period;
+  int start = parameter ? 1 : 0;
+  LinearBlock stack[12];
+  for (int m = start; m < period; m++) {
+    double x = ref[2*m], y = ref[2*m+1], z = k_sqrt(x*x + y*y);
+    double r = z * 1e-11;
+    if (kind == 3) {
+      if (r >= k_fabs(x)) r = .99 * k_fabs(x);
+      if (r >= k_fabs(y)) r = .99 * k_fabs(y);
+    }
+    if (!(r > 0 && z + r < 15.99)) break;
+    double sign = kind == 4 || (kind == 3 && x*y < 0) ? -2 : 2;
+    LinearBlock b = {{2*x,-2*y,sign*y,sign*x}, {parameter,0,0,parameter},
+                     r, 2*z+r, parameter ? radius : 0, 1};
+    int length = m + 1 - start, level = 0;
+    while ((length >> level & 1) == 0) {
+      b = join_blocks(stack[level], b);
+      level++;
+    }
+    stack[level] = b;
+    if (length < 8 || (length != b.steps && m+1 != period)) continue;
+    for (int j = level+1; length >> j; j++) if (length >> j & 1) b = join_blocks(stack[j], b);
+    if (!(b.radius > radius)) break;
+    map->level[map->count++] = b;
+  }
+}
+
+// Select per lane. A single escaping member of a SIMD group must not force
+// neighbours that remain close to the critical orbit to iterate one by one.
+static double eval_returns(const ReturnMap* map, int kind, double dx, double dy, int end,
+                           const double* ref, int last, const double* zero, int zlast) {
+  int parameter = kind == 0 || kind >= 3;
+  int n = parameter;
+  double x = dx, y = dy, ox = x, oy = y;
+  int step = 0, power = 1;
+  for (;;) {
+    double r2 = x*x + y*y;
+    int m = parameter;
+    for (int j = map->count; j; j--) {
+      const LinearBlock* block = &map->level[j-1];
+      if (r2 >= block->radius * block->radius || n + block->steps > end) continue;
+      Matrix a = block->a, b = block->b;
+      double nx = a.xx*x + a.xy*y + (b.xx*dx + b.xy*dy);
+      y = a.yx*x + a.yy*y + (b.yx*dx + b.yy*dy);
+      x = nx; n += block->steps; m += block->steps;
+      break;
+    }
+    if (m != map->period || !parameter) {
+      if (kind == 3) return deep_folded_scalar_ship(x,y,dx,dy,m,n+1,end,ref,last);
+      if (kind == 4) return deep_folded_scalar_tricorn(x,y,dx,dy,m,n+1,end,ref,last);
+      if (parameter) return deep_scalar_m1(x,y,dx,dy,m,n+1,end,ref,last,zero,zlast);
+      return deep_scalar_m0(x,y,m,n+1,end,ref,last,zero,zlast);
+    }
+    double u = ref[2*m] + x, v = ref[2*m+1] + y;
+    if (u*u + v*v >= 256) return k_smooth(n, u*u + v*v);
+    if (++n > end) return -2;
+    // Exact nonlinear step after rebasing to Z[0] = 0.
+    x = u*u - v*v + dx;
+    double p = 2*u*v;
+    y = (kind == 3 ? k_fabs(p) : kind == 4 ? -p : p) + dy;
+    double tol = (k_fabs(x)+k_fabs(y))*1e-12;
+    if (k_fabs(x-ox) <= tol && k_fabs(y-oy) <= tol) return -1;
+    if (++step == power) {
+      ox = x; oy = y; step = 0;
+      if (power < 2048) power *= 2;
+    }
+  }
+}
+
 static inline double clamp_limit_count(double c, double dlim) {
   return (c < 0.0 || c > dlim) ? -1.0 : c;
 }
@@ -2267,6 +2380,8 @@ static void render_deep_escape_impl(
   double hw = (double)w * 0.5;
   double dlim = (double)limit;
 
+  ReturnMap map;
+  build_returns(&map, kind, ref, ref_last, radius);
   if (kind >= 3) {
     DeepSetup gs;
     deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
@@ -2286,6 +2401,13 @@ static void render_deep_escape_impl(
 
         double* dst_row = ring + ((ry + 3) % 3) * w;
         int x = 0;
+        if (map.count) {
+          for (; x < w; x++) {
+            double dx = ((double)x - hw) * unit;
+            double c = eval_returns(&map, kind, dx, dy, end, ref, ref_last, zero, zlast);
+            dst_row[x] = clamp_limit_count(c, dlim);
+          }
+        }
         for (; x + 7 < w; x += 8) {
           double dxs[8] = {
             ((double)x - hw) * unit, ((double)(x + 1) - hw) * unit,
@@ -2347,6 +2469,13 @@ static void render_deep_escape_impl(
       double dy = ((double)(y0 + ry) - full_hh) * unit;
       double* dst_row = ring + ((ry + 3) % 3) * w;
       int x = 0;
+      if (map.count) {
+        for (; x < w; x++) {
+          double dx = ((double)x - hw) * unit;
+          double c = eval_returns(&map, kind, dx, dy, end, ref, ref_last, zero, zlast);
+          dst_row[x] = clamp_limit_count(c, dlim);
+        }
+      }
       if (mandel) {
         for (; x + 7 < w; x += 8) {
           double dxs[8] = {
@@ -2418,6 +2547,14 @@ EXPORT void eval_deep_escape_points(
   const double* ref, int ref_last, const double* zero, int zlast,
   double* out_counts
 ) {
+  ReturnMap map;
+  build_returns(&map, kind, ref, ref_last, radius);
+  if (map.count) {
+    for (int i = 0; i < n_pts; i++) {
+      out_counts[i] = eval_returns(&map, kind, pts[2*i], pts[2*i+1], end, ref, ref_last, zero, zlast);
+    }
+    return;
+  }
   if (kind >= 3) {
     DeepSetup gs;
     deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
