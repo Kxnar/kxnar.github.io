@@ -1060,8 +1060,10 @@ KX.fieldGPU=(()=>{
       // A small band can spend more time waiting for a fence than computing.
       // Keep enough work in each submission, bounded by both pixels and estimated steps.
       const light=opening&&row*job.h<=80000000&&job.w*job.h<=2400000;
+      // Medium openings fit two bounded submissions without a round trip.
+      const pair=opening&&row*job.h<=320000000&&job.w*job.h<=2100000;
       const batch=Math.min(600000/job.w,(opening?128000000:48000000)/row);
-      const floor=light?job.h:Math.max(8,Math.floor(batch/8)*8);
+      const floor=light?job.h:pair?Math.ceil(job.h/16)*8:Math.max(8,Math.floor(batch/8)*8);
       let previous;
       for(let y=0;y<job.h;){
         const rows=Math.min(job.h-y,Math.max(floor,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
