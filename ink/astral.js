@@ -209,6 +209,8 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
   const wasm=arguments[0]?.evaluate?null:renderField._w;
   if(wasm){
     const {ex,memory,lutRPtr,lutGPtr,lutBPtr,nTblPtr,palPtr,paramPtr,ensure,syncLut,syncNewtonTbl,syncPal,writeFP512,MIN512,MAX512}=wasm;
+    // Only deep escape jobs preserve the reserved reference storage.
+    if(fx===undefined||id==='newton'||id==='tree'||id==='fern'||id==='sierpinski')wasm.orbit=null;
     // Each strip descriptor contains its first row and height [y0, rows].
     let totalRows=h;
     if(bands){
@@ -271,10 +273,39 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
       const radius=Math.hypot(w,h)*unit/2;
       syncPal(id);
       const baseWork=wasm.workBase();
+      // Compact timed-out probes in place between rounds. Escaped points
+      // and detected interiors never have to run the next, longer survey.
+      function survey(evaluate){
+        const xy=baseWork,out=xy+576*16;
+        ensure(out+576*8);
+        const pts=new Float64Array(memory.buffer,xy,576*2);
+        const counts=new Float64Array(memory.buffer,out,576);
+        const probes=new Float64Array(576);
+        let n=0;
+        for(let y=0;y<18;y++)for(let x=0;x<32;x++){
+          pts[n++]=(fx===undefined?cx:0)+((x+.5)*w/32-w*.5)*unit;
+          pts[n++]=(fy===undefined?cy:0)+((y+.5)*h/18-h*.5)*unit;
+        }
+        let pending=576,done=0;
+        for(const cap of [2048,12500,50000]){
+          evaluate(xy,pending,cap,out);
+          let next=0;
+          for(let i=0;i<pending;i++){
+            if(counts[i]===-2){
+              pts[next*2]=pts[i*2];pts[next*2+1]=pts[i*2+1];next++;
+            }else if(counts[i]>=0)probes[done++]=counts[i];
+          }
+          pending=next;
+          if(!pending)break;
+          if(cap===12500&&iterationLimit(probes.subarray(0,done))===50000)return 50000;
+        }
+        return iterationLimit(probes.subarray(0,done),prevLimit);
+      }
       if(fx!==undefined){
         const scale=2**448,mandel=kind===0||kind>=3;
         const wave=preview?0:3*Math.sin(cx*7+Math.sin(cy*8+cx));
         if(mandel&&Math.hypot(Number(fx)/scale,Number(fy)/scale)+radius<=.25){
+          wasm.orbit=null;
           renderField._lastLimit=200;
           if(probeOnly)return 200;
           if(points){const res=new Float64Array(points.length);res.fill(-1);return res;}
@@ -285,77 +316,41 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
           }
         }
         if(fx>=MIN512&&fx<=MAX512&&fy>=MIN512&&fy<=MAX512){
-          const maxEndCap=givenLimit>0?givenLimit+1:50001;
-          const orbBytes=((maxEndCap+2)*16+15)&~15;
-          const probePtsPtr=baseWork;
-          const probeOutPtr=probePtsPtr+576*16;
-          const subPtsPtr=probeOutPtr+576*8;
-          const subOutPtr=subPtsPtr+576*16;
-          const orb1Ptr=(subOutPtr+576*8+15)&~15;
-          const orb2Ptr=orb1Ptr+orbBytes;
-          const afterOrb=mandel?orb2Ptr:orb2Ptr+orbBytes;
+          // Keep the orbit at a stable address across strips and resolution
+          // changes. Only the camera centre and map affect the recurrence.
+          const orbBytes=50004*16,orb1Ptr=baseWork+576*24;
+          const zeroPtr=mandel?orb1Ptr:orb1Ptr+orbBytes;
+          const afterOrb=zeroPtr+orbBytes;
           ensure(afterOrb);
-          const st1Ptr=paramPtr,st2Ptr=paramPtr+400;
-          const u32=new Uint32Array(memory.buffer,st1Ptr,200);
-          const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
-          const ci=mandel?fy:BigInt((kind===1?.156:.6)*scale);
-          if(mandel){u32.fill(0,0,32);}else{writeFP512(u32,0,fx);writeFP512(u32,16,fy);}
-          writeFP512(u32,32,cr);writeFP512(u32,48,ci);
-          if(!mandel){
-            u32.fill(0,100,132);
-            writeFP512(u32,132,cr);writeFP512(u32,148,ci);
-          }
-          let orbDone=0,refLast=0,zLast=0;
-          const zeroPtr=mandel?orb1Ptr:orb2Ptr;
-          function ensureOrbit(targetEnd){
-            if(targetEnd<=orbDone)return;
-            refLast=ex.compute_deep_orbit_resumable(kind,st1Ptr,orbDone,targetEnd,orb1Ptr);
-            if(!mandel)zLast=ex.compute_deep_orbit_resumable(kind,st2Ptr,orbDone,targetEnd,orb2Ptr);
-            else zLast=refLast;
-            orbDone=targetEnd;
-          }
-          let limit=givenLimit;
-          if(!(limit>0)){
-            const pf64=new Float64Array(memory.buffer,probePtsPtr,576*2);
-            let k=0;
-            for(let py=0;py<18;py++){
-              const dy=((py+.5)*h/18-h*.5)*unit;
-              for(let px=0;px<32;px++){
-                pf64[k++]=((px+.5)*w/32-w*.5)*unit;
-                pf64[k++]=dy;
-              }
+          let orbit=wasm.orbit;
+          if(!orbit||orbit.id!==id||orbit.fx!==fx||orbit.fy!==fy){
+            const state=new Uint32Array(memory.buffer,paramPtr,200);
+            const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
+            const ci=mandel?fy:BigInt((kind===1?.156:.6)*scale);
+            state.fill(0);
+            if(!mandel){
+              writeFP512(state,0,fx);writeFP512(state,16,fy);
+              writeFP512(state,132,cr);writeFP512(state,148,ci);
             }
-            const probes=new Float64Array(576);
-            ensureOrbit(2049);
-            ex.eval_deep_escape_points(probePtsPtr,576,radius,kind,2049,orb1Ptr,refLast,zeroPtr,zLast,probeOutPtr);
-            probes.set(new Float64Array(memory.buffer,probeOutPtr,576));
-            let todo=[];
-            for(let i=0;i<576;i++)if(probes[i]===-2)todo.push(i);
-            if(todo.length){
-              const sf=new Float64Array(memory.buffer,subPtsPtr,todo.length*2);
-              const pf=new Float64Array(memory.buffer,probePtsPtr,576*2);
-              for(let i=0;i<todo.length;i++){const idx=todo[i];sf[i*2]=pf[idx*2];sf[i*2+1]=pf[idx*2+1];}
-              ensureOrbit(12501);
-              ex.eval_deep_escape_points(subPtsPtr,todo.length,radius,kind,12501,orb1Ptr,refLast,zeroPtr,zLast,subOutPtr);
-              const so=new Float64Array(memory.buffer,subOutPtr,todo.length);
-              const todo2=[];
-              for(let i=0;i<todo.length;i++){const idx=todo[i];probes[idx]=so[i];if(so[i]===-2)todo2.push(idx);}
-              if(todo2.length&&iterationLimit(probes,0)<50000){
-                const sf2=new Float64Array(memory.buffer,subPtsPtr,todo2.length*2);
-                const pf2=new Float64Array(memory.buffer,probePtsPtr,576*2);
-                for(let i=0;i<todo2.length;i++){const idx=todo2[i];sf2[i*2]=pf2[idx*2];sf2[i*2+1]=pf2[idx*2+1];}
-                ensureOrbit(50001);
-                ex.eval_deep_escape_points(subPtsPtr,todo2.length,radius,kind,50001,orb1Ptr,refLast,zeroPtr,zLast,subOutPtr);
-                const so2=new Float64Array(memory.buffer,subOutPtr,todo2.length);
-                for(let i=0;i<todo2.length;i++)probes[todo2[i]]=so2[i];
-              }
-            }
-            limit=iterationLimit(probes,prevLimit);
+            writeFP512(state,32,cr);writeFP512(state,48,ci);
+            orbit=wasm.orbit={id,fx,fy,done:0};
           }
+          function ensureOrbit(end){
+            if(end<=orbit.done)return;
+            orbit.last=ex.compute_deep_orbit_resumable(kind,paramPtr,orbit.done,end,orb1Ptr);
+            orbit.zero=mandel?orbit.last:ex.compute_deep_orbit_resumable(kind,paramPtr+400,orbit.done,end,zeroPtr);
+            orbit.done=end;
+          }
+          const limit=givenLimit||survey((xy,n,cap,out)=>{
+            const end=cap+1;
+            ensureOrbit(end);
+            ex.eval_deep_escape_points(xy,n,radius,kind,end,orb1Ptr,Math.min(end,orbit.last),zeroPtr,Math.min(end,orbit.zero),out);
+          });
           renderField._lastLimit=limit;
           if(probeOnly)return limit;
           const end=limit+1;
           ensureOrbit(end);
+          const refLast=Math.min(end,orbit.last),zLast=Math.min(end,orbit.zero);
           if(points){
             const nPts=points.length;
             const ptsPtr=afterOrb,cntPtr=(ptsPtr+nPts*16+15)&~15;
@@ -374,46 +369,9 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
           return renderBands(ex.render_deep_escape,ex.render_deep_escape_bands,pxOutPtr,ringPtr,descPtr,unit,radius,kind,limit,end,orb1Ptr,refLast,zeroPtr,zLast,palPtr,wave);
         }
       }else{
-        let limit=givenLimit;
-        if(!(limit>0)){
-          const probePtsPtr=baseWork;
-          const probeOutPtr=probePtsPtr+576*16;
-          const subPtsPtr=probeOutPtr+576*8;
-          const subOutPtr=subPtsPtr+576*16;
-          ensure(subOutPtr+576*8);
-          const pf64=new Float64Array(memory.buffer,probePtsPtr,576*2);
-          let k=0;
-          for(let py=0;py<18;py++){
-            const wy=cy+((py+.5)*h/18-h*.5)*unit;
-            for(let px=0;px<32;px++){
-              pf64[k++]=cx+((px+.5)*w/32-w*.5)*unit;
-              pf64[k++]=wy;
-            }
-          }
-          const probes=new Float64Array(576);
-          ex.eval_shallow_escape_points(probePtsPtr,576,cx,cy,radius,2050,kind,probeOutPtr);
-          probes.set(new Float64Array(memory.buffer,probeOutPtr,576));
-          let todo=[];
-          for(let i=0;i<576;i++)if(probes[i]===-2)todo.push(i);
-          if(todo.length){
-            const sf=new Float64Array(memory.buffer,subPtsPtr,todo.length*2);
-            const pf=new Float64Array(memory.buffer,probePtsPtr,576*2);
-            for(let i=0;i<todo.length;i++){const idx=todo[i];sf[i*2]=pf[idx*2];sf[i*2+1]=pf[idx*2+1];}
-            ex.eval_shallow_escape_points(subPtsPtr,todo.length,cx,cy,radius,12502,kind,subOutPtr);
-            const so=new Float64Array(memory.buffer,subOutPtr,todo.length);
-            const todo2=[];
-            for(let i=0;i<todo.length;i++){const idx=todo[i];probes[idx]=so[i];if(so[i]===-2)todo2.push(idx);}
-            if(todo2.length&&iterationLimit(probes,0)<50000){
-              const sf2=new Float64Array(memory.buffer,subPtsPtr,todo2.length*2);
-              const pf2=new Float64Array(memory.buffer,probePtsPtr,576*2);
-              for(let i=0;i<todo2.length;i++){const idx=todo2[i];sf2[i*2]=pf2[idx*2];sf2[i*2+1]=pf2[idx*2+1];}
-              ex.eval_shallow_escape_points(subPtsPtr,todo2.length,cx,cy,radius,50002,kind,subOutPtr);
-              const so2=new Float64Array(memory.buffer,subOutPtr,todo2.length);
-              for(let i=0;i<todo2.length;i++)probes[todo2[i]]=so2[i];
-            }
-          }
-          limit=iterationLimit(probes,prevLimit);
-        }
+        const limit=givenLimit||survey((xy,n,cap,out)=>{
+          ex.eval_shallow_escape_points(xy,n,cx,cy,radius,cap+2,kind,out);
+        });
         renderField._lastLimit=limit;
         if(probeOnly)return limit;
         const maxIter=limit+2;
