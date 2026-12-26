@@ -1026,7 +1026,10 @@ KX.fieldGPU=(()=>{
       job.w=Math.max(1,Math.round(full.w*scale));job.h=Math.max(1,Math.round(full.h*scale));
       job.preview=scale<1;
       const grown=Math.min(full.w,full.h)/Math.min(job.w,job.h);
-      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;data[27]=1/grown;
+      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;
+      // Across the Ship's folds, scaling slope linearly with preview resolution
+      // washes out dense regions. Use a weaker correction until full resolution.
+      data[27]=job.id==='burning-ship'?1/Math.sqrt(grown):1/grown;
       resize(job);
       submit(name,[0,job.h],true,steps*scale*scale);
       return backend.target;
