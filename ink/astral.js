@@ -812,16 +812,26 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
   }
 
   // Newton iteration for z³ = 1, expressed using 1/z².
-  function evalNewtonPt(px,py){
-    let u=px,v=py,n=0;
-    const third=0.3333333333333333;
-    for(;n<39;n++){
-      const a=u*u-v*v,b=2*u*v,invD=1/(a*a+b*b+1e-20);
-      const du=(a*invD-u)*third,dv=(-b*invD-v)*third;
+  // Use the same reciprocal and large-magnitude scaling at every zoom.
+  // Palette slot 120 has zero tint: a pole or timeout has no known basin.
+  function evalNewtonPt(u,v,n=0,limit=256){
+    for(;n<limit;n++){
+      const mag=Math.max(Math.abs(u),Math.abs(v));
+      if(!(mag>0&&mag<1e300))return 120;
+      if(mag>1e10){
+        const skip=Math.ceil(Math.log(mag*1e-9)/Math.log(1.5)),scale=(2/3)**skip;
+        u*=scale;v*=scale;n+=skip-1;continue;
+      }
+      const ir=1/(u*u+v*v),a=u*ir,b=v*ir;
+      const du=(a*a-b*b-u)*(1/3),dv=(-2*a*b-v)*(1/3);
       u+=du;v+=dv;
-      if(du*du+dv*dv<1e-9)break;
+      if(du*du+dv*dv<1e-9){
+        const re=u*(u*u-3*v*v)-1,im=v*(3*u*u-v*v);
+        if(!(re*re+im*im<1e-14))return 120;
+        return (u>0?0:v>0?40:80)+n%40;
+      }
     }
-    return (u>0?0:v>0?40:80)+n;
+    return 120;
   }
 
   // N(z) = (2z + 1/z²)/3. Follow a fixed-point reference until
@@ -853,27 +863,14 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
         const next=re*dx-im*dy;
         dy=re*dy+im*dx;dx=next;
       }
-      let u=orbit[n][0]+dx,v=orbit[n][1]+dy;
-      for(;n<limit;n++){
-        const mag=Math.max(Math.abs(u),Math.abs(v));
-        if(!mag)break;
-        if(mag>1e10){
-          const skip=Math.ceil(Math.log(mag/1e9)/Math.log(1.5)),scale=(2/3)**skip;
-          u*=scale;v*=scale;n+=skip-1;continue;
-        }
-        const r=u*u+v*v,a=u/r,b=v/r;
-        const du=(a*a-b*b-u)/3,dv=(-2*a*b-v)/3;
-        u+=du;v+=dv;
-        if(du*du+dv*dv<1e-9)break;
-      }
-      return (u>0?0:v>0?40:80)+n%40;
+      return evalNewtonPt(orbit[n][0]+dx,orbit[n][1]+dy,n,limit);
     }
     return basin;
   }
 
   function renderNewton(pxs,w,h,cx,cy,unit,lutR,lutG,lutB,preview){
     const hw=w*0.5,hh=h*0.5;
-    const nR=new Float32Array(120),nG=new Float32Array(120),nB=new Float32Array(120);
+    const nR=new Float32Array(121),nG=new Float32Array(121),nB=new Float32Array(121);
     for(let n=0;n<40;n++){
       let val=0.5+0.5*Math.cos(n*1.33);
       if(val<0)val=0;else if(val>1)val=1;

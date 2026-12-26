@@ -410,6 +410,8 @@ EXPORT void build_newton_table(
     nTbl[((40 + n) << 2) + 0] = r; nTbl[((40 + n) << 2) + 1] = g * 0.47f; nTbl[((40 + n) << 2) + 2] = b;         nTbl[((40 + n) << 2) + 3] = 0.0f;
     nTbl[((80 + n) << 2) + 0] = r; nTbl[((80 + n) << 2) + 1] = g;         nTbl[((80 + n) << 2) + 2] = b * 1.75f; nTbl[((80 + n) << 2) + 3] = 0.0f;
   }
+  // Index 120 is the uncoloured background for poles and unresolved pixels.
+  for (int i = 0; i < 4; i++) nTbl[120*4+i] = 0;
 }
 
 // ---------- Shading Helpers ----------
@@ -2757,6 +2759,12 @@ EXPORT void fill_deep_interior(uint8_t* pxs, int w, int h, double wave) {
 
 // ---------- Deep Newton (4-wide SIMD128 + Fused Shade) ----------
 
+static inline int newton_result(double u, double v, int n) {
+  double re = u*(u*u - 3*v*v) - 1, im = v*(3*u*u - v*v);
+  if (!(re*re + im*im < 1e-14)) return 120;
+  return (u > 0 ? 0 : (v > 0 ? 40 : 80)) + (n % 40);
+}
+
 // Scalar finisher for Deep Newton direct phase (from iteration n with state u, v).
 static inline int deep_newton_scalar_direct(double u, double v, int n, int limit) {
   const double third = 0.33333333333333333333;
@@ -2764,7 +2772,7 @@ static inline int deep_newton_scalar_direct(double u, double v, int n, int limit
   for (; n < limit; n++) {
     double au = k_fabs(u), av = k_fabs(v);
     double mag = au > av ? au : av;
-    if (mag == 0.0) break;
+    if (!(mag > 0 && mag < 1e300)) return 120;
     if (mag > 1e10) {
       int skip = (int)k_ceil(k_log(mag * 1e-9) * inv_ln15);
       double sc = k_pow_int(0.66666666666666666667, skip);
@@ -2777,9 +2785,9 @@ static inline int deep_newton_scalar_direct(double u, double v, int n, int limit
     double du = (a * a - b * b - u) * third;
     double dv = (-2.0 * a * b - v) * third;
     u += du; v += dv;
-    if (du * du + dv * dv < 1e-9) break;
+    if (du * du + dv * dv < 1e-9) return newton_result(u, v, n);
   }
-  return (u > 0.0 ? 0 : (v > 0.0 ? 40 : 80)) + (n % 40);
+  return 120;
 }
 
 static inline int deep_newton_scalar(
@@ -2941,10 +2949,9 @@ static inline void eval_deep_newton_4(
       double lu[4] = { wasm_f64x2_extract_lane(uA, 0), wasm_f64x2_extract_lane(uA, 1), wasm_f64x2_extract_lane(uB, 0), wasm_f64x2_extract_lane(uB, 1) };
       double lv[4] = { wasm_f64x2_extract_lane(vA, 0), wasm_f64x2_extract_lane(vA, 1), wasm_f64x2_extract_lane(vB, 0), wasm_f64x2_extract_lane(vB, 1) };
       int cm = cmA | (cmB << 2);
-      int nmod = n % 40;
       for (int i = 0; i < 4; i++) {
         if (cm & (1 << i)) {
-          out[i] = (lu[i] > 0.0 ? 0 : (lv[i] > 0.0 ? 40 : 80)) + nmod;
+          out[i] = newton_result(lu[i], lv[i], n);
         } else {
           out[i] = deep_newton_scalar_direct(lu[i], lv[i], n + 1, limit);
         }
@@ -2952,12 +2959,7 @@ static inline void eval_deep_newton_4(
       return;
     }
   }
-  double lu[4] = { wasm_f64x2_extract_lane(uA, 0), wasm_f64x2_extract_lane(uA, 1), wasm_f64x2_extract_lane(uB, 0), wasm_f64x2_extract_lane(uB, 1) };
-  double lv[4] = { wasm_f64x2_extract_lane(vA, 0), wasm_f64x2_extract_lane(vA, 1), wasm_f64x2_extract_lane(vB, 0), wasm_f64x2_extract_lane(vB, 1) };
-  int nmod = n % 40;
-  for (int i = 0; i < 4; i++) {
-    out[i] = (lu[i] > 0.0 ? 0 : (lv[i] > 0.0 ? 40 : 80)) + nmod;
-  }
+  for (int i = 0; i < 4; i++) out[i] = 120;
 }
 
 EXPORT void render_deep_newton(
@@ -4195,62 +4197,13 @@ EXPORT void render_escape_preview(
 // ---------- Shallow Newton (4-wide SIMD128 Full & Adaptive Preview) ----------
 
 static inline int eval_newton_scalar_from(double u, double v, int n) {
-  const double third = 0.3333333333333333;
-  for (; n < 39; n++) {
-    double a = u * u - v * v, b = 2.0 * u * v;
-    double invD = 1.0 / (a * a + b * b + 1e-20);
-    double du = (a * invD - u) * third;
-    double dv = (-b * invD - v) * third;
-    u += du; v += dv;
-    if (du * du + dv * dv < 1e-9) break;
-  }
-  return (u > 0.0 ? 0 : (v > 0.0 ? 40 : 80)) + n;
+  return deep_newton_scalar_direct(u, v, n, 256);
 }
 
 static inline void eval_newton_4(double px0, double px1, double px2, double px3, double py, int out[4]) {
-  v128_t uA = wasm_f64x2_make(px0, px1), uB = wasm_f64x2_make(px2, px3);
-  v128_t vA = wasm_f64x2_splat(py),      vB = wasm_f64x2_splat(py);
-  const v128_t vthird = wasm_f64x2_splat(0.3333333333333333);
-  const v128_t vone = wasm_f64x2_splat(1.0);
-  const v128_t v1e20m = wasm_f64x2_splat(1e-20);
-  const v128_t v1e9m = wasm_f64x2_splat(1e-9);
-
-  int n = 0;
-  for (; n < 39; n++) {
-    v128_t aA = wasm_f64x2_sub(wasm_f64x2_mul(uA, uA), wasm_f64x2_mul(vA, vA));
-    v128_t uvA = wasm_f64x2_mul(uA, vA);
-    v128_t bA = wasm_f64x2_add(uvA, uvA);
-    v128_t aB = wasm_f64x2_sub(wasm_f64x2_mul(uB, uB), wasm_f64x2_mul(vB, vB));
-    v128_t uvB = wasm_f64x2_mul(uB, vB);
-    v128_t bB = wasm_f64x2_add(uvB, uvB);
-
-    v128_t invDA = wasm_f64x2_div(vone, wasm_f64x2_add(wasm_f64x2_add(wasm_f64x2_mul(aA, aA), wasm_f64x2_mul(bA, bA)), v1e20m));
-    v128_t invDB = wasm_f64x2_div(vone, wasm_f64x2_add(wasm_f64x2_add(wasm_f64x2_mul(aB, aB), wasm_f64x2_mul(bB, bB)), v1e20m));
-
-    v128_t duA = wasm_f64x2_mul(wasm_f64x2_sub(wasm_f64x2_mul(aA, invDA), uA), vthird);
-    v128_t dvA = wasm_f64x2_mul(wasm_f64x2_sub(wasm_f64x2_neg(wasm_f64x2_mul(bA, invDA)), vA), vthird);
-    v128_t duB = wasm_f64x2_mul(wasm_f64x2_sub(wasm_f64x2_mul(aB, invDB), uB), vthird);
-    v128_t dvB = wasm_f64x2_mul(wasm_f64x2_sub(wasm_f64x2_neg(wasm_f64x2_mul(bB, invDB)), vB), vthird);
-
-    uA = wasm_f64x2_add(uA, duA); vA = wasm_f64x2_add(vA, dvA);
-    uB = wasm_f64x2_add(uB, duB); vB = wasm_f64x2_add(vB, dvB);
-
-    v128_t cA = wasm_f64x2_lt(wasm_f64x2_add(wasm_f64x2_mul(duA, duA), wasm_f64x2_mul(dvA, dvA)), v1e9m);
-    v128_t cB = wasm_f64x2_lt(wasm_f64x2_add(wasm_f64x2_mul(duB, duB), wasm_f64x2_mul(dvB, dvB)), v1e9m);
-    if (__builtin_expect(wasm_v128_any_true(wasm_v128_or(cA, cB)), 0)) {
-      int cm = wasm_i64x2_bitmask(cA) | (wasm_i64x2_bitmask(cB) << 2);
-      double lu[4] = { wasm_f64x2_extract_lane(uA, 0), wasm_f64x2_extract_lane(uA, 1), wasm_f64x2_extract_lane(uB, 0), wasm_f64x2_extract_lane(uB, 1) };
-      double lv[4] = { wasm_f64x2_extract_lane(vA, 0), wasm_f64x2_extract_lane(vA, 1), wasm_f64x2_extract_lane(vB, 0), wasm_f64x2_extract_lane(vB, 1) };
-      for (int i = 0; i < 4; i++) {
-        if (cm & (1 << i)) out[i] = (lu[i] > 0.0 ? 0 : (lv[i] > 0.0 ? 40 : 80)) + n;
-        else out[i] = eval_newton_scalar_from(lu[i], lv[i], n + 1);
-      }
-      return;
-    }
-  }
-  double lu[4] = { wasm_f64x2_extract_lane(uA, 0), wasm_f64x2_extract_lane(uA, 1), wasm_f64x2_extract_lane(uB, 0), wasm_f64x2_extract_lane(uB, 1) };
-  double lv[4] = { wasm_f64x2_extract_lane(vA, 0), wasm_f64x2_extract_lane(vA, 1), wasm_f64x2_extract_lane(vB, 0), wasm_f64x2_extract_lane(vB, 1) };
-  for (int i = 0; i < 4; i++) out[i] = (lu[i] > 0.0 ? 0 : (lv[i] > 0.0 ? 40 : 80)) + 39;
+  // A single zero reference starts directly in the scaled Newton phase.
+  static const double origin[6] = {0};
+  eval_deep_newton_4(px0, px1, px2, px3, py, origin, 1, 256, out);
 }
 
 EXPORT void render_newton_full(
