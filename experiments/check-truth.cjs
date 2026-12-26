@@ -46,6 +46,8 @@ function score(expected,actual,stable){
 const t0=performance.now();
 const zero=()=>({agree:0,falseInt:0,falseEsc:0,badCnt:0,n:0});
 const add=(dst,src)=>{for(const k of ['agree','falseInt','falseEsc','badCnt','n'])dst[k]+=src[k]};
+const simdStable=zero(),simdAll=zero();
+let minSIMD=100;
 const totJSAll=zero(),totJSStb=zero(),totWAll=zero(),totWStb=zero();
 let minWStb=100,minWStbScene='',minJSStb=100,jsWasmDiffs=0,jsWasmStbDiffs=0;
 
@@ -64,6 +66,17 @@ for(let si=0;si<truth.length;si++){
   const outW=renderWasm(job);
   const rJS=score(s.counts,outJS,s.stable);
   const rW=score(s.counts,outW,s.stable);
+  // Jittered points otherwise exercise only the scalar remainder. Put each
+  // one in a different lane of an eight-pixel run, with unrelated neighbours.
+  const points=[];
+  s.points.forEach(([x,y],i)=>{
+    for(let lane=0;lane<8;lane++)points.push([lane===(i&7)?x:s.points[(i+lane+1)%s.points.length][0],y]);
+  });
+  const lanes=renderWasm({...job,points,limit:renderWasm._lastLimit});
+  const simd=score(s.counts,s.points.map((_,i)=>lanes[8*i+(i&7)]),s.stable);
+  add(simdStable,simd.stb);add(simdAll,simd.all);
+  if(simd.stb.n)minSIMD=Math.min(minSIMD,100*simd.stb.agree/simd.stb.n);
+  if(simd.stb.agree!==simd.stb.n)console.log('SIMD mismatch',si,simd.stb);
   let diff=0,sdiff=0;
   for(let i=0;i<s.counts.length;i++){
     const a=outJS[i],b=outW[i];
@@ -95,7 +108,8 @@ console.log(
 console.log(
   `ALL    (${totWAll.n} pts): JS ${oJSa.toFixed(2)}% (fInt=${totJSAll.falseInt} fEsc=${totJSAll.falseEsc} err=${totJSAll.badCnt}) | WASM ${oWa.toFixed(2)}% (fInt=${totWAll.falseInt} fEsc=${totWAll.falseEsc} err=${totWAll.badCnt}) | J!=W=${jsWasmDiffs}`
 );
-if(!noFail&&(oWs<99.9||minWStb<99.0)){
+console.log('SIMD stable',simdStable.agree,'/',simdStable.n,'all',simdAll.agree,'/',simdAll.n,'minimum %',minSIMD);
+if(!noFail&&(oWs<99.9||minWStb<99.0||oJSs<99.9||minJSStb<99||100*simdStable.agree<99.9*simdStable.n||minSIMD<99)){
   console.error(`FAIL: WASM stable overall ${oWs.toFixed(2)}% (need >=99.9%), min scene ${minWStb.toFixed(2)}% (need >=99.0%)`);
   process.exit(1);
 }
