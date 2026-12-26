@@ -344,25 +344,30 @@ static inline double k_hypot4(double a, double b, double c, double d) {
 
 // ---------- Band-Limited Shading (matches experiments/shade-reference.cjs) ----------
 
-static float SHADE_FAST_COS[1025];
-static float SHADE_FAST_LINE[1025];
-static float SHADE_COS[1025];
-static float SHADE_EXP[1025];
-static int SHADE_READY = 0;
+// Pairs sharing a phase use a single index. The three fast fades are
+// functions of slope alone; the two slow ones depend on slope / sqrt(count).
+typedef struct { float first, second; } Waves;
+typedef struct { float sharp, fast, density; } Fades;
+static Waves fast_wave[1025], slow_fade[1025];
+static Fades fade[1025];
+static float cosine[1025], brightness[1025];
+static int shade_ready;
 
 static void ensure_shade_tables(void) {
-  if (__builtin_expect(SHADE_READY, 1)) return;
-  const double PI = 3.14159265358979323846;
+  if (shade_ready) return;
+  const double pi = 3.14159265358979323846;
   for (int i = 0; i <= 1024; i++) {
-    double u = (double)i * (1.0 / 512.0); // [0, 2]
-    SHADE_FAST_COS[i] = (float)(0.085 * k_cos(2.0 * PI * u));
-    double h = 0.5 + 0.5 * k_cos(PI * u);
-    double h2 = h * h, h4 = h2 * h2, h8 = h4 * h4;
-    SHADE_FAST_LINE[i] = (float)(0.23 * h8 * h4 * h2);
-    SHADE_COS[i] = (float)k_cos(2.0 * PI * (double)i * (1.0 / 1024.0));
-    SHADE_EXP[i] = (float)k_exp(-(double)i * (1.0 / 64.0));
+    double phase = (pi / 512) * i;
+    double h = .5 + .5 * k_cos(phase), h2 = h*h, h4 = h2*h2;
+    fast_wave[i] = (Waves){.085*k_cos(2*phase), .23*h4*h4*h4*h2};
+    cosine[i] = k_cos(phase);
+    double t = -.175 * (i/64.) * (i/64.);
+    fade[i] = (Fades){k_exp(t*pi*pi), k_exp(t*4*pi*pi), k_exp(t*.55*.55)};
+    t *= .25 * 1.41 * 1.41;
+    slow_fade[i] = (Waves){k_exp(t), k_exp(t*2.8*2.8)};
+    brightness[i] = 1 - k_exp(-.135*i/8.);
   }
-  SHADE_READY = 1;
+  shade_ready = 1;
 }
 
 static inline double k_fract(double v) {
@@ -373,24 +378,15 @@ static inline double k_grain(int x, int y) {
   return k_fract(52.982 * k_fract((double)x * 0.06711 + (double)y * 0.005837));
 }
 
-static inline double cos_tbl(double a) {
-  const double INV_TAU = 0.15915494309189533577;
-  double f = k_fract(a * INV_TAU) * 1024.0;
-  int i = (int)f;
-  if (i < 0) i = 0;
-  else if (i >= 1024) i = 1023;
-  double t = f - (double)i;
-  return (double)SHADE_COS[i] + ((double)SHADE_COS[i + 1] - (double)SHADE_COS[i]) * t;
+static inline double mix_wave(double a, double b, double t) {
+  return a + (b-a)*t;
 }
 
-static inline double exp_neg_tbl(double x) {
-  if (x >= 16.0) return 0.0;
-  if (x <= 0.0) return 1.0;
-  double f = x * 64.0;
-  int i = (int)f;
-  if (i >= 1024) return 0.0;
-  double t = f - (double)i;
-  return (double)SHADE_EXP[i] + ((double)SHADE_EXP[i + 1] - (double)SHADE_EXP[i]) * t;
+static inline double cos_tbl(double angle) {
+  // Add one turn so the small negative angles near count zero truncate down.
+  double pos = 1024 + angle * (512 / 3.14159265358979323846);
+  int i = (int)pos & 1023;
+  return mix_wave(cosine[i], cosine[i+1], pos - __builtin_floor(pos));
 }
 
 EXPORT void build_newton_table(
@@ -443,51 +439,41 @@ static inline void shade_pixel_bl(
     *(uint32_t*)dst = pack_rgba_f64(base, base + 3.0, base + 10.0);
     return;
   }
-  double c_pos = count > 0.0 ? count : 0.0;
-  double c_cl = count > 0.01 ? count : 0.01;
-  double root = k_sqrt(c_cl);
-  double angle = 2.82 * root - 0.18;
+  double root = k_sqrt(count > .01 ? count : .01), angle = 2.82*root - .18;
+  double pos = count * 512;
+  int i = (int)pos & 1023;
+  double t = pos - __builtin_floor(pos);
+  double ripple = mix_wave(fast_wave[i].first, fast_wave[i+1].first, t);
+  double line = mix_wave(fast_wave[i].second, fast_wave[i+1].second, t);
 
-  double u = c_pos - 2.0 * __builtin_floor(c_pos * 0.5);
-  double fu = u * 512.0;
-  int fi = (int)fu;
-  if (fi < 0) fi = 0;
-  else if (fi >= 1024) fi = 1023;
-  double ft = fu - (double)fi;
-  double w_cos2pi = (double)SHADE_FAST_COS[fi] + ((double)SHADE_FAST_COS[fi + 1] - (double)SHADE_FAST_COS[fi]) * ft;
-  double w_line = (double)SHADE_FAST_LINE[fi] + ((double)SHADE_FAST_LINE[fi + 1] - (double)SHADE_FAST_LINE[fi]) * ft;
+  pos = __builtin_wasm_min_f64(slope*64, 1023.);
+  i = (int)pos; t = pos - i;
+  double sharp = mix_wave(fade[i].sharp, fade[i+1].sharp, t);
+  double fast = mix_wave(fade[i].fast, fade[i+1].fast, t);
+  double density = mix_wave(fade[i].density, fade[i+1].density, t);
+  pos = __builtin_wasm_min_f64(slope*128/root, 1023.);
+  i = (int)pos; t = pos - i;
+  double slow = mix_wave(slow_fade[i].first, slow_fade[i+1].first, t);
+  double slow28 = mix_wave(slow_fade[i].second, slow_fade[i+1].second, t);
 
-  double f_slow, f_slow28, f_2pi, sharp, f_dens;
-  if (slope <= 0.0) {
-    f_slow = f_slow28 = f_2pi = sharp = f_dens = 1.0;
-  } else {
-    double s2 = 0.175 * slope * slope;
-    double slow2 = 1.9881 / c_cl;
-    f_slow = exp_neg_tbl(s2 * slow2);
-    f_slow28 = exp_neg_tbl(s2 * (7.84 * slow2));
-    f_2pi = exp_neg_tbl(s2 * 39.47841760435743);
-    sharp = exp_neg_tbl(s2 * 9.869604401089358);
-    f_dens = exp_neg_tbl(s2 * 0.3025);
-  }
-  double value = 0.4
-    + 0.34 * cos_tbl(angle) * f_slow
-    + 0.17 * cos_tbl(2.8 * angle) * f_slow28
-    + w_cos2pi * f_2pi
-    + w_line * sharp + 0.0343735 * (1.0 - sharp);
-  if (value < 0.0) value = 0.0;
-  else if (value > 1.0) value = 1.0;
-  value *= 4.0;
-  double level = (1.0 - exp_neg_tbl(0.135 * c_pos)) * (1.0 - 0.75 * (1.0 - f_dens));
+  double value = .4343735 + .34*cos_tbl(angle)*slow + .17*cos_tbl(2.8*angle)*slow28
+    + ripple*fast + (line-.0343735)*sharp;
+  value = 4 * __builtin_wasm_max_f64(0, __builtin_wasm_min_f64(1, value));
+  pos = __builtin_wasm_min_f64(count*8, 1023.);
+  i = (int)pos;
+  double level = mix_wave(brightness[i], brightness[i+1], pos-i) * (.25 + .75*density);
   int k = (int)value;
   if (k > 3) k = 3;
-  double t = value - (double)k;
+  t = value - (double)k;
   const float* p0 = pal + (k << 2);
   const float* p1 = p0 + 4;
-  *(uint32_t*)dst = pack_rgba_f64(
-    base + ((double)p0[0] + ((double)p1[0] - (double)p0[0]) * t) * level,
-    base + 3.0 + ((double)p0[1] + ((double)p1[1] - (double)p0[1]) * t) * level,
-    base + 10.0 + ((double)p0[2] + ((double)p1[2] - (double)p0[2]) * t) * level
-  );
+  v128_t lo = wasm_v128_load(p0), hi = wasm_v128_load(p1);
+  v128_t ink = wasm_f32x4_add(lo, wasm_f32x4_mul(wasm_f32x4_sub(hi, lo), wasm_f32x4_splat(t)));
+  v128_t ground = wasm_f32x4_add(wasm_f32x4_splat(base), wasm_f32x4_const(0,3,10,256));
+  v128_t rgb = wasm_f32x4_add(ground, wasm_f32x4_mul(ink, wasm_f32x4_splat(level)));
+  v128_t rounded = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(rgb));
+  v128_t short_rgb = wasm_i16x8_narrow_i32x4(rounded,rounded);
+  wasm_v128_store32_lane(dst, wasm_u8x16_narrow_i16x8(short_rgb,short_rgb), 0);
 }
 
 static inline double slope_step(double c, double nb) {
@@ -954,6 +940,18 @@ static __attribute__((noinline)) double retry_count(int kind, double dx, double 
     for (int i = 0; i < 13; i++) low |= px[i];
     // Real c in [-2,1/4] stays real and bounded for all three maps.
     int64_t whole = (int64_t)(((uint64_t)px[15] << 32) | px[14]);
+    if (!imag && whole == -3) {
+      // Just outside the real tip use the exact local reference c = -2.
+      // For c = -2-t, z2 = 2 + 3t + t² and subsequent deltas grow
+      // monotonically. Subtract the tip on the fixed grid before rounding.
+      px[14] += 2;
+      double t = -fp512_to_double(px), d = t * (3+t);
+      for (int i = 2; i <= end; i++) {
+        if (d >= 14) return k_smooth(i, (2+d)*(2+d));
+        d = d*(4+d) - t;
+      }
+      return -2;
+    }
     if (!imag && whole >= -2 && (whole < 0 || (whole == 0 &&
         (px[13] < 0x40000000u || (px[13] == 0x40000000u && !low))))) return -1;
   }
