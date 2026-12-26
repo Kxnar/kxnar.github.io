@@ -46,7 +46,7 @@ function fieldPlan(kind){
       zero=zero||orbit(0n,0n,...c);
     }
     plan.ref=ref;plan.zero=zero;
-    snapshots=[];state=null;seen=0;
+    snapshots=[];state=null;seen=here=0;builtVersion=-1;
   }
 
   // The prefix. a[k] is the coefficient of (offset/R)^k at iteration n, for k from 1 to TERMS.
@@ -112,7 +112,7 @@ function fieldPlan(kind){
     ref.grow(s.n+2);
     // Extend while the following state would still be usable.
     let good=s,mark=snapshots.length?snapshots[snapshots.length-1].n:s.n;
-    if(usable(s))for(;;){
+    if(usable(s))while(good.n<MAX_LIMIT){
       if(good.n+2>=ref.last){
         ref.grow(ref.last+256);
         if(good.n+2>=ref.last)break;
@@ -120,7 +120,14 @@ function fieldPlan(kind){
       const t={n:good.n,R,a:good.a.slice()};
       step(t);
       if(!usable(t))break;
-      if(t.n>=mark+48){snapshots.push({n:t.n,R,a:t.a.slice()});mark=t.n}
+      if(t.n>=mark+48){
+        // An attracting cycle can keep the entire view inside the prefix forever.
+        // Stop extending it once both the reference and the series repeat.
+        const prev=snapshots.at(-1);
+        if(prev&&prev.R===R&&ref.re[mark]===ref.re[t.n]&&ref.im[mark]===ref.im[t.n]&&
+           t.a.every((v,k)=>v===prev.a[k]))break;
+        snapshots.push({n:t.n,R,a:t.a.slice()});mark=t.n;
+      }
       good=t;
     }
     state=good;
@@ -871,7 +878,7 @@ KX.fieldGPU=(()=>{
         const re=Math.floor(Math.log2(R)),{limit}=survey;
         let peak=0;
         for(const v of s.a)peak=Math.max(peak,Math.abs(v));
-        const e=Math.floor(Math.log2(peak));
+        const e=peak?Math.floor(Math.log2(peak)):0;
         data[2]=limit;data[3]=span<1e-25?1:0;
         data[4]=step/R;data[5]=ox/R;data[6]=oy/R;
         data[12]=R/2**re;data[13]=re;data[14]=e;data[15]=s.n;
