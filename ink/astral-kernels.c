@@ -692,12 +692,12 @@ static inline void u480_sqr(const uint32_t a[15], uint32_t out[30]) {
   uint64_t carry = 0;
   for (int i = 0; i < 30; i++) {
     uint64_t v = (acc[i] << 1) + carry;
-    if ((i & 1) == 0) {
-      uint64_t ai = a[i >> 1];
-      v += ai * ai;
-    }
+    // A full diagonal square plus the doubled cross term can need 65 bits.
+    uint64_t ai = (i & 1) ? 0 : a[i >> 1];
+    uint64_t square = ai * ai;
+    v += (uint32_t)square;
     out[i] = (uint32_t)v;
-    carry = v >> 32;
+    carry = (square >> 32) + (v >> 32);
   }
 }
 
