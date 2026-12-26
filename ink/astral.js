@@ -2035,6 +2035,12 @@ KX.astral=(()=>{
   }
   function scheduleCPU(preview,req,final=false){
     const job=makeCPUJob(preview,req);
+    // During zoom-in, showCache already projects the sharp frame. Don't
+    // dispatch a thumbnail it will reject in favour of that same image.
+    if(preview&&moving&&!panning&&zoomRate<0&&job.span===view.span){
+      const best=bestCovering();
+      if(best&&!best.job.preview&&best.score<.92*job.span/Math.min(job.w,job.h))return;
+    }
     const mid=!preview&&!final&&worker?makeProgressiveJob(job):null;
     if(mid)dispatch(mid,{preview:false,request:req,final:true});
     else dispatch(job);
