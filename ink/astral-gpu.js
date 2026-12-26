@@ -8,7 +8,7 @@
 //           It continues from frame to frame while zooming in and steps back through snapshots on the way out
 //   table   linear maps over 4, 8, 16... iterations, each with the largest difference it is valid for
 function fieldPlan(kind){
-  const BITS=448n,S=2**448,TERMS=12,HUGE=2**96;
+  const BITS=448n,S=2**448,TERMS=12,HUGE=2**96,MAX_LIMIT=50000;
   const mandel=kind>=2,fold=kind>=3;
   const J=kind===0?[-.8,.156]:[-.4,.6];
   // The skipped quadratic term, relative to the linear one. A pixel is about 1e-3 of the view.
@@ -184,7 +184,7 @@ function fieldPlan(kind){
   // settles on a cycle, or -2 when neither happened by the limit. trace.steps counts the work.
   function trace(s,ox,oy,limit){
     const {a,n:start,R}=s,tx=ox/R,ty=oy/R;
-    let x=0,y=0,m=start,n=start,o=ref,steps=0;
+    let x=0,y=0,m=start,n=start,o=ref,re=o.re,im=o.im,last=o.last,steps=0;
     if(fold){x=a[0]*tx+a[1]*ty;y=a[2]*tx+a[3]*ty}
     else for(let k=TERMS-1;k>=0;k--){
       const u=x+a[2*k],v=y+a[2*k+1];
@@ -192,69 +192,72 @@ function fieldPlan(kind){
     }
     const cx=mandel?ox:0,cy=mandel?oy:0;
     let sx=9,sy=9,mark=8,turns=0,zx=9,zy=9,wx=0,wy=0,look=start+256;
-    const done=v=>{trace.steps=steps;trace.m=m;return v};
     for(;;){
-      if(m>0&&o===zero){
-        // Take the longest skip allowed here, until none is.
-        for(let level=top;level>=2&&n<limit;){
-          const k=m-1;
-          if(k&((1<<level)-1)||k+(1<<level)>=o.last){level--;continue}
-          const e=slot(level,k>>level);
-          if(!(x*x+y*y<table[e+8]**2)){level--;continue}
-          const p=table[e]*x+table[e+1]*y+table[e+4]*cx+table[e+5]*cy;
-          y=table[e+2]*x+table[e+3]*y+table[e+6]*cx+table[e+7]*cy;x=p;
-          m+=1<<level;n+=1<<level;steps+=2;
-        }
+      if(n>=limit){trace.steps=steps;return -2}
+      // The shader restarts at the end of an orbit that has not escaped. That is only right once the
+      // pixel has left it, so make sure the orbit is long enough for the probes.
+      if(m===last&&!o.escaped&&x*x+y*y<1e-4&&last<MAX_LIMIT){
+        o.grow(Math.min(MAX_LIMIT,last*2));
+        re=o.re;im=o.im;last=o.last;
       }
-      for(let first=m===0;;first=false){
-        if(n>=limit)return done(-2);
-        let px,py;
-        // The shader restarts at the end of an orbit that has not escaped. That is only right once the
-        // pixel has left it, so make sure the orbit is long enough for the probes.
-        if(m===o.last&&!o.escaped&&x*x+y*y<1e-4)o.grow(Math.min(MAX_LIMIT,o.last*2));
-        if(m===o.last){px=o.re[m]+x;py=o.im[m]+y}
+      if(m<last){
+        const u=re[m],v=im[m],q=2*(u*y+v*x+x*y);
+        const t=(2*u+x)*x-(2*v+y)*y+cx;
+        if(kind<3)y=q+cy;
+        else if(kind===4)y=cy-q;
         else{
-          const u=o.re[m],v=o.im[m],p=2*u*v;
-          const t=(2*u+x)*x-(2*v+y)*y+cx,d=2*(u*y+v*x+x*y);
-          y=(kind===4?-d:kind===3?(p>=0?(p+d>=0?d:-2*p-d):(p+d<=0?-d:2*p+d)):d)+cy;x=t;
-          m++;n++;steps++;
-          px=o.re[m]+x;py=o.im[m]+y;
+          const p=2*u*v,w=p<0?-q:q;
+          y=Math.max(w,-2*Math.abs(p)-w)+cy;
         }
-        const r=px*px+py*py;
-        if(r>=256)return done(n+1-Math.log2(.5*Math.log(r)));
-        if(r<=x*x+y*y||m===o.last){
-          x=px;y=py;m=0;o=zero;
-          if((x-sx)**2+(y-sy)**2<=2**-40*(x*x+y*y))return done(-1);
-          if(++turns===mark){sx=x;sy=y;mark*=2}
-          break;
+        x=t;m++;n++;steps++;
+      }
+      const u=re[m],v=im[m],px=u+x,py=v+y,r=px*px+py*py;
+      if(r>=256){trace.steps=steps;return n+1-Math.log2(.5*Math.log(r))}
+      if(r<=x*x+y*y||m===last){
+        if(m===last&&!o.escaped&&x*x+y*y<1e-4&&last<MAX_LIMIT)continue;
+        x=px;y=py;m=0;
+        if(o!==zero){o=zero;re=o.re;im=o.im;last=o.last}
+        if((x-sx)*(x-sx)+(y-sy)*(y-sy)<=2**-40*r){trace.steps=steps;return -1}
+        if(++turns===mark){sx=x;sy=y;mark*=2}
+        if(r<1e-9&&top>1){
+          // Take the first step, then the longest skips allowed.
+          const t=x*x-y*y+cx,q=2*x*y;
+          y=(kind===4?-q:kind===3?Math.abs(q):q)+cy;x=t;
+          m=1;n++;steps++;
+          for(let level=top;level>=2&&n<limit;){
+            const k=m-1,e=slot(level,k>>level);
+            if(k&((1<<level)-1)||k+(1<<level)>=last||!(Math.sqrt(x*x+y*y)<table[e+8])){level--;continue}
+            const p=table[e]*x+table[e+1]*y+table[e+4]*cx+table[e+5]*cy;
+            y=table[e+2]*x+table[e+3]*y+table[e+6]*cx+table[e+7]*cy;x=p;
+            m+=1<<level;n+=1<<level;steps+=2;
+          }
         }
-        if(!(n&63)&&n>=start+256){
-          const u=px-x,v=py-y;
-          if((u-zx)**2+(v-zy)**2<2**-40&&(x-wx)**2+(y-wy)**2<2**-40*(x*x+y*y))return done(-1);
-          if(n>=look){zx=u;zy=v;wx=x;wy=y;look=n+n-start}
-        }
-        if(first)break;
+      }else if((n&63)===0&&n>=start+256){
+        if((u-zx)**2+(v-zy)**2<2**-40&&(x-wx)**2+(y-wy)**2<2**-40*(x*x+y*y)){trace.steps=steps;return -1}
+        if(n>=look){zx=u;zy=v;wx=x;wy=y;look=n+n-start}
       }
     }
   }
 
   // The iteration limit follows a 32x18 grid of escape counts, as set out in experiments/shade-reference.cjs.
-  // While the view moves only a few probes are renewed per frame. They also tell how much work a pixel is.
-  const GRID=576,MAX_LIMIT=50000,probes=new Float64Array(GRID),costs=new Float64Array(GRID);
-  let seen=0,cursor=0,limit=0,zoomed=0;
+  // A probe costs up to a tenth of a millisecond, so each call renews only as many as fit in the budget.
+  // While the view moves the grid is a mixture of recent views, and may raise the limit but not lower it.
+  const GRID=576,probes=new Float64Array(GRID),costs=new Float64Array(GRID);
+  let seen=0,cursor=0,limit=0,here=0,atX,atY,atStep=0;
   function survey(s,w,h,step,ox,oy,budget){
-    if(!(step<zoomed*4&&step>zoomed/4))seen=0;
-    zoomed=step;
+    if(!(step<atStep*4&&step>atStep/4))seen=0;
+    if(step!==atStep||ox!==atX||oy!==atY)here=0;
+    atStep=step;atX=ox;atY=oy;
     if(!seen){probes.fill(NaN);limit=0}
     const cap=Math.min(MAX_LIMIT,Math.max(s.n+4096,limit*4)),t=performance.now(),least=seen?0:64;
     let done=0;
-    for(;done<GRID;done++){
-      if(done>=least&&!(done&7)&&performance.now()-t>budget)break;
+    for(;here+done<GRID;done++){
+      if(done>=least&&!(done&3)&&performance.now()-t>budget)break;
       cursor=(cursor+187)%GRID;
       const x=((cursor%32+.5)/32-.5)*w*step+ox,y=(((cursor>>5)+.5)/18-.5)*h*step+oy;
       probes[cursor]=trace(s,x,y,cap);costs[cursor]=trace.steps;
     }
-    seen=Math.min(GRID,seen+done);
+    seen=Math.min(GRID,seen+done);here+=done;
     let work=0,known=0;
     const escaped=[];
     for(let i=0;i<GRID;i++)if(probes[i]===probes[i]){
@@ -264,8 +267,8 @@ function fieldPlan(kind){
     escaped.sort((a,b)=>a-b);
     const want=Math.max(200,4*(escaped[Math.floor(.99*escaped.length)]||0));
     const next=Math.min(MAX_LIMIT,Math.ceil(2**(Math.ceil(2*Math.log2(want))/2)));
-    if(!(limit>=next&&limit<=2*next))limit=next;
-    return {limit,work:work/known};
+    if(next>limit||here===GRID&&2*next<limit)limit=next;
+    return {limit,work:work/known,complete:here===GRID};
   }
   const plan={kind,mandel,fold,TERMS,anchor,prefix,skips,trace,slot,survey,
     get fx(){return fx},get fy(){return fy},get table(){return table},get tableVersion(){return tableVersion},get cap(){return cap},get top(){return top}};
@@ -277,7 +280,7 @@ function fieldPlan(kind){
 window.KX = window.KX || {};
 KX.fieldGPU=(()=>{
   const ids=['dendrite','julia','mandelbrot','burning-ship','tricorn','newton'];
-  const NEWTON=5,ROW=1024,SLOTS=17;
+  const NEWTON=5,ROW=1024,SLOTS=17,ROUND=32;
   const canvas=()=>document.createElement('canvas');
   let backend,starting=false,attempt=0,waiters=[],startPromise;
 
@@ -335,11 +338,12 @@ KX.fieldGPU=(()=>{
       fn advx(Z:vec4f,d:vec2f,e:i32)->vec2f{return mul(2.0*Z.zw+d*p2(e+100),d)*vec2f(1.0,-1.0);}`,
     'burning-ship':`
       fn adv(Z:vec2f,d:vec2f)->vec2f{
+        // |p+q|-|p|, written so that a small q survives.
         var r:vec2f=mul(2.0*Z+d,d);
         var p:f32=2.0*Z.x*Z.y;
-        if(p>=0.0){if(p+r.y<0.0){r.y=-2.0*p-r.y;}}
-        else{if(p+r.y<=0.0){r.y=-r.y;}else{r.y=2.0*p+r.y;}}
-        return r;
+        var q:f32=r.y;
+        if(p<0.0){q=-q;}
+        return vec2f(r.x,max(q,-2.0*abs(p)-q));
       }
       fn advx(Z:vec4f,d:vec2f,e:i32)->vec2f{
         var h:vec2f=d*p2(e+100);
@@ -377,103 +381,138 @@ KX.fieldGPU=(()=>{
       var cap:i32=i32(u[5].y);
       return i32(u[5].x)+3*((cap>>1u)-(cap>>u32(level-1))+(k>>u32(level)));
     }
-    // Smooth escape count of the pixel at t in two parts, to keep its fraction exact. -9 when it does not escape.
-    fn count(t:vec2f)->vec2f{
-      var limit:i32=i32(u[0].z);
-      var n:i32=i32(u[3].w);var m:i32=n;
-      var last:i32=i32(u[4].x);var base:i32=i32(u[4].y);
-      var home:bool=u[5].w>0.0;
-      var top:i32=i32(u[5].z);
-      var e:i32=i32(u[3].z);var ce:i32=i32(u[3].y);
-      ${fold?'var d:vec2f=mat(u[11],t);':'var d:vec2f=vec2f(0.0);'+
+    // One pixel on its way. Its difference from the orbit at index i is d, or d*2^e while far is set.
+    var<private> d:vec2f;var<private> e:i32;var<private> far:bool;
+    var<private> cm:vec2f;var<private> dc:vec2f;
+    // i counts within the current orbit up to end. The iteration is i+off.
+    var<private> i:i32;var<private> off:i32;var<private> end:i32;var<private> home:bool;
+    // Set after restarting next to the critical orbit, where the skip table applies.
+    var<private> near:bool;
+    // Cycle tests: a restart against later ones, and one step against every later round.
+    var<private> kept:vec2f;var<private> keptE:i32;var<private> turn:i32;var<private> mark:i32;
+    var<private> seenZ:vec2f;var<private> seenD:vec2f;var<private> look:i32;
+    // The smooth escape count in two parts, to keep its fraction exact. -9 when the pixel does not escape.
+    var<private> result:vec2f;
+
+    fn begin(t:vec2f)->bool{
+      e=i32(u[3].z);
+      ${fold?'d=mat(u[11],t);':'d=vec2f(0.0);'+
         Array.from({length:12},(_,i)=>11-i).map(k=>`d=mul(d+u[${11+(k>>1)}].${k%2?'zw':'xy'},t);`).join('')}
-      ${mandel?'var cm:vec2f=t*u[3].x;var dc:vec2f=cm*p2(ce);':'var cm:vec2f=vec2f(0.0);'}
-      var far:bool=u[0].w>0.0&&e< -40;
+      cm=${mandel?'t*u[3].x':'vec2f(0.0)'};dc=cm*p2(i32(u[3].y));
+      far=u[0].w>0.0&&e< -40;
       if(!far){d*=p2(e);}
-      var L:i32;var i:i32;var k:i32;var Z:vec4f;var z:vec2f;var r:f32;var s:vec3f;
-      // Cycle tests: the state at one restart against later ones, and at one step against every 64th.
-      var kept:vec2f=vec2f(9.0);var keptE:i32=0;var turn:i32=0;var mark:i32=8;
-      var seenZ:vec2f=vec2f(9.0);var seenD:vec2f=vec2f(9.0);
-      var start:i32=n;var look:i32=n+256;
-      for(;;){
-        // Differences below the float32 range carry their own exponent until they have grown.
-        for(;far;){
+      i=i32(u[4].y)+i32(u[3].w);off=-i32(u[4].y);end=i32(u[4].y)+i32(u[4].x);
+      home=u[5].w>0.0;near=false;
+      kept=vec2f(9.0);keptE=0;turn=0;mark=8;
+      seenZ=vec2f(9.0);seenD=vec2f(9.0);look=i+off+128;
+      result=vec2f(-9.0,0.0);
+      return true;
+    }
+    // Continue on the critical orbit from its start.
+    fn restart()->bool{
+      off+=i-i32(u[4].w);i=i32(u[4].w);end=i+i32(u[4].z);home=true;
+      return true;
+    }
+    // Differences below the float32 range carry their own exponent until they have grown.
+    fn creep(){
+      var ce:i32=i32(u[3].y);
+      var limit:i32=i32(u[0].z);
+      for(var step:i32=0;step<64;step++){
+        var k:i32=ex(d);
+        d*=p2(-k);e+=k;
+        if(e> -40){d*=p2(e);far=false;return;}
+        if(i+off>=limit){return;}
+        var L:i32=1;
+        if(home&&i>0){
+          for(L=i32(u[5].z);L>1;L--){
+            if(((i-1)&((1<<u32(L))-1))==0&&i-1+(1<<u32(L))<end&&p2(e+2)<at(slot(L,i-1)+2).x){break;}
+          }
+        }
+        var s:vec3f;
+        if(L>1){
+          k=slot(L,i-1);
+          s=sum(mat(at(k),d),e,mat(at(k+1),cm),ce);
+          i+=1<<u32(L);
+        }else{
+          s=sum(advx(at(i),d,e),e-100,cm,ce);
+          i++;
+        }
+        d=s.xy;e=i32(s.z);
+        var Z:vec4f=at(i);
+        var h:vec2f=d*p2(e+100);
+        var z:vec2f=Z.zw+h;
+        if(i==end||max(abs(z.x),abs(z.y))<=max(abs(h.x),abs(h.y))){
+          var r:f32=dot(Z.xy,Z.xy);
+          if(r>=256.0){result=vec2f(f32(i+off),1.0-log2(0.5*log(r)));return;}
+          if(Z.z!=0.0||Z.w!=0.0){d=z;e=-100;}
+          restart();
           k=ex(d);d*=p2(-k);e+=k;
-          if(e> -40){d*=p2(e);far=false;break;}
-          if(n>=limit){return vec2f(-9.0,0.0);}
-          L=1;
-          if(home&&m>0){
-            k=m-1;
-            for(L=top;L>1;L--){
-              if((k&((1<<u32(L))-1))==0&&k+(1<<u32(L))<last&&p2(e+2)<at(slot(L,k)+2).x){break;}
-            }
-          }
-          if(L>1){
-            i=slot(L,k);
-            s=sum(mat(at(i),d),e,mat(at(i+1),cm),ce);
-            n+=1<<u32(L);m+=1<<u32(L);
-          }else{
-            s=sum(advx(at(base+m),d,e),e-100,cm,ce);
-            n++;m++;
-          }
-          d=s.xy;e=i32(s.z);
-          Z=at(base+m);
-          s=vec3f(d*p2(e+100),0.0);
-          z=Z.zw+s.xy;
-          if(m==last||max(abs(z.x),abs(z.y))<=max(abs(s.x),abs(s.y))){
-            r=dot(Z.xy,Z.xy);
-            if(r>=256.0){return vec2f(f32(n),1.0-log2(0.5*log(r)));}
-            if(Z.z!=0.0||Z.w!=0.0){d=z;e=-100;}
-            m=0;base=i32(u[4].w);last=i32(u[4].z);home=true;
-            k=ex(d);d*=p2(-k);e+=k;
-            s=vec3f(d-kept,0.0);
-            if(e==keptE&&dot(s.xy,s.xy)<1e-12){return vec2f(-9.0,0.0);}
-            turn++;
-            if(turn==mark){kept=d;keptE=e;mark*=2;}
-          }
-        }
-        // Just restarted next to the critical orbit: jump along it while the linear maps hold.
-        if(m==0&&home&&top>1&&dot(d,d)<1e-9){
-          d=adv(vec2f(0.0),d)${mandel?'+dc':''};n++;m=1;
-          for(L=top;L>1;){
-            k=m-1;
-            if((k&((1<<u32(L))-1))!=0||k+(1<<u32(L))>=last){L--;continue;}
-            i=slot(L,k);
-            if(length(d)<at(i+2).x){
-              d=mat(at(i),d)${mandel?'+mat(at(i+1),dc)':''};
-              n+=1<<u32(L);m+=1<<u32(L);
-            }else{L--;}
-          }
-        }
-        Z=at(base+m);
-        for(;;){
-          if(n>=limit){return vec2f(-9.0,0.0);}
-          d=adv(Z.xy,d)${mandel?'+dc':''};
-          n++;m++;
-          Z=at(base+m);z=Z.xy+d;
-          r=dot(z,z);
-          if(r>=256.0){return vec2f(f32(n),1.0-log2(0.5*log(r)));}
-          if(r<=dot(d,d)||m>=last){
-            d=z;m=0;base=i32(u[4].w);last=i32(u[4].z);home=true;
-            k=ex(d);s=vec3f(d*p2(-k)-kept,0.0);
-            if(k==keptE&&dot(s.xy,s.xy)<1e-12){return vec2f(-9.0,0.0);}
-            turn++;
-            if(turn==mark){kept=d*p2(-k);keptE=k;mark*=2;}
-            if(u[0].w>0.0&&k< -40){far=true;e=0;}
-            break;
-          }
-          if((n&63)==0&&n-start>=256){
-            seenZ-=Z.xy;seenD-=d;
-            if(dot(seenZ,seenZ)<1e-12&&dot(seenD,seenD)<1e-12*dot(d,d)){return vec2f(-9.0,0.0);}
-            seenZ+=Z.xy;seenD+=d;
-            if(n>=look){seenZ=Z.xy;seenD=d;look=n+n-start;}
-          }
+          h=d-kept;
+          if(e==keptE&&dot(h,h)<1e-12){off=limit;return;}
+          turn++;
+          if(turn==mark){kept=d;keptE=e;mark*=2;}
         }
       }
     }
+    // Take the longest skips allowed from the start of the critical orbit, after the first step.
+    fn leap(){
+      d=adv(vec2f(0.0),d)+dc;i++;
+      for(var L:i32=i32(u[5].z);L>1;){
+        var k:i32=i-1;
+        if((k&((1<<u32(L))-1))==0&&k+(1<<u32(L))<end){
+          k=slot(L,k);
+          if(length(d)<at(k+2).x){
+            d=mat(at(k),d)+mat(at(k+1),dc);
+            i+=1<<u32(L);
+            continue;
+          }
+        }
+        L--;
+      }
+    }
+    // Up to a round of steps. False once the result is known.
+    fn advance()->bool{
+      var limit:i32=i32(u[0].z);
+      if(far){creep();return result.x< -8.0&&i+off<limit;}
+      if(near){near=false;leap();}
+      var Z:vec2f=at(i).xy;
+      var r:f32=0.0;
+      for(var step:i32=0;step<${ROUND};step++){
+        d=adv(Z,d)${mandel?'+dc':''};
+        i++;
+        Z=at(i).xy;
+        var z:vec2f=Z+d;
+        r=dot(z,z);
+        if(r>=256.0){break;}
+        if(r<=dot(d,d)||i>=end){
+          d=z;Z=vec2f(0.0);
+          restart();
+          if(r<1e-9){break;}
+        }
+      }
+      if(i+off>=limit){return false;}
+      if(r>=256.0){result=vec2f(f32(i+off),1.0-log2(0.5*log(r)));return false;}
+      if(r<1e-9&&home&&i==i32(u[4].w)){
+        var k:i32=ex(d);
+        var h:vec2f=d*p2(-k)-kept;
+        if(k==keptE&&dot(h,h)<1e-12){return false;}
+        turn++;
+        if(turn==mark){kept=d*p2(-k);keptE=k;mark*=2;}
+        if(u[0].w>0.0&&k< -40){far=true;e=0;}else{near=u[5].z>1.0;}
+        return true;
+      }
+      seenZ-=Z;seenD-=d;
+      if(dot(seenZ,seenZ)<1e-12&&dot(seenD,seenD)<1e-12*dot(d,d)){return false;}
+      seenZ+=Z;seenD+=d;
+      if(i+off>=look){seenZ=Z;seenD=d;look+=look-i32(u[3].w);}
+      return true;
+    }
+    // Where a pixel lies in the variable of the series.
+    fn place(pixel:vec2f)->vec2f{return (pixel-u[0].xy*0.5)*u[1].x+u[1].yz;}
     fn field(pixel:vec2f)->vec2f{
-      var t:vec2f=(pixel-u[0].xy*0.5)*u[1].x+u[1].yz;
-      return count(t);
+      begin(place(pixel));
+      for(;advance();){}
+      return result;
     }
   `;
   // Second pass: colour from the count and its change per pixel. The rules are in experiments/shade-reference.cjs.
@@ -503,16 +542,44 @@ KX.fieldGPU=(()=>{
       var sharp:f32=fade(slope,3.14159265);
       var value:f32=0.4+0.34*cos(angle)*fade(slope,slow)+0.17*cos(2.8*angle)*fade(slope,2.8*slow)
         +0.085*cos(2.0*phase)*fade(slope,6.2831853)+0.23*(line*sharp+0.14945*(1.0-sharp));
-      return paint(pixel,value,(1.0-exp(-0.135*n))*(1.0-0.75*(1.0-fade(slope,0.55))),vec3f(1.0));
+      return paint(pixel,value,(1.0-exp(-0.135*n))*(1.0-0.75*(1.0-fade(slope*u[6].w,0.55))),vec3f(1.0));
+    }
+  `;
+  // Pixels of one neighbourhood can need very different numbers of steps. In a compute pass every lane that
+  // has finished takes the next pixel, in blocks of 8x8, instead of waiting for the others.
+  const queue=`
+    @group(0) @binding(2) var<storage,read_write> taken:atomic<u32>;
+    @group(0) @binding(3) var counts:texture_storage_2d<rg32float,write>;
+    @compute @workgroup_size(64) fn compute(){
+      let wide=(u32(u[0].x)+7u)/8u;
+      let total=u32(u[2].w);
+      let size=vec2u(u[0].xy);
+      var pixel=vec2u(0u);
+      var busy=false;
+      loop{
+        if(!busy){
+          let k=atomicAdd(&taken,1u);
+          if(k>=total){break;}
+          let block=k>>6u;
+          pixel=vec2u((block%wide)*8u+(k&7u),u32(u[1].w)+(block/wide)*8u+((k>>3u)&7u));
+          if(any(pixel>=size)){continue;}
+          begin(place(vec2f(pixel)));
+          busy=true;
+        }
+        if(!advance()){
+          textureStore(counts,pixel,vec4f(result,0.0,1.0));
+          busy=false;
+        }
+      }
     }
   `;
   const body=id=>shared+(id==='newton'?newton:id==='shade'?shading:escape(id,id==='burning-ship'||id==='tricorn',id!=='julia'&&id!=='dendrite'));
   // Both Julia sets share a program.
   const programId=id=>id==='dendrite'?'julia':id;
   const glsl=text=>text
-    .replace(/fn (\w+)\(([^)]*)\)->(\w+)\{/g,(_,name,args,type)=>
+    .replace(/fn (\w+)\(([^)]*)\)(?:->(\w+))?\{/g,(_,name,args,type='void')=>
       `${type} ${name}(${args.replace(/(\w+):(\w+)/g,'$2 $1')}){`)
-    .replace(/var (\w+):(\w+)/g,'$2 $1')
+    .replace(/var(?:<private>)? (\w+):(\w+)/g,'$2 $1')
     .replaceAll('bitcast<f32>','intBitsToFloat').replaceAll('bitcast<i32>','floatBitsToInt')
     .replace(/\bvec(\d)f\b/g,'vec$1').replace(/\bi32\b/g,'int').replace(/\bu32\b/g,'uint').replace(/\bf32\b/g,'float');
 
@@ -533,6 +600,12 @@ KX.fieldGPU=(()=>{
       {binding:0,visibility:GPUShaderStage.FRAGMENT,buffer:{}},
       {binding:1,visibility:GPUShaderStage.FRAGMENT,buffer:{type:'read-only-storage'}}
     ]});
+    const countLayout=device.createBindGroupLayout({entries:[
+      {binding:0,visibility:GPUShaderStage.COMPUTE,buffer:{}},
+      {binding:1,visibility:GPUShaderStage.COMPUTE,buffer:{type:'read-only-storage'}},
+      {binding:2,visibility:GPUShaderStage.COMPUTE,buffer:{type:'storage'}},
+      {binding:3,visibility:GPUShaderStage.COMPUTE,storageTexture:{format:'rg32float'}}
+    ]});
     const shadeLayout=device.createBindGroupLayout({entries:[
       {binding:0,visibility:GPUShaderStage.FRAGMENT,buffer:{}},
       {binding:1,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'unfilterable-float'}}
@@ -548,32 +621,38 @@ KX.fieldGPU=(()=>{
           `@group(0) @binding(1) var<storage,read> data:array<vec4f>;
           fn at(i:i32)->vec4f{return data[i];}`}
           ${body(id)}
+          ${direct?'':queue}
           @vertex fn vertex(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
             return vec4f(f32((i<<1u)&2u)*2.0-1.0,f32(i&2u)*2.0-1.0,0.0,1.0);
           }
-          @fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
-            return vec4f(field(floor(pos.xy)),${direct?'1.0':'0.0,1.0'});
-          }`});
-        const pipeline=await device.createRenderPipelineAsync({
+          ${direct?`@fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
+            return vec4f(field(floor(pos.xy)),1.0);
+          }`:''}`});
+        const pipeline=await(direct?device.createRenderPipelineAsync({
           layout:device.createPipelineLayout({bindGroupLayouts:[id==='shade'?shadeLayout:layout]}),
           vertex:{module,entryPoint:'vertex'},
-          fragment:{module,entryPoint:'fragment',targets:[{format:direct?format:'rg32float'}]}
-        });
+          fragment:{module,entryPoint:'fragment',targets:[{format}]}
+        }):device.createComputePipelineAsync({
+          layout:device.createPipelineLayout({bindGroupLayouts:[countLayout]}),
+          compute:{module,entryPoint:'compute'}
+        }));
         pipelines[id].ready=pipeline;
       })());
     }
-    let storage,group,counts,shadeGroup;
+    // The next pixel nobody has taken yet.
+    const taken=device.createBuffer({size:4,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+    let storage,group,counts,shadeGroup,countGroup;
     function reserve(size){
       storage?.destroy();
       storage=device.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
       group=device.createBindGroup({layout,entries:[{binding:0,resource:{buffer:uniform}},{binding:1,resource:{buffer:storage}}]});
+      countGroup=null;
     }
     reserve(16*ROW);
     device.lost.then(()=>fail(target));
     device.onuncapturederror=()=>fail(target);
-    function pass(encoder,id,bind,view,clear,rows){
-      const p=encoder.beginRenderPass({colorAttachments:[{view,loadOp:clear?'clear':'load',storeOp:'store'}]});
-      if(rows)p.setScissorRect(0,rows[0],target.width,rows[1]-rows[0]);
+    function pass(encoder,id,bind){
+      const p=encoder.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
       p.setPipeline(pipelines[id].ready);p.setBindGroup(0,bind);p.draw(3);p.end();
     }
     return {target,prepare,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
@@ -582,21 +661,28 @@ KX.fieldGPU=(()=>{
       // Count the given rows, and colour the whole frame when asked to.
       draw(id,data,rows,show){
         const {width,height}=target;
-        device.queue.writeBuffer(uniform,0,data);
         const encoder=device.createCommandEncoder();
-        const screen=()=>ctx.getCurrentTexture().createView();
-        if(id==='newton')pass(encoder,id,group,screen(),true);
-        else{
+        if(id!=='newton'){
           if(counts?.width!==width||counts.height!==height){
             counts?.destroy();
             counts=device.createTexture({size:[width,height],format:'rg32float',
-              usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
+              usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING});
             shadeGroup=device.createBindGroup({layout:shadeLayout,
               entries:[{binding:0,resource:{buffer:uniform}},{binding:1,resource:counts.createView()}]});
+            countGroup=null;
           }
-          pass(encoder,id,group,counts.createView(),rows[0]===0,rows);
-          if(show)pass(encoder,'shade',shadeGroup,screen(),true);
+          countGroup||=device.createBindGroup({layout:countLayout,entries:[{binding:0,resource:{buffer:uniform}},
+            {binding:1,resource:{buffer:storage}},{binding:2,resource:{buffer:taken}},{binding:3,resource:counts.createView()}]});
+          const blocks=Math.ceil(width/8)*Math.ceil((rows[1]-rows[0])/8);
+          data[7]=rows[0];data[11]=64*blocks;
+          device.queue.writeBuffer(taken,0,new Uint32Array(1));
+          const p=encoder.beginComputePass();
+          p.setPipeline(pipelines[id].ready);p.setBindGroup(0,countGroup);
+          p.dispatchWorkgroups(Math.min(512,blocks));p.end();
         }
+        device.queue.writeBuffer(uniform,0,data);
+        if(id==='newton')pass(encoder,id,group);
+        else if(show)pass(encoder,'shade',shadeGroup);
         device.queue.submit([encoder.finish()]);
       },
       finished:()=>device.queue.onSubmittedWorkDone()};
@@ -763,11 +849,11 @@ KX.fieldGPU=(()=>{
   const data=new Float32Array(4*SLOTS);
   // Work out everything one frame needs, and leave it in data and in the GPU buffers.
   // Returns the program and the mean number of steps per pixel, or nothing if this is not possible yet.
-  function setup(job,palette,thorough){
+  function setup(job,palette,budget){
     const {id,w,h,cx,cy,span}=job,kind=ids.indexOf(id),name=programId(id);
-    let work=12;
+    let work=12,complete=true;
       const step=span/Math.min(w,h);
-      data[0]=w;data[1]=h;
+      data[0]=w;data[1]=h;data[27]=1;
       data[8]=cx;data[9]=cy;data[10]=step;
       for(let i=0;i<5;i++)for(let j=0;j<3;j++)data[24+4*i+j]=palette[i][j];
       if(kind!==NEWTON){
@@ -779,8 +865,8 @@ KX.fieldGPU=(()=>{
         const R=Math.hypot(ox,oy)+reach,s=plan.prefix(R);
         plan.ref.grow(s.n+768);plan.zero.grow(1000);
         plan.skips(R);
-        const survey=plan.survey(s,w,h,step,ox,oy,thorough?1e9:.5);
-        work=survey.work;
+        const survey=plan.survey(s,w,h,step,ox,oy,budget);
+        ({work,complete}=survey);
         transfer(plan,R);
         const re=Math.floor(Math.log2(R)),{limit}=survey;
         let peak=0;
@@ -793,7 +879,7 @@ KX.fieldGPU=(()=>{
         data[20]=plan.cap;data[21]=plan.cap;data[22]=plan.top;data[23]=plan.mandel?1:0;
         for(let i=0;i<s.a.length;i++)data[44+i]=s.a[i]/2**e;
       }
-    return {name,work};
+    return {name,work,complete};
   }
   // Pacing. rate is the measured number of steps per millisecond of each program, so that a frame can be
   // sized before it is drawn. The GPU also has to draw the page, so no submission should take long.
@@ -825,7 +911,7 @@ KX.fieldGPU=(()=>{
     if(!canRender(job)||pending>1)return;
     epoch++;
     try{
-      const full={w:job.w,h:job.h},{name,work}=setup(job,palette,false);
+      const full={w:job.w,h:job.h},{name,work}=setup(job,palette,.5);
       const steps=full.w*full.h*(work+EXTRA),known=rate[name]||0;
       const cost=k=>known?steps*k*k/known:k>.5?Infinity:0;
       if(cost(scale)>FRAME*1.25)scale=SCALES.find(k=>cost(k)<=FRAME)||SCALES[SCALES.length-1];
@@ -833,39 +919,40 @@ KX.fieldGPU=(()=>{
       job.w=Math.max(1,Math.round(full.w*scale));job.h=Math.max(1,Math.round(full.h*scale));
       job.preview=scale<1;
       const grown=Math.min(full.w,full.h)/Math.min(job.w,job.h);
-      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;
+      data[0]=job.w;data[1]=job.h;data[4]*=grown;data[10]*=grown;data[27]=1/grown;
       resize(job);
       submit(name,[0,job.h],true,steps*scale*scale);
       return backend.target;
     }catch{fail(backend?.target)}
   }
-  // Whether a frame drawn in motion already has the iteration limit a full survey of the view gives.
-  function final(job,palette){
-    const used=data[2];
-    setup(job,palette,true);
-    return data[2]===used;
-  }
-  // Draw a frame at its full size in bands, each short enough not to hold up the page.
-  // Calls done with the canvas unless another frame is started first.
-  async function refine(job,palette,done){
+  // Finish a view that has come to rest. First complete the survey, a little at a time. If the last frame
+  // was drawn at full size with the resulting limit there is nothing left to do. Otherwise draw it in bands,
+  // each short enough not to hold up the page. Calls done with the canvas, or with nothing if the last frame
+  // stands, unless another frame is started first.
+  async function refine(job,palette,done,drawn){
     if(!canRender(job))return;
-    const mine=++epoch;
+    const mine=++epoch,used=drawn?data[2]:0;
+    const current=()=>mine===epoch&&backend;
     try{
-      const {name,work}=setup(job,palette,true);
+      let state;
+      while(!(state=setup(job,palette,3)).complete){
+        await new Promise(resolve=>setTimeout(resolve));
+        if(!current())return;
+      }
+      if(used&&data[2]===used)return done();
+      const {name,work}=state,row=job.w*(work+EXTRA);
       resize(job);
-      let y=0;
-      while(y<job.h){
-        const row=job.w*(work+EXTRA);
-        const rows=Math.min(job.h-y,Math.max(4,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row)));
+      for(let y=0;y<job.h;){
+        const rows=Math.min(job.h-y,Math.max(8,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
         await submit(name,[y,y+rows],y+rows===job.h,rows*row);
         y+=rows;
-        if(mine!==epoch||!backend)return;
+        if(!current())return;
       }
       done(backend.target);
     }catch{fail(backend?.target)}
   }
   if(KX.gpuWarm)start();
-  return {start,render,refine,final,canRender,pending:()=>starting,busy:()=>pending>1,
+  return {start,render,refine,canRender,pending:()=>starting,busy:()=>pending>1,
     // Run once when the GPU has caught up.
     after(fn){if(pending)idle=fn;else fn()},
     prepare(id){

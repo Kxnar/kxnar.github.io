@@ -1892,10 +1892,9 @@ KX.astral=(()=>{
     if(!gpu.canRender(job)){gpu.prepare?.(view.id)?.then(onGPUReady);return false}
     const palette=fieldPalette(view.id);
     if(settle){
-      if(cached?.gpu&&cached.request===request&&!cached.preview&&gpu.final(cached,palette))return true;
       gpu.refine({...job,preview:false},palette,source=>{
-        if(sky.open&&view&&view.id===job.id&&request===job.request&&!viewDirty)presentGPU({...job,preview:false},source);
-      });
+        if(source&&sky.open&&view&&view.id===job.id&&request===job.request&&!viewDirty)presentGPU({...job,preview:false},source);
+      },cached?.gpu&&cached.request===request&&!cached.preview);
       return true;
     }
     if(gpu.busy()){

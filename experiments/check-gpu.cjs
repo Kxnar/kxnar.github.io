@@ -17,17 +17,22 @@ function patch(from,to){
 // 256 offsets in pixels travel behind the ordinary uniforms, two to a vec4.
 patch('SLOTS=17','SLOTS=17+128');
 patch('const data=new Float32Array(4*SLOTS)','const data=window.probeData=new Float32Array(4*SLOTS)');
-patch('var t:vec2f=(pixel-u[0].xy*0.5)*u[1].x+u[1].yz;',`
+patch('fn place(pixel:vec2f)->vec2f{return (pixel-u[0].xy*0.5)*u[1].x+u[1].yz;}',`
+    fn place(pixel:vec2f)->vec2f{
       var k:i32=i32(pixel.x)+i32(pixel.y)*16;
       var o:vec2f=u[17+(k>>1u)].xy;
       if((k&1)==1){o=u[17+(k>>1u)].zw;}
-      var t:vec2f=o*u[1].x+u[1].yz;`);
+      return o*u[1].x+u[1].yz;
+    }`);
 // Show the count as a 24-bit number with 8 fractional bits, offset by 4 so that zero means interior.
 patch('if(c.x< -8.0){return paint(pixel,0.0,0.0,vec3f(0.0));}',`
       var v:f32=0.0;
       if(c.x> -8.0){v=floor((c.x+4.0+c.y)*256.0+0.5);}
       var hi:f32=floor(v/65536.0);var mid:f32=floor((v-hi*65536.0)/256.0);
       if(u[0].x>0.0){return vec3f(hi,mid,v-hi*65536.0-mid*256.0)/255.0;}`);
+// Samples need the full 16x16 frame.
+patch('FRAME=9','FRAME=1e9');
+patch(':k>.5?Infinity:0',':0');
 const palette=Array(5).fill([0,0,0]);
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-webgpu',
@@ -52,9 +57,9 @@ const palette=Array(5).fill([0,0,0]);
         async function one(s){
           const job={...s,w:16,h:16,fx:BigInt(s.fx),fy:BigInt(s.fy)};
           if(s.zoom<=1e5){delete job.fx;delete job.fy}
-          const can=KX.fieldGPU.canRender(job);
-          if(!can&&!force)return null;
           await KX.fieldGPU.prepare(s.id);
+          await new Promise(done=>KX.fieldGPU.after(done));
+          if(!force&&!KX.fieldGPU.canRender(job))return null;
           probeData.set(s.points.flat().map(v=>v*16),68);
           const out=KX.fieldGPU.render(job,palette);
           if(!out)return null;
