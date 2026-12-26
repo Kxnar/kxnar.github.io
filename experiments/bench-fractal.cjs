@@ -26,8 +26,7 @@ for(const [id,initial,x,y] of scenes){
         outputs[k]=render[k](job);
         if(i>=0)times[k].push(performance.now()-start);
       }
-      assert.equal(Buffer.compare(Buffer.from(outputs[0].buffer),Buffer.from(outputs[1].buffer)),0,
-        id+' at '+zoom+' preview='+job.preview);
+      require('./compare-cpu.cjs')(job,...outputs);
     }
     const [a,b]=times.map(t=>quantile(t,.5));
     console.log(id,zoom,'median ms',a.toFixed(2),b.toFixed(2),(a/b).toFixed(2)+'x',

@@ -342,41 +342,55 @@ static inline double k_hypot4(double a, double b, double c, double d) {
   return m * k_sqrt(sa * sa + sb * sb + sc * sc + sd * sd);
 }
 
-// ---------- Color Table Construction ----------
+// ---------- Band-Limited Shading (matches experiments/shade-reference.cjs) ----------
 
-// Builds interleaved [R, G, B, 0] color table for [start_i, end_i) matching JS buildColorTable().
-EXPORT void build_color_table_range(
-  const float* lutR, const float* lutG, const float* lutB,
-  int start_i, int end_i, int cScale, float* colorTbl
-) {
-  double invS = 1.0 / (double)cScale;
-  for (int i = start_i; i < end_i; i++) {
-    double count = (double)i * invS;
-    double angle = 2.82 * k_sqrt(count > 0.01 ? count : 0.01) - 0.18;
-    double h0 = 0.5 + 0.5 * k_cos(count * 3.14);
-    double h2 = h0 * h0;
-    double h4 = h2 * h2;
-    double h8 = h4 * h4;
-    double value = 0.4 + 0.34 * k_cos(angle) + 0.17 * k_cos(angle * 2.8)
-                 + 0.085 * k_cos(count * 6.283) + 0.23 * h8 * h4 * h2;
-    if (value < 0.0) value = 0.0;
-    else if (value > 1.0) value = 1.0;
-    int ci = (int)(value * 1023.0 + 0.5);
-    double level = (count > 285.0) ? 1.0 : (1.0 - k_exp(-count * 0.135));
-    float* dst = colorTbl + (i << 2);
-    dst[0] = (float)((double)lutR[ci] * level);
-    dst[1] = (float)((double)lutG[ci] * level);
-    dst[2] = (float)((double)lutB[ci] * level);
-    dst[3] = 0.0f;
+static float SHADE_FAST_COS[1025];
+static float SHADE_FAST_LINE[1025];
+static float SHADE_COS[1025];
+static float SHADE_EXP[1025];
+static int SHADE_READY = 0;
+
+static void ensure_shade_tables(void) {
+  if (__builtin_expect(SHADE_READY, 1)) return;
+  const double PI = 3.14159265358979323846;
+  for (int i = 0; i <= 1024; i++) {
+    double u = (double)i * (1.0 / 512.0); // [0, 2]
+    SHADE_FAST_COS[i] = (float)(0.085 * k_cos(2.0 * PI * u));
+    double h = 0.5 + 0.5 * k_cos(PI * u);
+    double h2 = h * h, h4 = h2 * h2, h8 = h4 * h4;
+    SHADE_FAST_LINE[i] = (float)(0.23 * h8 * h4 * h2);
+    SHADE_COS[i] = (float)k_cos(2.0 * PI * (double)i * (1.0 / 1024.0));
+    SHADE_EXP[i] = (float)k_exp(-(double)i * (1.0 / 64.0));
   }
+  SHADE_READY = 1;
 }
 
-EXPORT void build_color_table(
-  const float* lutR, const float* lutG, const float* lutB,
-  int max_iter, int cScale, float* colorTbl
-) {
-  int cLen = ((max_iter > 1 ? max_iter : 1) + 2) * cScale + 2;
-  build_color_table_range(lutR, lutG, lutB, 0, cLen, cScale, colorTbl);
+static inline double k_fract(double v) {
+  return v - __builtin_floor(v);
+}
+
+static inline double k_grain(int x, int y) {
+  return k_fract(52.982 * k_fract((double)x * 0.06711 + (double)y * 0.005837));
+}
+
+static inline double cos_tbl(double a) {
+  const double INV_TAU = 0.15915494309189533577;
+  double f = k_fract(a * INV_TAU) * 1024.0;
+  int i = (int)f;
+  if (i < 0) i = 0;
+  else if (i >= 1024) i = 1023;
+  double t = f - (double)i;
+  return (double)SHADE_COS[i] + ((double)SHADE_COS[i + 1] - (double)SHADE_COS[i]) * t;
+}
+
+static inline double exp_neg_tbl(double x) {
+  if (x >= 16.0) return 0.0;
+  if (x <= 0.0) return 1.0;
+  double f = x * 64.0;
+  int i = (int)f;
+  if (i >= 1024) return 0.0;
+  double t = f - (double)i;
+  return (double)SHADE_EXP[i] + ((double)SHADE_EXP[i + 1] - (double)SHADE_EXP[i]) * t;
 }
 
 EXPORT void build_newton_table(
@@ -407,8 +421,6 @@ static inline uint32_t xorshift32(uint32_t s) {
   return s;
 }
 
-static const float ZERO_COLOR[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-
 static inline uint32_t pack_rgba_f64(double r, double g, double b) {
   const v128_t v0 = wasm_f64x2_const(0.0, 0.0);
   const v128_t v255 = wasm_f64x2_splat(255.0);
@@ -421,195 +433,154 @@ static inline uint32_t pack_rgba_f64(double r, double g, double b) {
   return ur | (ug << 8) | (ub << 16) | 0xff000000u;
 }
 
-static inline void shade_one_pixel(
-  uint8_t* dst, double count, double base, double cScale,
-  const float* colorTbl, int maxIdx
+static inline void shade_pixel_bl(
+  uint8_t* dst, double count, double slope, const float* pal, int x, int y, double wave
 ) {
+  double base = 2.0 + 10.0 * k_grain(x, y) + wave;
   if (__builtin_expect(count < 0.0, 0)) {
     *(uint32_t*)dst = pack_rgba_f64(base, base + 3.0, base + 10.0);
-  } else {
-    double pos = count > 0.0 ? count * cScale : 0.0;
-    int ci;
-    double fr;
-    if (__builtin_expect(pos < (double)maxIdx, 1)) {
-      ci = (int)pos;
-      fr = pos - (double)ci;
-    } else {
-      ci = maxIdx;
-      fr = 0.0;
-    }
-    const float* c0 = colorTbl + (ci << 2);
-    const float* c1 = c0 + 4;
-    *(uint32_t*)dst = pack_rgba_f64(
-      base + (double)c0[0] + ((double)c1[0] - (double)c0[0]) * fr,
-      base + 3.0 + (double)c0[1] + ((double)c1[1] - (double)c0[1]) * fr,
-      base + 10.0 + (double)c0[2] + ((double)c1[2] - (double)c0[2]) * fr
-    );
-  }
-}
-
-static inline void shade_2_pixels_f64(
-  uint8_t* dst, double cnt0, double cnt1, double base0, double base1,
-  double cScale, const float* colorTbl, int maxIdx
-) {
-  const float* c0a; double fr0;
-  if (__builtin_expect(cnt0 < 0.0, 0)) {
-    c0a = ZERO_COLOR; fr0 = 0.0;
-  } else {
-    double pos = cnt0 > 0.0 ? cnt0 * cScale : 0.0;
-    if (__builtin_expect(pos < (double)maxIdx, 1)) {
-      int ci = (int)pos; c0a = colorTbl + (ci << 2); fr0 = pos - (double)ci;
-    } else {
-      c0a = colorTbl + (maxIdx << 2); fr0 = 0.0;
-    }
-  }
-  const float* c0b; double fr1;
-  if (__builtin_expect(cnt1 < 0.0, 0)) {
-    c0b = ZERO_COLOR; fr1 = 0.0;
-  } else {
-    double pos = cnt1 > 0.0 ? cnt1 * cScale : 0.0;
-    if (__builtin_expect(pos < (double)maxIdx, 1)) {
-      int ci = (int)pos; c0b = colorTbl + (ci << 2); fr1 = pos - (double)ci;
-    } else {
-      c0b = colorTbl + (maxIdx << 2); fr1 = 0.0;
-    }
-  }
-  const v128_t v0 = wasm_f64x2_const(0.0, 0.0);
-  const v128_t v255 = wasm_f64x2_splat(255.0);
-  v128_t vb = wasm_f64x2_make(base0, base1);
-  v128_t vfr = wasm_f64x2_make(fr0, fr1);
-
-  v128_t r0 = wasm_f64x2_make((double)c0a[0], (double)c0b[0]);
-  v128_t r1 = wasm_f64x2_make((double)c0a[4], (double)c0b[4]);
-  v128_t vr = wasm_f64x2_add(wasm_f64x2_add(vb, r0), wasm_f64x2_mul(wasm_f64x2_sub(r1, r0), vfr));
-  v128_t ir = wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_pmin(wasm_f64x2_pmax(wasm_f64x2_nearest(vr), v0), v255));
-
-  v128_t g0 = wasm_f64x2_make((double)c0a[1], (double)c0b[1]);
-  v128_t g1 = wasm_f64x2_make((double)c0a[5], (double)c0b[5]);
-  v128_t vg = wasm_f64x2_add(wasm_f64x2_add(wasm_f64x2_add(vb, wasm_f64x2_splat(3.0)), g0), wasm_f64x2_mul(wasm_f64x2_sub(g1, g0), vfr));
-  v128_t ig = wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_pmin(wasm_f64x2_pmax(wasm_f64x2_nearest(vg), v0), v255));
-
-  v128_t b0 = wasm_f64x2_make((double)c0a[2], (double)c0b[2]);
-  v128_t b1 = wasm_f64x2_make((double)c0a[6], (double)c0b[6]);
-  v128_t vbl = wasm_f64x2_add(wasm_f64x2_add(wasm_f64x2_add(vb, wasm_f64x2_splat(10.0)), b0), wasm_f64x2_mul(wasm_f64x2_sub(b1, b0), vfr));
-  v128_t ib = wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_pmin(wasm_f64x2_pmax(wasm_f64x2_nearest(vbl), v0), v255));
-
-  v128_t px = wasm_v128_or(
-    wasm_v128_or(ir, wasm_i32x4_shl(ig, 8)),
-    wasm_v128_or(wasm_i32x4_shl(ib, 16), wasm_i32x4_const(0xff000000, 0xff000000, 0, 0))
-  );
-  wasm_v128_store64_lane(dst, px, 0);
-}
-
-static __attribute__((noinline)) void shade_4_pixels_f64_fallback(
-  uint8_t* dst, const double counts[4], const double bases[4],
-  double cScale, const float* colorTbl, int maxIdx, int cast_f32
-) {
-  shade_2_pixels_f64(dst,     cast_f32 ? (double)(float)counts[0] : counts[0], cast_f32 ? (double)(float)counts[1] : counts[1], bases[0], bases[1], cScale, colorTbl, maxIdx);
-  shade_2_pixels_f64(dst + 8, cast_f32 ? (double)(float)counts[2] : counts[2], cast_f32 ? (double)(float)counts[3] : counts[3], bases[2], bases[3], cScale, colorTbl, maxIdx);
-}
-
-// Exact-guarded f32x4 4-pixel SIMD shading with branchless all-escaping/all-interior fast paths.
-static inline void shade_4_pixels(
-  uint8_t* dst, const double counts[4], const double bases[4],
-  double cScale, const float* colorTbl, int maxIdx, int cast_f32
-) {
-  v128_t c01 = wasm_v128_load(counts);
-  v128_t c23 = wasm_v128_load(counts + 2);
-  if (cast_f32) {
-    c01 = wasm_f64x2_promote_low_f32x4(wasm_f32x4_demote_f64x2_zero(c01));
-    c23 = wasm_f64x2_promote_low_f32x4(wasm_f32x4_demote_f64x2_zero(c23));
-  }
-  const v128_t vzero = wasm_f64x2_const(0.0, 0.0);
-  const v128_t vcs = wasm_f64x2_splat(cScale);
-  const v128_t vdmax = wasm_f64x2_splat((double)maxIdx);
-  v128_t pos01 = wasm_f64x2_mul(c01, vcs);
-  v128_t pos23 = wasm_f64x2_mul(c23, vcs);
-
-  const float* p0, *p1, *p2, *p3;
-  v128_t vfr01, vfr23;
-  v128_t ok01 = wasm_v128_and(wasm_f64x2_ge(c01, vzero), wasm_f64x2_lt(pos01, vdmax));
-  v128_t ok23 = wasm_v128_and(wasm_f64x2_ge(c23, vzero), wasm_f64x2_lt(pos23, vdmax));
-  if (__builtin_expect(wasm_i64x2_all_true(wasm_v128_and(ok01, ok23)), 1)) {
-    v128_t f01 = wasm_f64x2_floor(pos01);
-    v128_t f23 = wasm_f64x2_floor(pos23);
-    v128_t i01 = wasm_i32x4_trunc_sat_f64x2_zero(f01);
-    v128_t i23 = wasm_i32x4_trunc_sat_f64x2_zero(f23);
-    p0 = colorTbl + (wasm_i32x4_extract_lane(i01, 0) << 2);
-    p1 = colorTbl + (wasm_i32x4_extract_lane(i01, 1) << 2);
-    p2 = colorTbl + (wasm_i32x4_extract_lane(i23, 0) << 2);
-    p3 = colorTbl + (wasm_i32x4_extract_lane(i23, 1) << 2);
-    vfr01 = wasm_f32x4_demote_f64x2_zero(wasm_f64x2_sub(pos01, f01));
-    vfr23 = wasm_f32x4_demote_f64x2_zero(wasm_f64x2_sub(pos23, f23));
-  } else {
-    const double dMax = (double)maxIdx;
-    float fr0, fr1, fr2, fr3;
-    double lc[4] = {
-      wasm_f64x2_extract_lane(c01, 0), wasm_f64x2_extract_lane(c01, 1),
-      wasm_f64x2_extract_lane(c23, 0), wasm_f64x2_extract_lane(c23, 1)
-    };
-    #define PREP_SHADE(IDX, PTR, FR) do { \
-      double _cnt = lc[IDX]; \
-      if (_cnt < 0.0) { PTR = ZERO_COLOR; FR = 0.0f; } \
-      else { \
-        double _pos = _cnt > 0.0 ? _cnt * cScale : 0.0; \
-        if (_pos < dMax) { int _ci = (int)_pos; PTR = colorTbl + (_ci << 2); FR = (float)(_pos - (double)_ci); } \
-        else { PTR = colorTbl + (maxIdx << 2); FR = 0.0f; } \
-      } \
-    } while (0)
-    PREP_SHADE(0, p0, fr0);
-    PREP_SHADE(1, p1, fr1);
-    PREP_SHADE(2, p2, fr2);
-    PREP_SHADE(3, p3, fr3);
-    #undef PREP_SHADE
-    vfr01 = wasm_f32x4_make(fr0, fr1, 0.0f, 0.0f);
-    vfr23 = wasm_f32x4_make(fr2, fr3, 0.0f, 0.0f);
-  }
-
-  v128_t b01 = wasm_f32x4_demote_f64x2_zero(wasm_v128_load(bases));
-  v128_t b23 = wasm_f32x4_demote_f64x2_zero(wasm_v128_load(bases + 2));
-  const v128_t off = wasm_f32x4_const(0.0f, 3.0f, 10.0f, 0.0f);
-  v128_t c0a = wasm_v128_load(p0), c1a = wasm_v128_load(p0 + 4);
-  v128_t r0 = wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_add(wasm_i32x4_shuffle(b01, b01, 0, 0, 0, 0), off), c0a), wasm_f32x4_mul(wasm_f32x4_sub(c1a, c0a), wasm_i32x4_shuffle(vfr01, vfr01, 0, 0, 0, 0)));
-  v128_t c0b = wasm_v128_load(p1), c1b = wasm_v128_load(p1 + 4);
-  v128_t r1 = wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_add(wasm_i32x4_shuffle(b01, b01, 1, 1, 1, 1), off), c0b), wasm_f32x4_mul(wasm_f32x4_sub(c1b, c0b), wasm_i32x4_shuffle(vfr01, vfr01, 1, 1, 1, 1)));
-  v128_t c0c = wasm_v128_load(p2), c1c = wasm_v128_load(p2 + 4);
-  v128_t r2 = wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_add(wasm_i32x4_shuffle(b23, b23, 0, 0, 0, 0), off), c0c), wasm_f32x4_mul(wasm_f32x4_sub(c1c, c0c), wasm_i32x4_shuffle(vfr23, vfr23, 0, 0, 0, 0)));
-  v128_t c0d = wasm_v128_load(p3), c1d = wasm_v128_load(p3 + 4);
-  v128_t r3 = wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_add(wasm_i32x4_shuffle(b23, b23, 1, 1, 1, 1), off), c0d), wasm_f32x4_mul(wasm_f32x4_sub(c1d, c0d), wasm_i32x4_shuffle(vfr23, vfr23, 1, 1, 1, 1)));
-
-  v128_t n0 = wasm_f32x4_nearest(r0), n1 = wasm_f32x4_nearest(r1);
-  v128_t n2 = wasm_f32x4_nearest(r2), n3 = wasm_f32x4_nearest(r3);
-  v128_t e01 = wasm_f32x4_pmax(wasm_f32x4_abs(wasm_f32x4_sub(r0, n0)), wasm_f32x4_abs(wasm_f32x4_sub(r1, n1)));
-  v128_t e23 = wasm_f32x4_pmax(wasm_f32x4_abs(wasm_f32x4_sub(r2, n2)), wasm_f32x4_abs(wasm_f32x4_sub(r3, n3)));
-  v128_t bad = wasm_v128_and(wasm_f32x4_ge(wasm_f32x4_pmax(e01, e23), wasm_f32x4_splat(0.4995f)), wasm_i32x4_const(-1, -1, -1, 0));
-  if (__builtin_expect(wasm_v128_any_true(bad), 0)) {
-    shade_4_pixels_f64_fallback(dst, counts, bases, cScale, colorTbl, maxIdx, cast_f32);
     return;
   }
-  v128_t p01 = wasm_u16x8_narrow_i32x4(wasm_i32x4_trunc_sat_f32x4(n0), wasm_i32x4_trunc_sat_f32x4(n1));
-  v128_t p23 = wasm_u16x8_narrow_i32x4(wasm_i32x4_trunc_sat_f32x4(n2), wasm_i32x4_trunc_sat_f32x4(n3));
-  wasm_v128_store(dst, wasm_v128_or(wasm_u8x16_narrow_i16x8(p01, p23), wasm_i32x4_splat((int32_t)0xff000000u)));
+  double c_pos = count > 0.0 ? count : 0.0;
+  double c_cl = count > 0.01 ? count : 0.01;
+  double root = k_sqrt(c_cl);
+  double angle = 2.82 * root - 0.18;
+
+  double u = c_pos - 2.0 * __builtin_floor(c_pos * 0.5);
+  double fu = u * 512.0;
+  int fi = (int)fu;
+  if (fi < 0) fi = 0;
+  else if (fi >= 1024) fi = 1023;
+  double ft = fu - (double)fi;
+  double w_cos2pi = (double)SHADE_FAST_COS[fi] + ((double)SHADE_FAST_COS[fi + 1] - (double)SHADE_FAST_COS[fi]) * ft;
+  double w_line = (double)SHADE_FAST_LINE[fi] + ((double)SHADE_FAST_LINE[fi + 1] - (double)SHADE_FAST_LINE[fi]) * ft;
+
+  double f_slow, f_slow28, f_2pi, sharp, f_dens;
+  if (slope <= 0.0) {
+    f_slow = f_slow28 = f_2pi = sharp = f_dens = 1.0;
+  } else {
+    double s2 = 0.175 * slope * slope;
+    double slow2 = 1.9881 / c_cl;
+    f_slow = exp_neg_tbl(s2 * slow2);
+    f_slow28 = exp_neg_tbl(s2 * (7.84 * slow2));
+    f_2pi = exp_neg_tbl(s2 * 39.47841760435743);
+    sharp = exp_neg_tbl(s2 * 9.869604401089358);
+    f_dens = exp_neg_tbl(s2 * 0.3025);
+  }
+  double value = 0.4
+    + 0.34 * cos_tbl(angle) * f_slow
+    + 0.17 * cos_tbl(2.8 * angle) * f_slow28
+    + w_cos2pi * f_2pi
+    + w_line * sharp + 0.0343735 * (1.0 - sharp);
+  if (value < 0.0) value = 0.0;
+  else if (value > 1.0) value = 1.0;
+  value *= 4.0;
+  double level = (1.0 - exp_neg_tbl(0.135 * c_pos)) * (1.0 - 0.75 * (1.0 - f_dens));
+  int k = (int)value;
+  if (k > 3) k = 3;
+  double t = value - (double)k;
+  const float* p0 = pal + (k << 2);
+  const float* p1 = p0 + 4;
+  *(uint32_t*)dst = pack_rgba_f64(
+    base + ((double)p0[0] + ((double)p1[0] - (double)p0[0]) * t) * level,
+    base + 3.0 + ((double)p0[1] + ((double)p1[1] - (double)p0[1]) * t) * level,
+    base + 10.0 + ((double)p0[2] + ((double)p1[2] - (double)p0[2]) * t) * level
+  );
 }
 
-EXPORT void shade_counts_buf(
-  uint8_t* pxs, const float* counts, int w, int h,
-  int cScale, const float* colorTbl, int maxIdx, double wave
+static inline double slope_step(double c, double nb) {
+  if (nb < 0.0) return 40.0;
+  double d = k_fabs(nb - c);
+  return d < 40.0 ? d : 40.0;
+}
+
+static void shade_row_const_wave(
+  uint8_t* dst, const double* cur, const double* prev, const double* next,
+  int w, int y, const float* pal, double wave
 ) {
-  uint32_t s = 14739u ^ 0x9e3779b9u;
-  int n = w * h;
-  double cs = (double)cScale;
-  int i = 0;
-  for (; i + 3 < n; i += 4) {
-    double c[4] = { (double)counts[i], (double)counts[i + 1], (double)counts[i + 2], (double)counts[i + 3] };
-    double b[4];
-    for (int j = 0; j < 4; j++) { s = xorshift32(s); b[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-    shade_4_pixels(pxs + (i << 2), c, b, cs, colorTbl, maxIdx, 0);
+  for (int x = 0; x < w; x++) {
+    double c = cur[x];
+    double slope = 0.0;
+    if (c >= 0.0) {
+      double sum = 0.0;
+      int cnt = 0;
+      if (x > 0) { sum += slope_step(c, cur[x - 1]); cnt++; }
+      if (x + 1 < w) { sum += slope_step(c, cur[x + 1]); cnt++; }
+      if (prev) { sum += slope_step(c, prev[x]); cnt++; }
+      if (next) { sum += slope_step(c, next[x]); cnt++; }
+      if (cnt > 0) slope = sum / (double)cnt;
+    }
+    shade_pixel_bl(dst + (x << 2), c, slope, pal, x, y, wave);
   }
-  for (; i < n; i++) {
-    s = xorshift32(s);
-    double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-    shade_one_pixel(pxs + (i << 2), (double)counts[i], base, cs, colorTbl, maxIdx);
+}
+
+static void shade_row_shallow_wave(
+  uint8_t* dst, const double* cur, const double* prev, const double* next,
+  int w, int y, const float* pal, double cx, double hw, double py8, double unit
+) {
+  int sinStep = unit < 0.015 ? 4 : 1;
+  if (sinStep == 1) {
+    for (int x = 0; x < w; x++) {
+      double c = cur[x];
+      double slope = 0.0;
+      if (c >= 0.0) {
+        double sum = 0.0; int cnt = 0;
+        if (x > 0) { sum += slope_step(c, cur[x - 1]); cnt++; }
+        if (x + 1 < w) { sum += slope_step(c, cur[x + 1]); cnt++; }
+        if (prev) { sum += slope_step(c, prev[x]); cnt++; }
+        if (next) { sum += slope_step(c, next[x]); cnt++; }
+        if (cnt > 0) slope = sum / (double)cnt;
+      }
+      double px = cx + ((double)x - hw) * unit;
+      double wave = 3.0 * k_sin(px * 7.0 + k_sin(py8 + px));
+      shade_pixel_bl(dst + (x << 2), c, slope, pal, x, y, wave);
+    }
+    return;
+  }
+  double px0 = cx - hw * unit;
+  double w0 = 3.0 * k_sin(px0 * 7.0 + k_sin(py8 + px0));
+  for (int x = 0; x < w; ) {
+    int nx = x + 4 < w ? x + 4 : w;
+    double px1 = cx + ((double)nx - hw) * unit;
+    double w1 = 3.0 * k_sin(px1 * 7.0 + k_sin(py8 + px1));
+    double dw = (w1 - w0) / (double)(nx - x);
+    double wave = w0;
+    for (; x < nx; x++, wave += dw) {
+      double c = cur[x];
+      double slope = 0.0;
+      if (c >= 0.0) {
+        double sum = 0.0; int cnt = 0;
+        if (x > 0) { sum += slope_step(c, cur[x - 1]); cnt++; }
+        if (x + 1 < w) { sum += slope_step(c, cur[x + 1]); cnt++; }
+        if (prev) { sum += slope_step(c, prev[x]); cnt++; }
+        if (next) { sum += slope_step(c, next[x]); cnt++; }
+        if (cnt > 0) slope = sum / (double)cnt;
+      }
+      shade_pixel_bl(dst + (x << 2), c, slope, pal, x, y, wave);
+    }
+    w0 = w1;
+  }
+}
+
+EXPORT void shade_counts_bl(
+  uint8_t* pxs, const double* counts, int w, int h, int y0,
+  const float* pal, double cx, double cy, double unit, double full_hh,
+  int preview, int is_deep, double deep_wave
+) {
+  ensure_shade_tables();
+  double hw = (double)w * 0.5;
+  for (int ry = 0; ry < h; ry++) {
+    const double* cur = counts + ry * w;
+    const double* prev = ry > 0 ? (cur - w) : (const double*)0;
+    const double* next = ry + 1 < h ? (cur + w) : (const double*)0;
+    uint8_t* row = pxs + ((ry * w) << 2);
+    int y = y0 + ry;
+    if (preview || is_deep) {
+      shade_row_const_wave(row, cur, prev, next, w, y, pal, preview ? 0.0 : deep_wave);
+    } else {
+      double py = cy + ((double)y - full_hh) * unit;
+      shade_row_shallow_wave(row, cur, prev, next, w, y, pal, cx, hw, py * 8.0, unit);
+    }
   }
 }
 
@@ -763,33 +734,48 @@ static inline void signed_u960_shr448(int neg, const uint32_t mag[30], uint32_t 
   }
 }
 
-// Computes exact 448-bit fixed-point reference orbit into interleaved `out[2*(end+1)]`.
-// Uses exact Brent cycle detection on the 512-bit state so periodic points fill in O(end).
+// Resumable exact 448-bit fixed-point reference orbit into interleaved `out[2*(end+1)]`.
+// State `st[100]`: x[0..15], y[16..31], cr[32..47], ci[48..63], ox[64..79], oy[80..95],
+// power[96], lam[97], period[98], escape index + 1[99].
 // Returns `last` index.
-EXPORT int compute_deep_orbit(
-  int kind, const uint32_t* x0_in, const uint32_t* y0_in,
-  const uint32_t* cr_in, const uint32_t* ci_in,
-  int end, double* out
+EXPORT int compute_deep_orbit_resumable(
+  int kind, uint32_t* st, int start_n, int end, double* out
 ) {
-  uint32_t x[16], y[16], cr[16], ci[16];
-  uint32_t ox[16], oy[16];
+  if (start_n > 0) {
+    if (st[99]) return (int)st[99] - 1;
+    int per = (int)st[98];
+    if (per > 0) {
+      for (int k = start_n + 1; k <= end; k++) {
+        int src = k - per;
+        out[k << 1] = out[src << 1];
+        out[(k << 1) + 1] = out[(src << 1) + 1];
+      }
+      return end;
+    }
+  }
+  uint32_t x[16], y[16], cr[16], ci[16], ox[16], oy[16];
   for (int i = 0; i < 16; i++) {
-    x[i] = x0_in[i];
-    y[i] = y0_in[i];
-    cr[i] = cr_in[i];
-    ci[i] = ci_in[i];
-    ox[i] = x[i];
-    oy[i] = y[i];
+    x[i] = st[i];
+    y[i] = st[16 + i];
+    cr[i] = st[32 + i];
+    ci[i] = st[48 + i];
+    ox[i] = (start_n == 0) ? x[i] : st[64 + i];
+    oy[i] = (start_n == 0) ? y[i] : st[80 + i];
+  }
+  int power = (start_n == 0) ? 1 : (int)st[96];
+  int lam = (start_n == 0) ? 0 : (int)st[97];
+  if (start_n == 0) {
+    st[98] = 0u;
+    st[99] = 0u;
+    double u0 = fp512_to_double(x), v0 = fp512_to_double(y);
+    out[0] = u0; out[1] = v0;
+    if (end == 0 || u0 * u0 + v0 * v0 >= 256.0) {
+      if (u0 * u0 + v0 * v0 >= 256.0) st[99] = 1u;
+      return 0;
+    }
   }
 
-  int power = 1, lam = 0;
-  for (int n = 0; ; n++) {
-    double u = fp512_to_double(x);
-    double v = fp512_to_double(y);
-    out[n << 1] = u;
-    out[(n << 1) + 1] = v;
-    if (n == end || u * u + v * v >= 256.0) return n;
-
+  for (int n = start_n; n < end; n++) {
     uint32_t mx[16], my[16];
     int sx = fp512_abs(x, mx);
     int sy = fp512_abs(y, my);
@@ -799,7 +785,6 @@ EXPORT int compute_deep_orbit(
     u480_sqr(my, yy);
     u480_mul(mx, my, xy);
 
-    // Compare xx vs yy for signed xx - yy
     int cmp = 0;
     for (int i = 29; i >= 0; i--) {
       if (xx[i] != yy[i]) { cmp = (xx[i] > yy[i]) ? 1 : -1; break; }
@@ -827,7 +812,6 @@ EXPORT int compute_deep_orbit(
     signed_u960_shr448(diff_neg, diff, next_x);
     fp512_add(next_x, next_x, cr);
 
-    // 2 * x * y
     uint32_t two_xy[30];
     uint32_t c2 = 0, nonzero = 0;
     for (int i = 0; i < 30; i++) {
@@ -851,16 +835,25 @@ EXPORT int compute_deep_orbit(
       y[i] = next_y[i];
     }
 
+    int nn = n + 1;
+    double u = fp512_to_double(x);
+    double v = fp512_to_double(y);
+    out[nn << 1] = u;
+    out[(nn << 1) + 1] = v;
+    if (u * u + v * v >= 256.0) {
+      st[99] = (uint32_t)nn + 1;
+      return nn;
+    }
+
     lam++;
-    // Fast exact 512-bit cycle check (reject on limb 14 or 0 in 1 cycle)
     if (__builtin_expect(x[14] == ox[14] && y[14] == oy[14] && x[0] == ox[0] && y[0] == oy[0], 0)) {
       int eq = 1;
       for (int i = 1; i < 16; i++) {
         if (x[i] != ox[i] || y[i] != oy[i]) { eq = 0; break; }
       }
       if (eq) {
-        // Exact cycle of period `lam` detected: fill remaining orbit by exact periodic copy
-        for (int k = n + 1; k <= end; k++) {
+        st[98] = (uint32_t)lam;
+        for (int k = nn + 1; k <= end; k++) {
           int src = k - lam;
           out[k << 1] = out[src << 1];
           out[(k << 1) + 1] = out[(src << 1) + 1];
@@ -870,15 +863,38 @@ EXPORT int compute_deep_orbit(
     }
     if (lam == power) {
       for (int i = 0; i < 16; i++) { ox[i] = x[i]; oy[i] = y[i]; }
-      power <<= 1;
+      if (power < 4096) power <<= 1;
       lam = 0;
     }
   }
+  for (int i = 0; i < 16; i++) {
+    st[i] = x[i]; st[16 + i] = y[i];
+    st[64 + i] = ox[i]; st[80 + i] = oy[i];
+  }
+  st[96] = (uint32_t)power;
+  st[97] = (uint32_t)lam;
+  return end;
+}
+
+EXPORT int compute_deep_orbit(
+  int kind, const uint32_t* x0_in, const uint32_t* y0_in,
+  const uint32_t* cr_in, const uint32_t* ci_in,
+  int end, double* out
+) {
+  uint32_t st[100];
+  for (int i = 0; i < 16; i++) {
+    st[i] = x0_in[i];
+    st[16 + i] = y0_in[i];
+    st[32 + i] = cr_in[i];
+    st[48 + i] = ci_in[i];
+  }
+  return compute_deep_orbit_resumable(kind, st, 0, end, out);
 }
 
 // ---------- Deep Perturbation Escape-Time (kind = 0, 1, 2) ----------
 
 // Scalar finisher for a single pixel from arbitrary state (x, y, m, n, base).
+// Returns smooth count >= 0 on escape, -1.0 on detected periodic interior, -2.0 on timeout.
 static inline __attribute__((always_inline)) double deep_scalar_finish_t(
   int mandel, double x, double y, double dcx, double dcy,
   int m, int n, int end,
@@ -886,6 +902,8 @@ static inline __attribute__((always_inline)) double deep_scalar_finish_t(
   const double* zero, int zlast
 ) {
   double zr = base[m << 1], zi = base[(m << 1) + 1];
+  double ox = 0.0, oy = 0.0, ozr = 1e300, ozi = 1e300;
+  int per = 16, step = 0;
   for (; n <= end; n++) {
     double p = zr + zr + x, q = zi + zi + y;
     double nx = p * x - q * y;
@@ -902,8 +920,17 @@ static inline __attribute__((always_inline)) double deep_scalar_finish_t(
       base = zero; blast = zlast;
       zr = base[0]; zi = base[1];
     }
+    if (__builtin_expect(zr == ozr && zi == ozi, 0)) {
+      double tol = (k_fabs(x) + k_fabs(y)) * 1e-10;
+      if (k_fabs(x - ox) <= tol && k_fabs(y - oy) <= tol) return -1.0;
+    }
+    if (++step == per) {
+      ox = x; oy = y; ozr = zr; ozi = zi;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  return -1.0;
+  return -2.0;
 }
 
 static __attribute__((noinline)) double deep_scalar_m0(
@@ -942,6 +969,10 @@ static inline __attribute__((always_inline)) void deep_pair_finish_t(
   const v128_t v256 = wasm_f64x2_splat(256.0);
 
   v128_t vZi, vZr = load_pair_orbit(b0, m0, b1, m1, &vZi);
+  v128_t ox = wasm_f64x2_const(0.0, 0.0), oy = wasm_f64x2_const(0.0, 0.0);
+  v128_t ozr = wasm_f64x2_splat(1e300), ozi = wasm_f64x2_splat(1e300);
+  const v128_t vtol = wasm_f64x2_splat(1e-10);
+  int per = 16, step = 0;
 
   for (; n <= end; n++) {
     v128_t p = wasm_f64x2_add(wasm_f64x2_add(vZr, vZr), x);
@@ -1006,9 +1037,38 @@ static inline __attribute__((always_inline)) void deep_pair_finish_t(
       vZr = wasm_f64x2_make(b0[m0 << 1], b1[m1 << 1]);
       vZi = wasm_f64x2_make(b0[(m0 << 1) + 1], b1[(m1 << 1) + 1]);
     }
+    v128_t zeq = wasm_v128_and(wasm_f64x2_eq(vZr, ozr), wasm_f64x2_eq(vZi, ozi));
+    if (__builtin_expect(wasm_v128_any_true(zeq), 0)) {
+      v128_t tol = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(x), wasm_f64x2_abs(y)), vtol);
+      v128_t hit = wasm_v128_and(zeq, wasm_v128_and(
+        wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(x, ox)), tol),
+        wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(y, oy)), tol)
+      ));
+      if (__builtin_expect(wasm_v128_any_true(hit), 0)) {
+        int pm = wasm_i64x2_bitmask(hit);
+        if (pm == 3) { *out0 = -1.0; *out1 = -1.0; return; }
+        if (pm == 1) {
+          *out0 = -1.0;
+          *out1 = mandel
+            ? deep_scalar_m1(wasm_f64x2_extract_lane(x, 1), wasm_f64x2_extract_lane(y, 1), dcx1, dcy1, m1, n + 1, end, b1, bl1, zero, zlast)
+            : deep_scalar_m0(wasm_f64x2_extract_lane(x, 1), wasm_f64x2_extract_lane(y, 1), m1, n + 1, end, b1, bl1, zero, zlast);
+          return;
+        }
+        *out1 = -1.0;
+        *out0 = mandel
+          ? deep_scalar_m1(wasm_f64x2_extract_lane(x, 0), wasm_f64x2_extract_lane(y, 0), dcx0, dcy0, m0, n + 1, end, b0, bl0, zero, zlast)
+          : deep_scalar_m0(wasm_f64x2_extract_lane(x, 0), wasm_f64x2_extract_lane(y, 0), m0, n + 1, end, b0, bl0, zero, zlast);
+        return;
+      }
+    }
+    if (++step == per) {
+      ox = x; oy = y; ozr = vZr; ozi = vZi;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  *out0 = -1.0;
-  *out1 = -1.0;
+  *out0 = -2.0;
+  *out1 = -2.0;
 }
 
 static __attribute__((noinline)) void deep_pair_m0(
@@ -1046,6 +1106,12 @@ static inline __attribute__((always_inline)) void deep_quad_divergent_t(
 
   v128_t ziA, zrA = load_pair_orbit(lb[0], lm[0], lb[1], lm[1], &ziA);
   v128_t ziB, zrB = load_pair_orbit(lb[2], lm[2], lb[3], lm[3], &ziB);
+  v128_t oxA = wasm_f64x2_const(0.0, 0.0), oyA = wasm_f64x2_const(0.0, 0.0);
+  v128_t oxB = wasm_f64x2_const(0.0, 0.0), oyB = wasm_f64x2_const(0.0, 0.0);
+  v128_t ozrA = wasm_f64x2_splat(1e300), oziA = wasm_f64x2_splat(1e300);
+  v128_t ozrB = wasm_f64x2_splat(1e300), oziB = wasm_f64x2_splat(1e300);
+  const v128_t vtol = wasm_f64x2_splat(1e-10);
+  int per = 16, step = 0;
 
   for (; n <= end; n++) {
     {
@@ -1170,8 +1236,52 @@ static inline __attribute__((always_inline)) void deep_quad_divergent_t(
       }
       return;
     }
+    v128_t zeqA = wasm_v128_and(wasm_f64x2_eq(zrA, ozrA), wasm_f64x2_eq(ziA, oziA));
+    v128_t zeqB = wasm_v128_and(wasm_f64x2_eq(zrB, ozrB), wasm_f64x2_eq(ziB, oziB));
+    if (__builtin_expect(wasm_v128_any_true(wasm_v128_or(zeqA, zeqB)), 0)) {
+      v128_t tA = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xA), wasm_f64x2_abs(yA)), vtol);
+      v128_t tB = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xB), wasm_f64x2_abs(yB)), vtol);
+      v128_t hA = wasm_v128_and(zeqA, wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xA, oxA)), tA), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yA, oyA)), tA)));
+      v128_t hB = wasm_v128_and(zeqB, wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xB, oxB)), tB), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yB, oyB)), tB)));
+      int pm = wasm_i64x2_bitmask(hA) | (wasm_i64x2_bitmask(hB) << 2);
+      if (__builtin_expect(pm != 0, 0)) {
+        if (pm == 15) { out[0] = out[1] = out[2] = out[3] = -1.0; return; }
+        double rx[4] = { wasm_f64x2_extract_lane(xA, 0), wasm_f64x2_extract_lane(xA, 1), wasm_f64x2_extract_lane(xB, 0), wasm_f64x2_extract_lane(xB, 1) };
+        double ry[4] = { wasm_f64x2_extract_lane(yA, 0), wasm_f64x2_extract_lane(yA, 1), wasm_f64x2_extract_lane(yB, 0), wasm_f64x2_extract_lane(yB, 1) };
+        int act[4], na = 0;
+        for (int i = 0; i < 4; i++) {
+          if (pm & (1 << i)) out[i] = -1.0;
+          else act[na++] = i;
+        }
+        if (na == 1) {
+          int i0 = act[0];
+          out[i0] = mandel ? deep_scalar_m1(rx[i0], ry[i0], ldcx[i0], ldcy[i0], lm[i0], n + 1, end, lb[i0], lbl[i0], zero, zlast)
+                           : deep_scalar_m0(rx[i0], ry[i0], lm[i0], n + 1, end, lb[i0], lbl[i0], zero, zlast);
+        } else if (na == 2) {
+          int i0 = act[0], i1 = act[1];
+          if (mandel) deep_pair_m1(rx[i0], ry[i0], ldcx[i0], ldcy[i0], lm[i0], lb[i0], lbl[i0], rx[i1], ry[i1], ldcx[i1], ldcy[i1], lm[i1], lb[i1], lbl[i1], n + 1, end, zero, zlast, &out[i0], &out[i1]);
+          else deep_pair_m0(rx[i0], ry[i0], lm[i0], lb[i0], lbl[i0], rx[i1], ry[i1], lm[i1], lb[i1], lbl[i1], n + 1, end, zero, zlast, &out[i0], &out[i1]);
+        } else if (na == 3) {
+          int i0 = act[0], i1 = act[1], i2 = act[2];
+          if (mandel) {
+            deep_pair_m1(rx[i0], ry[i0], ldcx[i0], ldcy[i0], lm[i0], lb[i0], lbl[i0], rx[i1], ry[i1], ldcx[i1], ldcy[i1], lm[i1], lb[i1], lbl[i1], n + 1, end, zero, zlast, &out[i0], &out[i1]);
+            out[i2] = deep_scalar_m1(rx[i2], ry[i2], ldcx[i2], ldcy[i2], lm[i2], n + 1, end, lb[i2], lbl[i2], zero, zlast);
+          } else {
+            deep_pair_m0(rx[i0], ry[i0], lm[i0], lb[i0], lbl[i0], rx[i1], ry[i1], lm[i1], lb[i1], lbl[i1], n + 1, end, zero, zlast, &out[i0], &out[i1]);
+            out[i2] = deep_scalar_m0(rx[i2], ry[i2], lm[i2], n + 1, end, lb[i2], lbl[i2], zero, zlast);
+          }
+        }
+        return;
+      }
+    }
+    if (++step == per) {
+      oxA = xA; oyA = yA; oxB = xB; oyB = yB;
+      ozrA = zrA; oziA = ziA; ozrB = zrB; oziB = ziB;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  out[0] = -1.0; out[1] = -1.0; out[2] = -1.0; out[3] = -1.0;
+  out[0] = -2.0; out[1] = -2.0; out[2] = -2.0; out[3] = -2.0;
 }
 
 static __attribute__((noinline)) void deep_quad_div_m0(
@@ -1203,7 +1313,12 @@ static inline __attribute__((always_inline)) void eval_deep_4_from_t(
   int blast = ref_last;
   const v128_t v256 = wasm_f64x2_splat(256.0);
   const v128_t vdy = wasm_f64x2_splat(dy);
+  const v128_t vtol = wasm_f64x2_splat(1e-10);
   double szr = base[m << 1], szi = base[(m << 1) + 1];
+  double ozr = 1e300, ozi = 1e300;
+  v128_t oxA = wasm_f64x2_const(0.0, 0.0), oyA = wasm_f64x2_const(0.0, 0.0);
+  v128_t oxB = wasm_f64x2_const(0.0, 0.0), oyB = wasm_f64x2_const(0.0, 0.0);
+  int per = 16, step = 0;
 
   for (int n = m + 1; n <= end; n++) {
     v128_t twoZr = wasm_f64x2_splat(szr + szr);
@@ -1308,8 +1423,49 @@ static inline __attribute__((always_inline)) void eval_deep_4_from_t(
       }
       return;
     }
+    if (__builtin_expect(szr == ozr && szi == ozi, 0)) {
+      v128_t tA = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xA), wasm_f64x2_abs(yA)), vtol);
+      v128_t tB = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xB), wasm_f64x2_abs(yB)), vtol);
+      v128_t hA = wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xA, oxA)), tA), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yA, oyA)), tA));
+      v128_t hB = wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xB, oxB)), tB), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yB, oyB)), tB));
+      int pm = wasm_i64x2_bitmask(hA) | (wasm_i64x2_bitmask(hB) << 2);
+      if (__builtin_expect(pm != 0, 0)) {
+        if (pm == 15) { counts[0] = counts[1] = counts[2] = counts[3] = -1.0; return; }
+        double lx[4] = { wasm_f64x2_extract_lane(xA, 0), wasm_f64x2_extract_lane(xA, 1), wasm_f64x2_extract_lane(xB, 0), wasm_f64x2_extract_lane(xB, 1) };
+        double ly[4] = { wasm_f64x2_extract_lane(yA, 0), wasm_f64x2_extract_lane(yA, 1), wasm_f64x2_extract_lane(yB, 0), wasm_f64x2_extract_lane(yB, 1) };
+        int act[4], na = 0;
+        for (int i = 0; i < 4; i++) {
+          if (pm & (1 << i)) counts[i] = -1.0;
+          else act[na++] = i;
+        }
+        if (na == 1) {
+          int i0 = act[0];
+          counts[i0] = mandel ? deep_scalar_m1(lx[i0], ly[i0], dxs[i0], dy, m, n + 1, end, base, blast, zero, zlast)
+                              : deep_scalar_m0(lx[i0], ly[i0], m, n + 1, end, base, blast, zero, zlast);
+        } else if (na == 2) {
+          int i0 = act[0], i1 = act[1];
+          if (mandel) deep_pair_m1(lx[i0], ly[i0], dxs[i0], dy, m, base, blast, lx[i1], ly[i1], dxs[i1], dy, m, base, blast, n + 1, end, zero, zlast, &counts[i0], &counts[i1]);
+          else deep_pair_m0(lx[i0], ly[i0], m, base, blast, lx[i1], ly[i1], m, base, blast, n + 1, end, zero, zlast, &counts[i0], &counts[i1]);
+        } else if (na == 3) {
+          int i0 = act[0], i1 = act[1], i2 = act[2];
+          if (mandel) {
+            deep_pair_m1(lx[i0], ly[i0], dxs[i0], dy, m, base, blast, lx[i1], ly[i1], dxs[i1], dy, m, base, blast, n + 1, end, zero, zlast, &counts[i0], &counts[i1]);
+            counts[i2] = deep_scalar_m1(lx[i2], ly[i2], dxs[i2], dy, m, n + 1, end, base, blast, zero, zlast);
+          } else {
+            deep_pair_m0(lx[i0], ly[i0], m, base, blast, lx[i1], ly[i1], m, base, blast, n + 1, end, zero, zlast, &counts[i0], &counts[i1]);
+            counts[i2] = deep_scalar_m0(lx[i2], ly[i2], m, n + 1, end, base, blast, zero, zlast);
+          }
+        }
+        return;
+      }
+    }
+    if (++step == per) {
+      oxA = xA; oyA = yA; oxB = xB; oyB = yB; ozr = szr; ozi = szi;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0;
+  counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0;
 }
 
 static __attribute__((noinline)) void eval_deep_4_from_m0(
@@ -1469,6 +1625,8 @@ static inline __attribute__((always_inline)) double deep_folded_scalar_finish_t(
   int m, int n, int end, const double* ref, int ref_last
 ) {
   double u = ref[m << 1], v = ref[(m << 1) + 1];
+  double ox = 0.0, oy = 0.0, ou = 1e300, ov = 1e300;
+  int per = 16, step = 0;
   for (; n <= end; n++) {
     double nx = (u + u + x) * x - (v + v + y) * y + dx;
     double d = 2.0 * (u * y + v * x + x * y);
@@ -1489,8 +1647,17 @@ static inline __attribute__((always_inline)) double deep_folded_scalar_finish_t(
       x = a; y = b; m = 0;
       u = ref[0]; v = ref[1];
     }
+    if (__builtin_expect(u == ou && v == ov, 0)) {
+      double tol = (k_fabs(x) + k_fabs(y)) * 1e-10;
+      if (k_fabs(x - ox) <= tol && k_fabs(y - oy) <= tol) return -1.0;
+    }
+    if (++step == per) {
+      ox = x; oy = y; ou = u; ov = v;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  return -1.0;
+  return -2.0;
 }
 
 static __attribute__((noinline)) double deep_folded_scalar_ship(
@@ -1522,6 +1689,10 @@ static inline __attribute__((always_inline)) void deep_folded_pair_finish_t(
 
   v128_t vu = wasm_f64x2_make(ref[m0 << 1], ref[m1 << 1]);
   v128_t vv = wasm_f64x2_make(ref[(m0 << 1) + 1], ref[(m1 << 1) + 1]);
+  v128_t ox = wasm_f64x2_const(0.0, 0.0), oy = wasm_f64x2_const(0.0, 0.0);
+  v128_t ou = wasm_f64x2_splat(1e300), ov = wasm_f64x2_splat(1e300);
+  const v128_t vtol = wasm_f64x2_splat(1e-10);
+  int per = 16, step = 0;
 
   for (; n <= end; n++) {
     v128_t nx = wasm_f64x2_add(
@@ -1596,8 +1767,37 @@ static inline __attribute__((always_inline)) void deep_folded_pair_finish_t(
       vu = wasm_f64x2_make(ref[m0 << 1], ref[m1 << 1]);
       vv = wasm_f64x2_make(ref[(m0 << 1) + 1], ref[(m1 << 1) + 1]);
     }
+    v128_t zeq = wasm_v128_and(wasm_f64x2_eq(vu, ou), wasm_f64x2_eq(vv, ov));
+    if (__builtin_expect(wasm_v128_any_true(zeq), 0)) {
+      v128_t tol = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(x), wasm_f64x2_abs(y)), vtol);
+      v128_t hit = wasm_v128_and(zeq, wasm_v128_and(
+        wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(x, ox)), tol),
+        wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(y, oy)), tol)
+      ));
+      if (__builtin_expect(wasm_v128_any_true(hit), 0)) {
+        int pm = wasm_i64x2_bitmask(hit);
+        if (pm == 3) { *out0 = -1.0; *out1 = -1.0; return; }
+        if (pm == 1) {
+          *out0 = -1.0;
+          *out1 = is_tricorn
+            ? deep_folded_scalar_tricorn(wasm_f64x2_extract_lane(x, 1), wasm_f64x2_extract_lane(y, 1), dx1, dy1, m1, n + 1, end, ref, ref_last)
+            : deep_folded_scalar_ship(wasm_f64x2_extract_lane(x, 1), wasm_f64x2_extract_lane(y, 1), dx1, dy1, m1, n + 1, end, ref, ref_last);
+          return;
+        }
+        *out1 = -1.0;
+        *out0 = is_tricorn
+          ? deep_folded_scalar_tricorn(wasm_f64x2_extract_lane(x, 0), wasm_f64x2_extract_lane(y, 0), dx0, dy0, m0, n + 1, end, ref, ref_last)
+          : deep_folded_scalar_ship(wasm_f64x2_extract_lane(x, 0), wasm_f64x2_extract_lane(y, 0), dx0, dy0, m0, n + 1, end, ref, ref_last);
+        return;
+      }
+    }
+    if (++step == per) {
+      ox = x; oy = y; ou = vu; ov = vv;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  *out0 = -1.0; *out1 = -1.0;
+  *out0 = -2.0; *out1 = -2.0;
 }
 
 static __attribute__((noinline)) void deep_folded_pair_ship(
@@ -1626,7 +1826,12 @@ static inline __attribute__((always_inline)) void eval_deep_folded_4_from_t(
   const v128_t vzero = wasm_f64x2_const(0.0, 0.0);
   const v128_t vtwo = wasm_f64x2_splat(2.0);
   const v128_t vdy = wasm_f64x2_splat(dy);
+  const v128_t vtol = wasm_f64x2_splat(1e-10);
   double su = ref[m << 1], sv = ref[(m << 1) + 1];
+  double ou = 1e300, ov = 1e300;
+  v128_t oxA = wasm_f64x2_const(0.0, 0.0), oyA = wasm_f64x2_const(0.0, 0.0);
+  v128_t oxB = wasm_f64x2_const(0.0, 0.0), oyB = wasm_f64x2_const(0.0, 0.0);
+  int per = 16, step = 0;
 
   for (int n = m + 1; n <= end; n++) {
     v128_t vu = wasm_f64x2_splat(su), vv = wasm_f64x2_splat(sv);
@@ -1740,8 +1945,49 @@ static inline __attribute__((always_inline)) void eval_deep_folded_4_from_t(
       }
       return;
     }
+    if (__builtin_expect(su == ou && sv == ov, 0)) {
+      v128_t tA = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xA), wasm_f64x2_abs(yA)), vtol);
+      v128_t tB = wasm_f64x2_mul(wasm_f64x2_add(wasm_f64x2_abs(xB), wasm_f64x2_abs(yB)), vtol);
+      v128_t hA = wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xA, oxA)), tA), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yA, oyA)), tA));
+      v128_t hB = wasm_v128_and(wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(xB, oxB)), tB), wasm_f64x2_le(wasm_f64x2_abs(wasm_f64x2_sub(yB, oyB)), tB));
+      int pm = wasm_i64x2_bitmask(hA) | (wasm_i64x2_bitmask(hB) << 2);
+      if (__builtin_expect(pm != 0, 0)) {
+        if (pm == 15) { counts[0] = counts[1] = counts[2] = counts[3] = -1.0; return; }
+        double lx[4] = { wasm_f64x2_extract_lane(xA, 0), wasm_f64x2_extract_lane(xA, 1), wasm_f64x2_extract_lane(xB, 0), wasm_f64x2_extract_lane(xB, 1) };
+        double ly[4] = { wasm_f64x2_extract_lane(yA, 0), wasm_f64x2_extract_lane(yA, 1), wasm_f64x2_extract_lane(yB, 0), wasm_f64x2_extract_lane(yB, 1) };
+        int act[4], na = 0;
+        for (int i = 0; i < 4; i++) {
+          if (pm & (1 << i)) counts[i] = -1.0;
+          else act[na++] = i;
+        }
+        if (na == 1) {
+          int i0 = act[0];
+          counts[i0] = is_tricorn ? deep_folded_scalar_tricorn(lx[i0], ly[i0], dxs[i0], dy, m, n + 1, end, ref, ref_last)
+                                  : deep_folded_scalar_ship(lx[i0], ly[i0], dxs[i0], dy, m, n + 1, end, ref, ref_last);
+        } else if (na == 2) {
+          int i0 = act[0], i1 = act[1];
+          if (is_tricorn) deep_folded_pair_tricorn(lx[i0], ly[i0], dxs[i0], dy, m, lx[i1], ly[i1], dxs[i1], dy, m, n + 1, end, ref, ref_last, &counts[i0], &counts[i1]);
+          else deep_folded_pair_ship(lx[i0], ly[i0], dxs[i0], dy, m, lx[i1], ly[i1], dxs[i1], dy, m, n + 1, end, ref, ref_last, &counts[i0], &counts[i1]);
+        } else if (na == 3) {
+          int i0 = act[0], i1 = act[1], i2 = act[2];
+          if (is_tricorn) {
+            deep_folded_pair_tricorn(lx[i0], ly[i0], dxs[i0], dy, m, lx[i1], ly[i1], dxs[i1], dy, m, n + 1, end, ref, ref_last, &counts[i0], &counts[i1]);
+            counts[i2] = deep_folded_scalar_tricorn(lx[i2], ly[i2], dxs[i2], dy, m, n + 1, end, ref, ref_last);
+          } else {
+            deep_folded_pair_ship(lx[i0], ly[i0], dxs[i0], dy, m, lx[i1], ly[i1], dxs[i1], dy, m, n + 1, end, ref, ref_last, &counts[i0], &counts[i1]);
+            counts[i2] = deep_folded_scalar_ship(lx[i2], ly[i2], dxs[i2], dy, m, n + 1, end, ref, ref_last);
+          }
+        }
+        return;
+      }
+    }
+    if (++step == per) {
+      oxA = xA; oyA = yA; oxB = xB; oyB = yB; ou = su; ov = sv;
+      step = 0;
+      if (per < 2048) per <<= 1;
+    }
   }
-  counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0;
+  counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0;
 }
 
 static __attribute__((noinline)) void eval_deep_folded_4_from_ship(
@@ -2006,15 +2252,20 @@ static void deep_setup_complex(
   s->a = a; s->b = b;
 }
 
+static inline double clamp_limit_count(double c, double dlim) {
+  return (c < 0.0 || c > dlim) ? -1.0 : c;
+}
+
 static void render_deep_escape_impl(
-  uint8_t* pxs, int w, double full_hh, double unit, double radius,
-  int kind, int end,
+  uint8_t* pxs, double* ring, int w, double full_hh, double unit, double radius,
+  int kind, int limit, int end,
   const double* ref, int ref_last, const double* zero, int zlast,
-  int cScale, const float* colorTbl, int maxIdx, double wave,
+  const float* pal, double wave,
   const uint32_t* band_desc, int num_bands
 ) {
+  ensure_shade_tables();
   double hw = (double)w * 0.5;
-  double cs = (double)cScale;
+  double dlim = (double)limit;
 
   if (kind >= 3) {
     DeepSetup gs;
@@ -2023,16 +2274,17 @@ static void render_deep_escape_impl(
     double dxMax = hw * unit;
     uint8_t* out = pxs;
     for (int bi = 0; bi < num_bands; bi++) {
-      int y0 = (int)band_desc[bi * 3 + 0];
-      int rows = (int)band_desc[bi * 3 + 1];
-      uint32_t s = band_desc[bi * 3 + 2];
-      for (int ry = 0; ry < rows; ry++) {
+      int y0 = (int)band_desc[bi * 2 + 0];
+      int rows = (int)band_desc[bi * 2 + 1];
+      // Count one extra row at each internal edge so slopes are independent of strip scheduling.
+      int first = y0 > 0 ? -1 : 0, bottom = y0 + rows == (int)(2 * full_hh);
+      for (int ry = first; ry < rows + !bottom; ry++) {
         double dy = ((double)(y0 + ry) - full_hh) * unit;
         int start, safe_end;
         double x0_base, xx, y0_base, yx;
         deep_row_refine_folded(&gs, dy, dxMax, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
 
-        uint8_t* row = out + ((ry * w) << 2);
+        double* dst_row = ring + ((ry + 3) % 3) * w;
         int x = 0;
         for (; x + 7 < w; x += 8) {
           double dxs[8] = {
@@ -2044,11 +2296,7 @@ static void render_deep_escape_impl(
           double counts[8];
           if (kind == 4) eval_deep_folded_8_tricorn(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
           else           eval_deep_folded_8_ship(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
-          double b0[4], b1[4];
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b1[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          shade_4_pixels(row + (x << 2), counts, b0, cs, colorTbl, maxIdx, 1);
-          shade_4_pixels(row + ((x + 4) << 2), counts + 4, b1, cs, colorTbl, maxIdx, 1);
+          for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
@@ -2063,10 +2311,19 @@ static void render_deep_escape_impl(
             cnt = (kind == 4 ? deep_folded_scalar_tricorn(lx, ly, dx, dy, start, start + 1, end, ref, ref_last)
                              : deep_folded_scalar_ship(lx, ly, dx, dy, start, start + 1, end, ref, ref_last));
           }
-          s = xorshift32(s);
-          double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-          shade_one_pixel(row + (x << 2), (float)cnt, base, cs, colorTbl, maxIdx);
+          dst_row[x] = clamp_limit_count(cnt, dlim);
         }
+        if (ry > 0) {
+          const double* prev = ry > first + 1 ? (ring + ((ry + 1) % 3) * w) : (const double*)0;
+          const double* cur = ring + ((ry - 1) % 3) * w;
+          shade_row_const_wave(out + (((ry - 1) * w) << 2), cur, prev, dst_row, w, y0 + ry - 1, pal, wave);
+        }
+      }
+      if (bottom && rows > 0) {
+        int last = rows - 1;
+        const double* prev = last > first ? (ring + ((last + 2) % 3) * w) : (const double*)0;
+        const double* cur = ring + (last % 3) * w;
+        shade_row_const_wave(out + ((last * w) << 2), cur, prev, (const double*)0, w, y0 + last, pal, wave);
       }
       out += (rows * w) << 2;
     }
@@ -2082,12 +2339,13 @@ static void render_deep_escape_impl(
 
   uint8_t* out = pxs;
   for (int bi = 0; bi < num_bands; bi++) {
-    int y0 = (int)band_desc[bi * 3 + 0];
-    int rows = (int)band_desc[bi * 3 + 1];
-    uint32_t s = band_desc[bi * 3 + 2];
-    for (int ry = 0; ry < rows; ry++) {
+    int y0 = (int)band_desc[bi * 2 + 0];
+    int rows = (int)band_desc[bi * 2 + 1];
+    // Count one extra row at each internal edge so slopes are independent of strip scheduling.
+    int first = y0 > 0 ? -1 : 0, bottom = y0 + rows == (int)(2 * full_hh);
+    for (int ry = first; ry < rows + !bottom; ry++) {
       double dy = ((double)(y0 + ry) - full_hh) * unit;
-      uint8_t* row = out + ((ry * w) << 2);
+      double* dst_row = ring + ((ry + 3) % 3) * w;
       int x = 0;
       if (mandel) {
         for (; x + 7 < w; x += 8) {
@@ -2099,11 +2357,7 @@ static void render_deep_escape_impl(
           };
           double counts[8];
           eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
-          double b0[4], b1[4];
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b1[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          shade_4_pixels(row + (x << 2), counts, b0, cs, colorTbl, maxIdx, 1);
-          shade_4_pixels(row + ((x + 4) << 2), counts + 4, b1, cs, colorTbl, maxIdx, 1);
+          for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
@@ -2115,9 +2369,7 @@ static void render_deep_escape_impl(
           } else {
             cnt = deep_scalar_m1(lx, ly, dx, dy, start, start + 1, end, ref, ref_last, zero, zlast);
           }
-          s = xorshift32(s);
-          double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-          shade_one_pixel(row + (x << 2), (float)cnt, base, cs, colorTbl, maxIdx);
+          dst_row[x] = clamp_limit_count(cnt, dlim);
         }
       } else {
         for (; x + 7 < w; x += 8) {
@@ -2129,11 +2381,7 @@ static void render_deep_escape_impl(
           };
           double counts[8];
           eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
-          double b0[4], b1[4];
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b1[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          shade_4_pixels(row + (x << 2), counts, b0, cs, colorTbl, maxIdx, 1);
-          shade_4_pixels(row + ((x + 4) << 2), counts + 4, b1, cs, colorTbl, maxIdx, 1);
+          for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
@@ -2145,11 +2393,20 @@ static void render_deep_escape_impl(
           } else {
             cnt = deep_scalar_m0(lx, ly, start, start + 1, end, ref, ref_last, zero, zlast);
           }
-          s = xorshift32(s);
-          double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-          shade_one_pixel(row + (x << 2), (float)cnt, base, cs, colorTbl, maxIdx);
+          dst_row[x] = clamp_limit_count(cnt, dlim);
         }
       }
+      if (ry > 0) {
+        const double* prev = ry > first + 1 ? (ring + ((ry + 1) % 3) * w) : (const double*)0;
+        const double* cur = ring + ((ry - 1) % 3) * w;
+        shade_row_const_wave(out + (((ry - 1) * w) << 2), cur, prev, dst_row, w, y0 + ry - 1, pal, wave);
+      }
+    }
+    if (bottom && rows > 0) {
+      int last = rows - 1;
+      const double* prev = last > first ? (ring + ((last + 2) % 3) * w) : (const double*)0;
+      const double* cur = ring + (last % 3) * w;
+      shade_row_const_wave(out + ((last * w) << 2), cur, prev, (const double*)0, w, y0 + last, pal, wave);
     }
     out += (rows * w) << 2;
   }
@@ -2164,66 +2421,106 @@ EXPORT void eval_deep_escape_points(
   if (kind >= 3) {
     DeepSetup gs;
     deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
-    for (int i = 0; i < n_pts; i++) {
-      double dx = pts[i << 1], dy = pts[(i << 1) + 1];
+    int i = 0;
+    while (i < n_pts) {
+      double dy = pts[(i << 1) + 1];
+      int run = 1;
+      while (i + run < n_pts && run < 8 && pts[((i + run) << 1) + 1] == dy) run++;
       int start, safe_end;
       double x0_base, xx, y0_base, yx;
       deep_row_refine_folded(&gs, dy, radius, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
-      double dxs[8] = { dx, dx, dx, dx, dx, dx, dx, dx };
-      double counts[8];
-      if (kind == 4) eval_deep_folded_8_tricorn(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
-      else           eval_deep_folded_8_ship(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
-      out_counts[i] = counts[0];
+      if (run == 8) {
+        double dxs[8];
+        for (int j = 0; j < 8; j++) dxs[j] = pts[(i + j) << 1];
+        double counts[8];
+        if (kind == 4) eval_deep_folded_8_tricorn(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
+        else           eval_deep_folded_8_ship(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
+        for (int j = 0; j < 8; j++) out_counts[i + j] = counts[j];
+      } else {
+        for (int j = 0; j < run; j++) {
+          double dx = pts[(i + j) << 1];
+          double lx = x0_base + xx * dx, ly = y0_base + yx * dx;
+          if (ref_last == 1) {
+            double u = ref[2] + lx, v = ref[3] + ly, r = u * u + v * v;
+            out_counts[i + j] = (r >= 256.0) ? k_smooth(1, r)
+              : (kind == 4 ? deep_folded_scalar_tricorn(u, v, dx, dy, 0, start + 1, end, ref, ref_last)
+                           : deep_folded_scalar_ship(u, v, dx, dy, 0, start + 1, end, ref, ref_last));
+          } else {
+            out_counts[i + j] = (kind == 4 ? deep_folded_scalar_tricorn(lx, ly, dx, dy, start, start + 1, end, ref, ref_last)
+                                           : deep_folded_scalar_ship(lx, ly, dx, dy, start, start + 1, end, ref, ref_last));
+          }
+        }
+      }
+      i += run;
     }
     return;
   }
   int mandel = (kind == 0);
   DeepSetup cs_setup;
   deep_setup_complex(mandel, radius, end, ref, ref_last, &cs_setup);
-  for (int i = 0; i < n_pts; i++) {
-    double dx = pts[i << 1], dy = pts[(i << 1) + 1];
-    double dxs[8] = { dx, dx, dx, dx, dx, dx, dx, dx };
-    double counts[8];
-    if (mandel) eval_deep_8_m1(dxs, dy, cs_setup.start, cs_setup.safe_end, end, cs_setup.a, cs_setup.b, ref, ref_last, zero, zlast, counts);
-    else        eval_deep_8_m0(dxs, dy, cs_setup.start, cs_setup.safe_end, end, cs_setup.a, cs_setup.b, ref, ref_last, zero, zlast, counts);
-    out_counts[i] = counts[0];
+  int start = cs_setup.start, safe_end = cs_setup.safe_end;
+  double a = cs_setup.a, b = cs_setup.b;
+  int i = 0;
+  while (i < n_pts) {
+    double dy = pts[(i << 1) + 1];
+    int run = 1;
+    while (i + run < n_pts && run < 8 && pts[((i + run) << 1) + 1] == dy) run++;
+    if (run == 8) {
+      double dxs[8];
+      for (int j = 0; j < 8; j++) dxs[j] = pts[(i + j) << 1];
+      double counts[8];
+      if (mandel) eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
+      else        eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, ref, ref_last, zero, zlast, counts);
+      for (int j = 0; j < 8; j++) out_counts[i + j] = counts[j];
+    } else {
+      for (int j = 0; j < run; j++) {
+        double dx = pts[(i + j) << 1];
+        double lx = a * dx - b * dy, ly = a * dy + b * dx;
+        if (start == ref_last) {
+          double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
+          out_counts[i + j] = (r >= 256.0) ? k_smooth(start, r)
+            : (mandel ? deep_scalar_m1(u, v, dx, dy, 0, start + 1, end, zero, zlast, zero, zlast)
+                      : deep_scalar_m0(u, v, 0, start + 1, end, zero, zlast, zero, zlast));
+        } else {
+          out_counts[i + j] = mandel
+            ? deep_scalar_m1(lx, ly, dx, dy, start, start + 1, end, ref, ref_last, zero, zlast)
+            : deep_scalar_m0(lx, ly, start, start + 1, end, ref, ref_last, zero, zlast);
+        }
+      }
+    }
+    i += run;
   }
 }
 
 EXPORT void render_deep_escape_bands(
-  uint8_t* pxs, int w, int full_h, double unit, double radius,
-  int kind, int end,
+  uint8_t* pxs, double* ring, int w, int full_h, double unit, double radius,
+  int kind, int limit, int end,
   const double* ref, int ref_last, const double* zero, int zlast,
-  int cScale, const float* colorTbl, int maxIdx, double wave,
+  const float* pal, double wave,
   const uint32_t* band_desc, int num_bands
 ) {
-  render_deep_escape_impl(pxs, w, (double)full_h * 0.5, unit, radius, kind, end, ref, ref_last, zero, zlast, cScale, colorTbl, maxIdx, wave, band_desc, num_bands);
+  render_deep_escape_impl(pxs, ring, w, (double)full_h * 0.5, unit, radius, kind, limit, end, ref, ref_last, zero, zlast, pal, wave, band_desc, num_bands);
 }
 
-// Entry point for deep escape-time rendering (computes linear prefix skip + full frame + fused shade).
+// Entry point for deep escape-time rendering (computes linear prefix skip + full frame + band-limited shade).
 EXPORT void render_deep_escape(
-  uint8_t* pxs, int w, int h, double unit, double radius,
-  int kind, int end,
+  uint8_t* pxs, double* ring, int w, int h, double unit, double radius,
+  int kind, int limit, int end,
   const double* ref, int ref_last, const double* zero, int zlast,
-  int cScale, const float* colorTbl, int maxIdx, double wave,
-  double origin_y, uint32_t s
+  const float* pal, double wave, double origin_y
 ) {
-  uint32_t desc[3] = { 0u, (uint32_t)h, s };
-  render_deep_escape_impl(pxs, w, origin_y, unit, radius, kind, end, ref, ref_last, zero, zlast, cScale, colorTbl, maxIdx, wave, desc, 1);
+  uint32_t desc[2] = { 0u, (uint32_t)h };
+  render_deep_escape_impl(pxs, ring, w, origin_y, unit, radius, kind, limit, end, ref, ref_last, zero, zlast, pal, wave, desc, 1);
 }
 
 // Fast background-only fill when deep Mandelbrot disk is completely inside radius 1/4.
 EXPORT void fill_deep_interior(uint8_t* pxs, int w, int h, double wave) {
-  uint32_t s = 14739u ^ 0x9e3779b9u;
-  int n = w * h;
-  for (int i = 0; i < n; i++) {
-    s = xorshift32(s);
-    double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-    uint8_t* dst = pxs + (i << 2);
-    dst[0] = clamp_u8(base);
-    dst[1] = clamp_u8(base + 3.0);
-    dst[2] = clamp_u8(base + 10.0);
-    dst[3] = 255;
+  for (int y = 0; y < h; y++) {
+    uint8_t* row = pxs + ((y * w) << 2);
+    for (int x = 0; x < w; x++) {
+      double base = 2.0 + 10.0 * k_grain(x, y) + wave;
+      *(uint32_t*)(row + (x << 2)) = pack_rgba_f64(base, base + 3.0, base + 10.0);
+    }
   }
 }
 
@@ -2499,13 +2796,13 @@ static inline __attribute__((always_inline)) double eval_shallow_scalar_from_t(
       if (k_fabs(u - ou) < 1e-12 && k_fabs(v - ov) < 1e-12) return -1.0;
       if (++step == period) { ou = u; ov = v; step = 0; period <<= 1; }
     }
-    return -1.0;
+    return -2.0;
   } else if (kind == 1) {
     for (; n < limMax; n++) {
       v = 2.0 * u * v + 0.156; u = u2 - v2 - 0.8; u2 = u * u; v2 = v * v;
       if (u2 + v2 >= 256.0) return k_smooth(n + 1, u2 + v2);
     }
-    return -1.0;
+    return -2.0;
   } else if (kind == 2) {
     for (; n < lim; n++) {
       v = 2.0 * u * v + jy; u = u2 - v2 + jx; u2 = u * u; v2 = v * v;
@@ -2518,7 +2815,7 @@ static inline __attribute__((always_inline)) double eval_shallow_scalar_from_t(
       if (k_fabs(u - ou) < 1e-12 && k_fabs(v - ov) < 1e-12) return -1.0;
       if (++step == period) { ou = u; ov = v; step = 0; period <<= 1; }
     }
-    return -1.0;
+    return -2.0;
   } else if (kind == 3) {
     for (; n < lim; n++) {
       double next = 2.0 * u * v; if (next < 0.0) next = -next;
@@ -2533,7 +2830,7 @@ static inline __attribute__((always_inline)) double eval_shallow_scalar_from_t(
       if (k_fabs(u - ou) < 1e-12 && k_fabs(v - ov) < 1e-12) return -1.0;
       if (++step == period) { ou = u; ov = v; step = 0; period <<= 1; }
     }
-    return -1.0;
+    return -2.0;
   } else {
     for (; n < lim; n++) {
       v = -2.0 * u * v + py; u = u2 - v2 + px; u2 = u * u; v2 = v * v;
@@ -2546,7 +2843,7 @@ static inline __attribute__((always_inline)) double eval_shallow_scalar_from_t(
       if (k_fabs(u - ou) < 1e-12 && k_fabs(v - ov) < 1e-12) return -1.0;
       if (++step == period) { ou = u; ov = v; step = 0; period <<= 1; }
     }
-    return -1.0;
+    return -2.0;
   }
 }
 
@@ -2659,7 +2956,7 @@ static inline __attribute__((always_inline)) void eval_shallow_pair_from_t(
       return;
     }
   }
-  if (kind == 1) { *out0 = -1.0; *out1 = -1.0; return; }
+  if (kind == 1) { *out0 = -2.0; *out1 = -2.0; return; }
 
   v128_t ou, ov;
   if (period == 0) { ou = u; ov = v; period = 16; step = 0; }
@@ -2769,7 +3066,7 @@ static inline __attribute__((always_inline)) void eval_shallow_pair_from_t(
     }
     if (++step == period) { ou = u; ov = v; step = 0; period <<= 1; }
   }
-  *out0 = -1.0; *out1 = -1.0;
+  *out0 = -2.0; *out1 = -2.0;
 }
 
 static __attribute__((noinline)) void eval_shallow_pair_from(
@@ -2964,7 +3261,7 @@ static inline __attribute__((always_inline)) void eval_shallow_4_t(
       return;
     }
   }
-  if (kind == 1) { counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0; return; }
+  if (kind == 1) { counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0; return; }
 
   v128_t ouA = uA, ovA = vA, ouB = uB, ovB = vB;
   int period = 16, step = 0;
@@ -3076,7 +3373,7 @@ static inline __attribute__((always_inline)) void eval_shallow_4_t(
     }
     if (++step == period) { ouA = uA; ovA = vA; ouB = uB; ovB = vB; step = 0; period <<= 1; }
   }
-  counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0;
+  counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0;
 }
 
 static __attribute__((noinline)) void eval_shallow_4_k0(double p0, double p1, double p2, double p3, double py, int max_iter, int safe_lim, int bs, double c[4]) { eval_shallow_4_t(0, p0, p1, p2, p3, py, max_iter, safe_lim, bs, c); }
@@ -3161,7 +3458,7 @@ static inline __attribute__((always_inline)) void eval_shallow_4_from_safe_t(
       return;
     }
   }
-  if (kind == 1) { counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0; return; }
+  if (kind == 1) { counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0; return; }
 
   v128_t ouA = uA, ovA = vA, ouB = uB, ovB = vB;
   int period = 16, step = 0;
@@ -3265,7 +3562,7 @@ static inline __attribute__((always_inline)) void eval_shallow_4_from_safe_t(
     }
     if (++step == period) { ouA = uA; ovA = vA; ouB = uB; ovB = vB; step = 0; period <<= 1; }
   }
-  counts[0] = -1.0; counts[1] = -1.0; counts[2] = -1.0; counts[3] = -1.0;
+  counts[0] = -2.0; counts[1] = -2.0; counts[2] = -2.0; counts[3] = -2.0;
 }
 
 static __attribute__((noinline)) void eval_shallow_4_from_safe_k0(const double p[4], double py, v128_t uA, v128_t vA, v128_t uB, v128_t vB, int n, int lm, int bs, double c[4]) { eval_shallow_4_from_safe_t(0, p, py, uA, vA, uB, vB, n, lm, bs, c); }
@@ -3364,13 +3661,14 @@ static int compute_shallow_safe_lim(int kind, double cx, double cy, double radiu
 }
 
 static void render_escape_full_impl(
-  uint8_t* pxs, int w, double full_hh, double cx, double cy, double unit, double radius,
-  int max_iter, int kind, int cScale, const float* colorTbl, int maxIdx,
+  uint8_t* pxs, double* ring, int w, double full_hh, double cx, double cy, double unit, double radius,
+  int limit, int max_iter, int kind, const float* pal, int preview,
   const uint32_t* band_desc, int num_bands
 ) {
+  ensure_shade_tables();
   double hw = (double)w * 0.5;
-  double cs = (double)cScale;
-  int sinStep = unit < 0.015 ? 4 : 1;
+  double dlim = (double)limit;
+  int use_tiles = unit < 0.015;
   int safe_lim = compute_shallow_safe_lim(kind, cx, cy, radius, max_iter);
   int batch_safe = (kind == 1 || kind == 2) ? 1 : (k_fabs(cx) + k_fabs(cy) + radius < 16.0);
 
@@ -3378,14 +3676,15 @@ static void render_escape_full_impl(
   int limMax = max_iter - 1;
   uint8_t* out = pxs;
   for (int bi = 0; bi < num_bands; bi++) {
-    int y0 = (int)band_desc[bi * 3 + 0];
-    int rows = (int)band_desc[bi * 3 + 1];
-    uint32_t s = band_desc[bi * 3 + 2];
+    int y0 = (int)band_desc[bi * 2 + 0];
+    int rows = (int)band_desc[bi * 2 + 1];
     int n_tiles = ((w & ~7) + 31) >> 5;
     if (n_tiles > 128) n_tiles = 128;
-    for (int ry = 0; ry < rows; ry++) {
-      if (sinStep == 4 && (ry & 15) == 0) {
-        int block_h = rows - ry;
+    // Count one extra row at each internal edge so slopes are independent of strip scheduling.
+    int first = y0 > 0 ? -1 : 0, bottom = y0 + rows == (int)(2 * full_hh);
+    for (int ry = first; ry < rows + !bottom; ry++) {
+      if (use_tiles && ((ry - first) & 15) == 0) {
+        int block_h = rows + !bottom - ry;
         if (block_h > 16) block_h = 16;
         double hy = (double)(block_h - 1) * 0.5;
         double py_mid = cy + ((double)(y0 + ry) + hy - full_hh) * unit;
@@ -3400,66 +3699,12 @@ static void render_escape_full_impl(
         }
       }
       double py = cy + ((double)(y0 + ry) - full_hh) * unit;
-      double py8 = py * 8.0;
-      uint8_t* row = out + ((ry * w) << 2);
-
-      if (sinStep == 4) {
-        double px0 = cx - hw * unit;
-        double a0 = py8 + px0;
-        double sa = k_sin(a0), ca = k_cos(a0);
-        double th = px0 * 7.0 + sa;
-        double st = k_sin(th), ct = k_cos(th);
-        double w0 = 3.0 * st;
-        int x = 0;
-        int fast_wave = (unit < 0.0015);
-        double h4 = 4.0 * unit, h4_7 = 28.0 * unit;
-        double ch = fast_wave ? k_cos(h4) : 0.0;
-        double sh = fast_wave ? k_sin(h4) : 0.0;
-        const v128_t vpy8 = wasm_f64x2_splat(py8);
-        const v128_t v7 = wasm_f64x2_splat(7.0);
-        const v128_t v3 = wasm_f64x2_splat(3.0);
-        int reanchor = 0;
+      double* dst_row = ring + ((ry + 3) % 3) * w;
+      int x = 0;
+      if (use_tiles) {
         for (; x + 7 < w; x += 8) {
           int ti = x >> 5;
           int tile_safe = (ti < 128) ? tile_safe_row[ti] : safe_lim;
-
-          double w1, w2;
-          if (fast_wave) {
-            if (__builtin_expect(++reanchor == 32, 0)) {
-              reanchor = 0;
-              double p4 = cx + ((double)(x + 4) - hw) * unit;
-              double a4 = py8 + p4;
-              sa = k_sin(a4); ca = k_cos(a4);
-              double t4 = p4 * 7.0 + sa;
-              st = k_sin(t4); ct = k_cos(t4);
-              w1 = 3.0 * st;
-            } else {
-              double nsa = sa * ch + ca * sh, nca = ca * ch - sa * sh;
-              double d = h4_7 + (nsa - sa);
-              double d2 = d * d;
-              double cd = 1.0 - d2 * (0.5 - d2 * 0.04166666666666666667);
-              double sd = d * (1.0 - d2 * (0.16666666666666666667 - d2 * 0.00833333333333333333));
-              double nst = st * cd + ct * sd, nct = ct * cd - st * sd;
-              sa = nsa; ca = nca; st = nst; ct = nct;
-              w1 = 3.0 * st;
-            }
-            {
-              double nsa = sa * ch + ca * sh, nca = ca * ch - sa * sh;
-              double d = h4_7 + (nsa - sa);
-              double d2 = d * d;
-              double cd = 1.0 - d2 * (0.5 - d2 * 0.04166666666666666667);
-              double sd = d * (1.0 - d2 * (0.16666666666666666667 - d2 * 0.00833333333333333333));
-              double nst = st * cd + ct * sd, nct = ct * cd - st * sd;
-              sa = nsa; ca = nca; st = nst; ct = nct;
-              w2 = 3.0 * st;
-            }
-          } else {
-            v128_t vpx = wasm_f64x2_make(cx + ((double)(x + 4) - hw) * unit, cx + ((double)(x + 8) - hw) * unit);
-            v128_t vw = wasm_f64x2_mul(v3, k_sin_2(wasm_f64x2_add(wasm_f64x2_mul(vpx, v7), k_sin_2(wasm_f64x2_add(vpy8, vpx)))));
-            w1 = wasm_f64x2_extract_lane(vw, 0);
-            w2 = wasm_f64x2_extract_lane(vw, 1);
-          }
-
           double c8[8];
           if (tile_safe >= limMax) {
             c8[0] = c8[1] = c8[2] = c8[3] = c8[4] = c8[5] = c8[6] = c8[7] = -1.0;
@@ -3490,83 +3735,47 @@ static void render_escape_full_impl(
               default: eval_shallow_4_k4(p0, p1, p2, p3, py, max_iter, tile_safe, batch_safe, c8); eval_shallow_4_k4(p4, p5, p6, p7, py, max_iter, tile_safe, batch_safe, c8 + 4); break;
             }
           }
-
-          double dw0 = (w1 - w0) * 0.25, wave = w0;
-          double b0[4], b1[4];
-          for (int j = 0; j < 4; j++, wave += dw0) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          double dw1 = (w2 - w1) * 0.25; wave = w1;
-          for (int j = 0; j < 4; j++, wave += dw1) { s = xorshift32(s); b1[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          shade_4_pixels(row + (x << 2), c8, b0, cs, colorTbl, maxIdx, 0);
-          shade_4_pixels(row + ((x + 4) << 2), c8 + 4, b1, cs, colorTbl, maxIdx, 0);
-          w0 = w2;
+          for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(c8[j], dlim);
         }
-        for (; x + 3 < w; x += 4) {
-          double px1 = cx + ((double)(x + 4) - hw) * unit;
-          double w1 = 3.0 * k_sin(px1 * 7.0 + k_sin(py8 + px1));
-          double dw = (w1 - w0) * 0.25;
-          double c0[4];
-          double p0 = cx + ((double)x - hw) * unit, p1 = cx + ((double)(x + 1) - hw) * unit;
-          double p2 = cx + ((double)(x + 2) - hw) * unit, p3 = cx + ((double)(x + 3) - hw) * unit;
-          switch (kind) {
-            case 0: eval_shallow_4_k0(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 1: eval_shallow_4_k1(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 2: eval_shallow_4_k2(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 3: eval_shallow_4_k3(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            default: eval_shallow_4_k4(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-          }
-          double wave = w0, b0[4];
-          for (int j = 0; j < 4; j++, wave += dw) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave; }
-          shade_4_pixels(row + (x << 2), c0, b0, cs, colorTbl, maxIdx, 0);
-          w0 = w1;
+      }
+      for (; x + 3 < w; x += 4) {
+        double p0 = cx + ((double)x - hw) * unit, p1 = cx + ((double)(x + 1) - hw) * unit;
+        double p2 = cx + ((double)(x + 2) - hw) * unit, p3 = cx + ((double)(x + 3) - hw) * unit;
+        double c0[4];
+        switch (kind) {
+          case 0: eval_shallow_4_k0(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
+          case 1: eval_shallow_4_k1(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
+          case 2: eval_shallow_4_k2(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
+          case 3: eval_shallow_4_k3(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
+          default: eval_shallow_4_k4(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
         }
-        if (x < w) {
-          int rem = w - x;
-          double px1 = cx + ((double)w - hw) * unit;
-          double w1 = 3.0 * k_sin(px1 * 7.0 + k_sin(py8 + px1));
-          double dw = (w1 - w0) / (double)rem;
-          double wave = w0;
-          for (; x < w; x++, wave += dw) {
-            double cnt = eval_shallow_scalar(kind, cx + ((double)x - hw) * unit, py, max_iter);
-            s = xorshift32(s);
-            double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-            shade_one_pixel(row + (x << 2), cnt, base, cs, colorTbl, maxIdx);
-          }
+        for (int j = 0; j < 4; j++) dst_row[x + j] = clamp_limit_count(c0[j], dlim);
+      }
+      for (; x < w; x++) {
+        double cnt = eval_shallow_scalar(kind, cx + ((double)x - hw) * unit, py, max_iter);
+        dst_row[x] = clamp_limit_count(cnt, dlim);
+      }
+      if (ry > 0) {
+        int sy = y0 + ry - 1;
+        const double* prev = ry > first + 1 ? (ring + ((ry + 1) % 3) * w) : (const double*)0;
+        const double* cur = ring + ((ry - 1) % 3) * w;
+        uint8_t* row = out + (((ry - 1) * w) << 2);
+        if (preview) shade_row_const_wave(row, cur, prev, dst_row, w, sy, pal, 0.0);
+        else {
+          double spy = cy + ((double)sy - full_hh) * unit;
+          shade_row_shallow_wave(row, cur, prev, dst_row, w, sy, pal, cx, hw, spy * 8.0, unit);
         }
-      } else {
-        int x = 0;
-        const v128_t vpy8 = wasm_f64x2_splat(py8);
-        const v128_t v7 = wasm_f64x2_splat(7.0);
-        const v128_t v3 = wasm_f64x2_splat(3.0);
-        for (; x + 3 < w; x += 4) {
-          double p0 = cx + ((double)x - hw) * unit, p1 = cx + ((double)(x + 1) - hw) * unit;
-          double p2 = cx + ((double)(x + 2) - hw) * unit, p3 = cx + ((double)(x + 3) - hw) * unit;
-          double c0[4];
-          switch (kind) {
-            case 0: eval_shallow_4_k0(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 1: eval_shallow_4_k1(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 2: eval_shallow_4_k2(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            case 3: eval_shallow_4_k3(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-            default: eval_shallow_4_k4(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c0); break;
-          }
-          v128_t vp01 = wasm_f64x2_make(p0, p1), vp23 = wasm_f64x2_make(p2, p3);
-          v128_t w01 = wasm_f64x2_mul(v3, k_sin_2(wasm_f64x2_add(wasm_f64x2_mul(vp01, v7), k_sin_2(wasm_f64x2_add(vpy8, vp01)))));
-          v128_t w23 = wasm_f64x2_mul(v3, k_sin_2(wasm_f64x2_add(wasm_f64x2_mul(vp23, v7), k_sin_2(wasm_f64x2_add(vpy8, vp23)))));
-          double ws[4] = {
-            wasm_f64x2_extract_lane(w01, 0), wasm_f64x2_extract_lane(w01, 1),
-            wasm_f64x2_extract_lane(w23, 0), wasm_f64x2_extract_lane(w23, 1)
-          };
-          double b0[4];
-          for (int j = 0; j < 4; j++) { s = xorshift32(s); b0[j] = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + ws[j]; }
-          shade_4_pixels(row + (x << 2), c0, b0, cs, colorTbl, maxIdx, 0);
-        }
-        for (; x < w; x++) {
-          double pxc = cx + ((double)x - hw) * unit;
-          double cnt = eval_shallow_scalar(kind, pxc, py, max_iter);
-          double wave = 3.0 * k_sin(pxc * 7.0 + k_sin(py8 + pxc));
-          s = xorshift32(s);
-          double base = 7.0 + ((double)(s & 1023u) * 0.009765625 - 5.0) + wave;
-          shade_one_pixel(row + (x << 2), cnt, base, cs, colorTbl, maxIdx);
-        }
+      }
+    }
+    if (bottom && rows > 0) {
+      int last = rows - 1, sy = y0 + last;
+      const double* prev = last > first ? (ring + ((last + 2) % 3) * w) : (const double*)0;
+      const double* cur = ring + (last % 3) * w;
+      uint8_t* row = out + ((last * w) << 2);
+      if (preview) shade_row_const_wave(row, cur, prev, (const double*)0, w, sy, pal, 0.0);
+      else {
+        double spy = cy + ((double)sy - full_hh) * unit;
+        shade_row_shallow_wave(row, cur, prev, (const double*)0, w, sy, pal, cx, hw, spy * 8.0, unit);
       }
     }
     out += (rows * w) << 2;
@@ -3581,13 +3790,17 @@ EXPORT void eval_shallow_escape_points(
   int batch_safe = (kind == 1 || kind == 2) ? 1 : (k_fabs(cx) + k_fabs(cy) + radius < 16.0);
   int limMax = max_iter - 1;
   if (safe_lim >= limMax) {
-    for (int i = 0; i < n_pts; i++) out_counts[i] = -1.0;
+    for (int i = 0; i < n_pts; i++) out_counts[i] = -2.0;
     return;
   }
-  for (int i = 0; i < n_pts; i++) {
-    double px = pts[i << 1], py = pts[(i << 1) + 1];
-    if (safe_lim >= 4) {
-      double p8[8] = { px, px, px, px, px, px, px, px };
+  int i = 0;
+  while (i < n_pts) {
+    double py = pts[(i << 1) + 1];
+    int run = 1;
+    while (i + run < n_pts && run < 8 && pts[((i + run) << 1) + 1] == py) run++;
+    if (run == 8 && safe_lim >= 4) {
+      double p8[8];
+      for (int j = 0; j < 8; j++) p8[j] = pts[(i + j) << 1];
       double c8[8];
       switch (kind) {
         case 0: eval_shallow_8_safe_k0(p8, py, max_iter, safe_lim, batch_safe, c8); break;
@@ -3596,49 +3809,59 @@ EXPORT void eval_shallow_escape_points(
         case 3: eval_shallow_8_safe_k3(p8, py, max_iter, safe_lim, batch_safe, c8); break;
         default: eval_shallow_8_safe_k4(p8, py, max_iter, safe_lim, batch_safe, c8); break;
       }
-      out_counts[i] = c8[0];
-    } else {
+      for (int j = 0; j < 8; j++) out_counts[i + j] = c8[j];
+      i += 8;
+    } else if (run >= 4) {
       double c4[4];
+      double p0 = pts[(i + 0) << 1], p1 = pts[(i + 1) << 1], p2 = pts[(i + 2) << 1], p3 = pts[(i + 3) << 1];
       switch (kind) {
-        case 0: eval_shallow_4_k0(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
-        case 1: eval_shallow_4_k1(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
-        case 2: eval_shallow_4_k2(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
-        case 3: eval_shallow_4_k3(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
-        default: eval_shallow_4_k4(px, px, px, px, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 0: eval_shallow_4_k0(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 1: eval_shallow_4_k1(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 2: eval_shallow_4_k2(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c4); break;
+        case 3: eval_shallow_4_k3(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c4); break;
+        default: eval_shallow_4_k4(p0, p1, p2, p3, py, max_iter, safe_lim, batch_safe, c4); break;
       }
-      out_counts[i] = c4[0];
+      for (int j = 0; j < 4; j++) out_counts[i + j] = c4[j];
+      i += 4;
+    } else {
+      for (int j = 0; j < run; j++) {
+        out_counts[i + j] = eval_shallow_scalar(kind, pts[(i + j) << 1], py, max_iter);
+      }
+      i += run;
     }
   }
 }
 
 EXPORT void render_escape_full_bands(
-  uint8_t* pxs, int w, int full_h, double cx, double cy, double unit,
-  int max_iter, int kind, int cScale, const float* colorTbl, int maxIdx,
+  uint8_t* pxs, double* ring, int w, int full_h, double cx, double cy, double unit,
+  int limit, int max_iter, int kind, const float* pal, int preview,
   const uint32_t* band_desc, int num_bands
 ) {
   double radius = k_hypot2((double)w, (double)full_h) * unit * 0.5;
-  render_escape_full_impl(pxs, w, (double)full_h * 0.5, cx, cy, unit, radius, max_iter, kind, cScale, colorTbl, maxIdx, band_desc, num_bands);
+  render_escape_full_impl(pxs, ring, w, (double)full_h * 0.5, cx, cy, unit, radius, limit, max_iter, kind, pal, preview, band_desc, num_bands);
 }
 
 EXPORT void render_escape_full(
-  uint8_t* pxs, int w, int h, double cx, double cy, double unit,
-  int max_iter, int kind, int cScale, const float* colorTbl, int maxIdx,
-  double origin_y, uint32_t s
+  uint8_t* pxs, double* ring, int w, int h, double cx, double cy, double unit,
+  int limit, int max_iter, int kind, const float* pal, int preview, double origin_y
 ) {
-  uint32_t desc[3] = { 0u, (uint32_t)h, s };
+  uint32_t desc[2] = { 0u, (uint32_t)h };
   double max_dy = k_fabs(origin_y) > k_fabs((double)h - origin_y) ? k_fabs(origin_y) : k_fabs((double)h - origin_y);
   double radius = k_hypot2((double)w * 0.5, max_dy) * unit;
-  render_escape_full_impl(pxs, w, origin_y, cx, cy, unit, radius, max_iter, kind, cScale, colorTbl, maxIdx, desc, 1);
+  render_escape_full_impl(pxs, ring, w, origin_y, cx, cy, unit, radius, limit, max_iter, kind, pal, preview, desc, 1);
 }
 
 EXPORT void render_escape_preview(
-  uint8_t* pxs, float* counts, int w, int h, double cx, double cy, double unit,
-  int max_iter, int kind, int cScale, const float* colorTbl, int maxIdx
+  uint8_t* pxs, double* counts, int w, int h, double cx, double cy, double unit,
+  int limit, int max_iter, int kind, const float* pal
 ) {
   double hw = (double)w * 0.5, hh = (double)h * 0.5;
+  double dlim = (double)limit;
   int total = w * h;
-  const float sentinel = -2.0f;
+  const double sentinel = -3.0;
   for (int i = 0; i < total; i++) counts[i] = sentinel;
+
+  #define EVAL_P(X, Y) clamp_limit_count(eval_shallow_scalar(kind, cx + ((double)(X) - hw) * unit, cy + ((double)(Y) - hh) * unit, max_iter), dlim)
 
   for (int y0 = 0; y0 < h; y0 += 4) {
     int y1 = y0 + 4 < h ? y0 + 4 : h - 1;
@@ -3648,34 +3871,34 @@ EXPORT void render_escape_preview(
       int x1 = x0 + 4 < w ? x0 + 4 : w - 1;
       int xEnd = x0 + 4 < w ? x0 + 4 : w;
       int i00 = y0 * w + x0, i10 = y0 * w + x1, i01 = y1 * w + x0, i11 = y1 * w + x1;
-      double c00 = counts[i00]; if (c00 == sentinel) { c00 = eval_shallow_scalar(kind, cx + (x0 - hw) * unit, cy + (y0 - hh) * unit, max_iter); counts[i00] = c00; }
-      double c10 = counts[i10]; if (c10 == sentinel) { c10 = eval_shallow_scalar(kind, cx + (x1 - hw) * unit, cy + (y0 - hh) * unit, max_iter); counts[i10] = c10; }
-      double c01 = counts[i01]; if (c01 == sentinel) { c01 = eval_shallow_scalar(kind, cx + (x0 - hw) * unit, cy + (y1 - hh) * unit, max_iter); counts[i01] = c01; }
-      double c11 = counts[i11]; if (c11 == sentinel) { c11 = eval_shallow_scalar(kind, cx + (x1 - hw) * unit, cy + (y1 - hh) * unit, max_iter); counts[i11] = c11; }
-      if (c00 < 0.0f && c10 < 0.0f && c01 < 0.0f && c11 < 0.0f) {
+      double c00 = counts[i00]; if (c00 == sentinel) { c00 = EVAL_P(x0, y0); counts[i00] = c00; }
+      double c10 = counts[i10]; if (c10 == sentinel) { c10 = EVAL_P(x1, y0); counts[i10] = c10; }
+      double c01 = counts[i01]; if (c01 == sentinel) { c01 = EVAL_P(x0, y1); counts[i01] = c01; }
+      double c11 = counts[i11]; if (c11 == sentinel) { c11 = EVAL_P(x1, y1); counts[i11] = c11; }
+      if (c00 < 0.0 && c10 < 0.0 && c01 < 0.0 && c11 < 0.0) {
         int xm = (x0 + x1) >> 1, ym = (y0 + y1) >> 1, im = ym * w + xm;
-        double cm = counts[im]; if (cm == sentinel) { cm = eval_shallow_scalar(kind, cx + (xm - hw) * unit, cy + (ym - hh) * unit, max_iter); counts[im] = cm; }
-        if (cm < 0.0f) {
-          for (int y = y0; y < yEnd; y++) { int row = y * w; for (int x = x0; x < xEnd; x++) counts[row + x] = -1.0f; }
+        double cm = counts[im]; if (cm == sentinel) { cm = EVAL_P(xm, ym); counts[im] = cm; }
+        if (cm < 0.0) {
+          for (int y = y0; y < yEnd; y++) { int row = y * w; for (int x = x0; x < xEnd; x++) counts[row + x] = -1.0; }
           continue;
         }
-      } else if (c00 >= 0.0f && c10 >= 0.0f && c01 >= 0.0f && c11 >= 0.0f) {
+      } else if (c00 >= 0.0 && c10 >= 0.0 && c01 >= 0.0 && c11 >= 0.0) {
         double mn = c00; if (c10 < mn) mn = c10; if (c01 < mn) mn = c01; if (c11 < mn) mn = c11;
         double mx = c00; if (c10 > mx) mx = c10; if (c01 > mx) mx = c01; if (c11 > mx) mx = c11;
         double tol4 = mn * 0.025 > 2.0 ? mn * 0.025 : 2.0;
         if (mx - mn < tol4) {
           int xm = (x0 + x1) >> 1, ym = (y0 + y1) >> 1, im = ym * w + xm;
-          double cm = counts[im]; if (cm == sentinel) { cm = eval_shallow_scalar(kind, cx + (xm - hw) * unit, cy + (ym - hh) * unit, max_iter); counts[im] = cm; }
-          if (cm >= 0.0f && k_fabs((double)cm - 0.25 * ((double)c00 + (double)c10 + (double)c01 + (double)c11)) < 0.1) {
+          double cm = counts[im]; if (cm == sentinel) { cm = EVAL_P(xm, ym); counts[im] = cm; }
+          if (cm >= 0.0 && k_fabs(cm - 0.25 * (c00 + c10 + c01 + c11)) < 0.1) {
             double invDx4 = x1 > x0 ? 1.0 / (double)(x1 - x0) : 0.0;
             for (int y = y0; y < yEnd; y++) {
               double ty = (double)(y - y0) * invDy4;
-              double top = (double)c00 + ((double)c01 - (double)c00) * ty;
-              double bot = (double)c10 + ((double)c11 - (double)c10) * ty;
+              double top = c00 + (c01 - c00) * ty;
+              double bot = c10 + (c11 - c10) * ty;
               int row = y * w;
               for (int x = x0; x < xEnd; x++) {
                 int idx = row + x;
-                if (counts[idx] == sentinel) counts[idx] = (float)(top + (bot - top) * ((double)(x - x0) * invDx4));
+                if (counts[idx] == sentinel) counts[idx] = top + (bot - top) * ((double)(x - x0) * invDx4);
               }
             }
             continue;
@@ -3690,13 +3913,13 @@ EXPORT void render_escape_preview(
           int sx1 = sx + 2 < w ? sx + 2 : w - 1;
           int sxEnd = sx + 2 < xEnd ? sx + 2 : xEnd;
           int j0 = sy * w + sx, j1 = sy * w + sx1, j2 = sy1 * w + sx, j3 = sy1 * w + sx1;
-          double a0 = counts[j0]; if (a0 == sentinel) { a0 = eval_shallow_scalar(kind, cx + (sx - hw) * unit, cy + (sy - hh) * unit, max_iter); counts[j0] = a0; }
-          double a1 = counts[j1]; if (a1 == sentinel) { a1 = eval_shallow_scalar(kind, cx + (sx1 - hw) * unit, cy + (sy - hh) * unit, max_iter); counts[j1] = a1; }
-          double a2 = counts[j2]; if (a2 == sentinel) { a2 = eval_shallow_scalar(kind, cx + (sx - hw) * unit, cy + (sy1 - hh) * unit, max_iter); counts[j2] = a2; }
-          double a3 = counts[j3]; if (a3 == sentinel) { a3 = eval_shallow_scalar(kind, cx + (sx1 - hw) * unit, cy + (sy1 - hh) * unit, max_iter); counts[j3] = a3; }
-          if (a0 < 0.0f && a1 < 0.0f && a2 < 0.0f && a3 < 0.0f) {
-            for (int y = sy; y < syEnd; y++) { int row = y * w; for (int x = sx; x < sxEnd; x++) counts[row + x] = -1.0f; }
-          } else if (a0 >= 0.0f && a1 >= 0.0f && a2 >= 0.0f && a3 >= 0.0f) {
+          double a0 = counts[j0]; if (a0 == sentinel) { a0 = EVAL_P(sx, sy); counts[j0] = a0; }
+          double a1 = counts[j1]; if (a1 == sentinel) { a1 = EVAL_P(sx1, sy); counts[j1] = a1; }
+          double a2 = counts[j2]; if (a2 == sentinel) { a2 = EVAL_P(sx, sy1); counts[j2] = a2; }
+          double a3 = counts[j3]; if (a3 == sentinel) { a3 = EVAL_P(sx1, sy1); counts[j3] = a3; }
+          if (a0 < 0.0 && a1 < 0.0 && a2 < 0.0 && a3 < 0.0) {
+            for (int y = sy; y < syEnd; y++) { int row = y * w; for (int x = sx; x < sxEnd; x++) counts[row + x] = -1.0; }
+          } else if (a0 >= 0.0 && a1 >= 0.0 && a2 >= 0.0 && a3 >= 0.0) {
             double mn = a0; if (a1 < mn) mn = a1; if (a2 < mn) mn = a2; if (a3 < mn) mn = a3;
             double mx = a0; if (a1 > mx) mx = a1; if (a2 > mx) mx = a2; if (a3 > mx) mx = a3;
             double tol2 = mn * 0.03 > 1.1 ? mn * 0.03 : 1.1;
@@ -3704,31 +3927,29 @@ EXPORT void render_escape_preview(
               double invDx2 = sx1 > sx ? 1.0 / (double)(sx1 - sx) : 0.0;
               for (int y = sy; y < syEnd; y++) {
                 double ty = (double)(y - sy) * invDy2;
-                double top = (double)a0 + ((double)a2 - (double)a0) * ty;
-                double bot = (double)a1 + ((double)a3 - (double)a1) * ty;
+                double top = a0 + (a2 - a0) * ty;
+                double bot = a1 + (a3 - a1) * ty;
                 int row = y * w;
                 for (int x = sx; x < sxEnd; x++) {
                   int idx = row + x;
-                  if (counts[idx] == sentinel) counts[idx] = (float)(top + (bot - top) * ((double)(x - sx) * invDx2));
+                  if (counts[idx] == sentinel) counts[idx] = top + (bot - top) * ((double)(x - sx) * invDx2);
                 }
               }
             } else {
               for (int y = sy; y < syEnd; y++) {
-                double py = cy + (y - hh) * unit;
                 int row = y * w;
                 for (int x = sx; x < sxEnd; x++) {
                   int idx = row + x;
-                  if (counts[idx] == sentinel) counts[idx] = eval_shallow_scalar(kind, cx + (x - hw) * unit, py, max_iter);
+                  if (counts[idx] == sentinel) counts[idx] = EVAL_P(x, y);
                 }
               }
             }
           } else {
             for (int y = sy; y < syEnd; y++) {
-              double py = cy + (y - hh) * unit;
               int row = y * w;
               for (int x = sx; x < sxEnd; x++) {
                 int idx = row + x;
-                if (counts[idx] == sentinel) counts[idx] = eval_shallow_scalar(kind, cx + (x - hw) * unit, py, max_iter);
+                if (counts[idx] == sentinel) counts[idx] = EVAL_P(x, y);
               }
             }
           }
@@ -3736,7 +3957,8 @@ EXPORT void render_escape_preview(
       }
     }
   }
-  shade_counts_buf(pxs, counts, w, h, cScale, colorTbl, maxIdx, 0.0);
+  #undef EVAL_P
+  shade_counts_bl(pxs, counts, w, h, 0, pal, cx, cy, unit, hh, 1, 0, 0.0);
 }
 
 // ---------- Shallow Newton (4-wide SIMD128 Full & Adaptive Preview) ----------

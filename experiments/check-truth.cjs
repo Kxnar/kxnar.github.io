@@ -99,3 +99,34 @@ if(!noFail&&(oWs<99.9||minWStb<99.0)){
   console.error(`FAIL: WASM stable overall ${oWs.toFixed(2)}% (need >=99.9%), min scene ${minWStb.toFixed(2)}% (need >=99.0%)`);
   process.exit(1);
 }
+
+// Hold counts fixed to isolate the palette and slope from chaotic escape times.
+const {shade,slopeOf}=require('./shade-reference.cjs');
+const palette=Function(fs.readFileSync(jsPath,'utf8').split('window.KX')[0]+';return fieldPalette')();
+const {memory,ex,workBase,ensure,palPtr,syncPal}=renderWasm._w;
+if(ex.shade_counts_bl){
+  const w=127,h=31,n=w*h,ptr=workBase(),out=ptr+n*8,unit=.013;
+  ensure(out+n*4);
+  const counts=new Float64Array(memory.buffer,ptr,n),rgb=new Uint8Array(memory.buffer,out,n*4);
+  let worst=0;
+  for(const id of new Set(truth.map(s=>s.id)))for(const preview of [false,true]){
+    syncPal(id);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const step=[0,.003,.07,.4,1.8,5,45][Math.floor(x/19)];
+      counts[y*w+x]=x===0?-1:[.001,6,2048,20000,49000][y%5]+x*step+y*.01;
+    }
+    // Repeated rows exercise fast palette waves at small slopes too.
+    for(let y=1;y<h;y++)if(y%3)counts.copyWithin(y*w,(y-1)*w,y*w);
+    ex.shade_counts_bl(out,ptr,w,h,0,palPtr,-.73,.13,unit,h/2,preview,0,0);
+    for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
+      const near=[];
+      if(x)near.push(counts[k-1]);if(x+1<w)near.push(counts[k+1]);
+      if(y)near.push(counts[k-w]);if(y+1<h)near.push(counts[k+w]);
+      const expected=Uint8ClampedArray.from(shade(counts[k],slopeOf(counts[k],near),palette(id),
+        x,y,-.73+(x-w/2)*unit,.13+(y-h/2)*unit,preview));
+      for(let c=0;c<3;c++)worst=Math.max(worst,Math.abs(expected[c]-rgb[k*4+c]));
+    }
+  }
+  console.log('Maximum channel error:',worst,'/ 255');
+  if(worst>2)throw Error('Shading differs from shade-reference.cjs');
+}
