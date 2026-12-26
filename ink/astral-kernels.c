@@ -734,6 +734,10 @@ static inline void signed_u960_shr448(int neg, const uint32_t mag[30], uint32_t 
   }
 }
 
+// A worker owns one reference pair. Replacing either orbit invalidates
+// any prefix or return map derived from its previous contents.
+static int reuse_setup;
+
 // Resumable exact 448-bit fixed-point reference orbit into interleaved `out[2*(end+1)]`.
 // State `st[100]`: x[0..15], y[16..31], cr[32..47], ci[48..63], ox[64..79], oy[80..95],
 // power[96], lam[97], period[98], escape index + 1[99].
@@ -741,6 +745,7 @@ static inline void signed_u960_shr448(int neg, const uint32_t mag[30], uint32_t 
 EXPORT int compute_deep_orbit_resumable(
   int kind, uint32_t* st, int start_n, int end, double* out
 ) {
+  if (!start_n) reuse_setup = 0;
   if (start_n > 0) {
     if (st[99]) return (int)st[99] - 1;
     int per = (int)st[98];
@@ -2449,6 +2454,22 @@ static inline double clamp_limit_count(double c, double dlim) {
   return (c < 0.0 || c > dlim) ? -1.0 : c;
 }
 
+// Dynamic chunks of a frame share the same immutable reference and view.
+static ReturnMap returns;
+static DeepSetup setup;
+static void prepare_view(int kind, const double* ref, int last, int end, double radius) {
+  static const double* old_ref;
+  static int old_kind, old_last, old_end;
+  static double old_radius;
+  if (reuse_setup && old_ref == ref && old_kind == kind && old_last == last &&
+      old_end == end && old_radius == radius) return;
+  old_ref = ref; old_kind = kind; old_last = last; old_end = end; old_radius = radius;
+  build_returns(&returns, kind, ref, last, radius);
+  if (kind >= 3) deep_setup_folded(kind, radius, end, ref, last, &setup);
+  else deep_setup_complex(kind == 0, radius, end, ref, last, &setup);
+  reuse_setup = 1;
+}
+
 static void render_deep_escape_impl(
   uint8_t* pxs, double* ring, int w, double full_hh, double unit, double radius,
   int kind, int limit, int end,
@@ -2460,11 +2481,8 @@ static void render_deep_escape_impl(
   double hw = (double)w * 0.5;
   double dlim = (double)limit;
 
-  ReturnMap map;
-  build_returns(&map, kind, ref, ref_last, radius);
+  prepare_view(kind, ref, ref_last, end, radius);
   if (kind >= 3) {
-    DeepSetup gs;
-    deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
 
     double dxMax = hw * unit;
     uint8_t* out = pxs;
@@ -2477,14 +2495,14 @@ static void render_deep_escape_impl(
         double dy = ((double)(y0 + ry) - full_hh) * unit;
         int start, safe_end;
         double x0_base, xx, y0_base, yx;
-        deep_row_refine_folded(&gs, dy, dxMax, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
+        deep_row_refine_folded(&setup, dy, dxMax, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
 
         double* dst_row = ring + ((ry + 3) % 3) * w;
         int x = 0;
-        if (map.count) {
+        if (returns.count) {
           for (; x < w; x++) {
             double dx = ((double)x - hw) * unit;
-            double c = eval_returns(&map, kind, dx, dy, end, ref, ref_last, zero, zlast);
+            double c = eval_returns(&returns, kind, dx, dy, end, ref, ref_last, zero, zlast);
             dst_row[x] = clamp_limit_count(c, dlim);
           }
         }
@@ -2534,10 +2552,8 @@ static void render_deep_escape_impl(
 
   // kind = 0, 1, 2
   int mandel = (kind == 0);
-  DeepSetup cs_setup;
-  deep_setup_complex(mandel, radius, end, ref, ref_last, &cs_setup);
-  int start = cs_setup.start, safe_end = cs_setup.safe_end;
-  double a = cs_setup.a, b = cs_setup.b;
+  int start = setup.start, safe_end = setup.safe_end;
+  double a = setup.a, b = setup.b;
 
   uint8_t* out = pxs;
   for (int bi = 0; bi < num_bands; bi++) {
@@ -2549,10 +2565,10 @@ static void render_deep_escape_impl(
       double dy = ((double)(y0 + ry) - full_hh) * unit;
       double* dst_row = ring + ((ry + 3) % 3) * w;
       int x = 0;
-      if (map.count) {
+      if (returns.count) {
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
-          double c = eval_returns(&map, kind, dx, dy, end, ref, ref_last, zero, zlast);
+          double c = eval_returns(&returns, kind, dx, dy, end, ref, ref_last, zero, zlast);
           dst_row[x] = clamp_limit_count(c, dlim);
         }
       }
@@ -2565,13 +2581,13 @@ static void render_deep_escape_impl(
             ((double)(x + 6) - hw) * unit, ((double)(x + 7) - hw) * unit
           };
           double counts[8];
-          eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
+          eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
           double lx = a * dx - b * dy, ly = a * dy + b * dx;
-          if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
+          if (setup.series.scale) series_point(&setup.series, dx, dy, &lx, &ly);
           double cnt;
           if (start == ref_last) {
             double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
@@ -2590,13 +2606,13 @@ static void render_deep_escape_impl(
             ((double)(x + 6) - hw) * unit, ((double)(x + 7) - hw) * unit
           };
           double counts[8];
-          eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
+          eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
           double lx = a * dx - b * dy, ly = a * dy + b * dx;
-          if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
+          if (setup.series.scale) series_point(&setup.series, dx, dy, &lx, &ly);
           double cnt;
           if (start == ref_last) {
             double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
@@ -2629,17 +2645,14 @@ EXPORT void eval_deep_escape_points(
   const double* ref, int ref_last, const double* zero, int zlast,
   double* out_counts
 ) {
-  ReturnMap map;
-  build_returns(&map, kind, ref, ref_last, radius);
-  if (map.count) {
+  prepare_view(kind, ref, ref_last, end, radius);
+  if (returns.count) {
     for (int i = 0; i < n_pts; i++) {
-      out_counts[i] = eval_returns(&map, kind, pts[2*i], pts[2*i+1], end, ref, ref_last, zero, zlast);
+      out_counts[i] = eval_returns(&returns, kind, pts[2*i], pts[2*i+1], end, ref, ref_last, zero, zlast);
     }
     return;
   }
   if (kind >= 3) {
-    DeepSetup gs;
-    deep_setup_folded(kind, radius, end, ref, ref_last, &gs);
     int i = 0;
     while (i < n_pts) {
       double dy = pts[(i << 1) + 1];
@@ -2647,7 +2660,7 @@ EXPORT void eval_deep_escape_points(
       while (i + run < n_pts && run < 8 && pts[((i + run) << 1) + 1] == dy) run++;
       int start, safe_end;
       double x0_base, xx, y0_base, yx;
-      deep_row_refine_folded(&gs, dy, radius, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
+      deep_row_refine_folded(&setup, dy, radius, end, ref, ref_last, &start, &safe_end, &x0_base, &xx, &y0_base, &yx);
       if (run == 8) {
         double dxs[8];
         for (int j = 0; j < 8; j++) dxs[j] = pts[(i + j) << 1];
@@ -2675,10 +2688,8 @@ EXPORT void eval_deep_escape_points(
     return;
   }
   int mandel = (kind == 0);
-  DeepSetup cs_setup;
-  deep_setup_complex(mandel, radius, end, ref, ref_last, &cs_setup);
-  int start = cs_setup.start, safe_end = cs_setup.safe_end;
-  double a = cs_setup.a, b = cs_setup.b;
+  int start = setup.start, safe_end = setup.safe_end;
+  double a = setup.a, b = setup.b;
   int i = 0;
   while (i < n_pts) {
     double dy = pts[(i << 1) + 1];
@@ -2688,14 +2699,14 @@ EXPORT void eval_deep_escape_points(
       double dxs[8];
       for (int j = 0; j < 8; j++) dxs[j] = pts[(i + j) << 1];
       double counts[8];
-      if (mandel) eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
-      else        eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &cs_setup.series, ref, ref_last, zero, zlast, counts);
+      if (mandel) eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
+      else        eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
       for (int j = 0; j < 8; j++) out_counts[i + j] = counts[j];
     } else {
       for (int j = 0; j < run; j++) {
         double dx = pts[(i + j) << 1];
         double lx = a * dx - b * dy, ly = a * dy + b * dx;
-        if (cs_setup.series.scale) series_point(&cs_setup.series, dx, dy, &lx, &ly);
+        if (setup.series.scale) series_point(&setup.series, dx, dy, &lx, &ly);
         if (start == ref_last) {
           double u = ref[start << 1] + lx, v = ref[(start << 1) + 1] + ly, r = u * u + v * v;
           out_counts[i + j] = (r >= 256.0) ? k_smooth(start, r)
