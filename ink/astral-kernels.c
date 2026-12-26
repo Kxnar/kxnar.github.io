@@ -898,6 +898,74 @@ EXPORT int compute_deep_orbit(
   return compute_deep_orbit_resumable(kind, st, 0, end, out);
 }
 
+// A rebase to a rounded near-zero sum cannot recover cancelled bits.
+// Retry the original pixel from its fixed-point coordinates, before shading.
+static uint32_t retry_origin[64];
+static double* retry_orbit;
+static double centre_x, centre_y;
+static int cancelled;
+
+EXPORT void set_deep_origin(int kind, const uint32_t* state, double* scratch) {
+  for (int i = 0; i < 64; i++) retry_origin[i] = state[i];
+  const uint32_t* centre = state + (kind == 1 || kind == 2 ? 0 : 32);
+  centre_x = fp512_to_double(centre);
+  centre_y = fp512_to_double(centre+16);
+  retry_orbit = scratch;
+}
+
+// Add round(delta * 2^448) without first rounding the camera to binary64.
+static void add_displacement(uint32_t* p, double delta) {
+  if (delta == 0) return;
+  union { double d; uint64_t bits; } value = { k_fabs(delta) };
+  int shift = (int)(value.bits >> 52) - 1023 + 448 - 52;
+  if (shift < -53 || shift >= 512) return;
+  uint64_t sig = (1ull << 52) | (value.bits & ((1ull << 52)-1));
+  if (shift < 0) {
+    sig = (sig + (1ull << (-shift-1)) - (delta < 0)) >> -shift;
+    shift = 0;
+  }
+  uint32_t d[16] = {0};
+  int i = shift >> 5, b = shift & 31;
+  d[i] = (uint32_t)(sig << b);
+  if (i+1 < 16) d[i+1] = (uint32_t)(sig >> (32-b));
+  if (b && i+2 < 16) d[i+2] = (uint32_t)(sig >> (64-b));
+  if (delta < 0) fp512_neg(d);
+  fp512_add(p, p, d);
+}
+
+static int near_real_axis(int kind, double dy) {
+  return (kind == 0 || kind >= 3) && k_fabs(centre_y + dy) <= 1e-11 * k_fabs(dy);
+}
+
+static int near_imag_axis(int kind, double dx) {
+  return (kind == 0 || kind >= 3) && k_fabs(centre_x + dx) <= 1e-11 * k_fabs(dx);
+}
+
+static __attribute__((noinline)) double retry_count(int kind, double dx, double dy, int end) {
+  uint32_t args[64];
+  for (int i = 0; i < 64; i++) args[i] = retry_origin[i];
+  int parameter = kind == 0 || kind >= 3;
+  uint32_t* px = args + (parameter ? 32 : 0);
+  add_displacement(px, dx);
+  add_displacement(px+16, dy);
+  if (parameter) {
+    uint32_t imag = 0, low = 0;
+    for (int i = 0; i < 16; i++) imag |= px[16+i];
+    for (int i = 0; i < 13; i++) low |= px[i];
+    // Real c in [-2,1/4] stays real and bounded for all three maps.
+    int64_t whole = (int64_t)(((uint64_t)px[15] << 32) | px[14]);
+    if (!imag && whole >= -2 && (whole < 0 || (whole == 0 &&
+        (px[13] < 0x40000000u || (px[13] == 0x40000000u && !low))))) return -1;
+  }
+  int n = compute_deep_orbit(kind, args, args+16, args+32, args+48, end, retry_orbit);
+  double u = retry_orbit[2*n], v = retry_orbit[2*n+1], r = u*u + v*v;
+  return r >= 256 ? k_smooth(n, r) : -2;
+}
+
+static inline void watch_rebase(v128_t r, v128_t delta2) {
+  cancelled |= wasm_v128_any_true(wasm_f64x2_lt(r, wasm_f64x2_mul(delta2, wasm_f64x2_splat(1e-20))));
+}
+
 // ---------- Deep Perturbation Escape-Time (kind = 0, 1, 2) ----------
 
 // Scalar finisher for a single pixel from arbitrary state (x, y, m, n, base).
@@ -923,6 +991,7 @@ static inline __attribute__((always_inline)) double deep_scalar_finish_t(
     double r = u * u + v * v;
     if (r >= 256.0) return k_smooth(n, r);
     if (r < x * x + y * y || m == blast) {
+      cancelled |= r < 1e-20 * (x*x + y*y);
       x = u; y = v; m = 0;
       base = zero; blast = zlast;
       zr = base[0]; zi = base[1];
@@ -1001,6 +1070,7 @@ static inline __attribute__((always_inline)) void deep_pair_finish_t(
     if (__builtin_expect(wasm_v128_any_true(wasm_v128_or(esc, reb)) | (m0 == bl0) | (m1 == bl1), 0)) {
       int em = wasm_i64x2_bitmask(esc);
       int rm = wasm_i64x2_bitmask(reb);
+      watch_rebase(r, dz2);
       if (em == 3) {
         v128_t sm = k_smooth_2(n, r);
         *out0 = wasm_f64x2_extract_lane(sm, 0);
@@ -1171,6 +1241,7 @@ static inline __attribute__((always_inline)) void deep_quad_divergent_t(
       int emA = wasm_i64x2_bitmask(wasm_f64x2_ge(rA, v256));
       int emB = wasm_i64x2_bitmask(wasm_f64x2_ge(rB, v256));
       int rmA = wasm_i64x2_bitmask(wasm_f64x2_lt(rA, dA));
+      watch_rebase(rA, dA); watch_rebase(rB, dB);
       int rmB = wasm_i64x2_bitmask(wasm_f64x2_lt(rB, dB));
       if ((emA | emB) == 0) {
         if ((rmA & 1) || lm[0] == lbl[0]) {
@@ -1373,6 +1444,7 @@ static inline __attribute__((always_inline)) void eval_deep_4_from_t(
       v128_t dB = wasm_f64x2_add(wasm_f64x2_mul(xB, xB), wasm_f64x2_mul(yB, yB));
       int emA = wasm_i64x2_bitmask(wasm_f64x2_ge(rA, v256)), emB = wasm_i64x2_bitmask(wasm_f64x2_ge(rB, v256));
       int rmA = wasm_i64x2_bitmask(wasm_f64x2_lt(rA, dA)),   rmB = wasm_i64x2_bitmask(wasm_f64x2_lt(rB, dB));
+      watch_rebase(rA, dA); watch_rebase(rB, dB);
       if ((emA | emB) == 0 && (m == blast || (rmA == 3 && rmB == 3))) {
         xA = uA; yA = vA; xB = uB; yB = vB;
         m = 0; base = zero; blast = zlast;
@@ -1730,6 +1802,7 @@ static inline __attribute__((always_inline)) double deep_folded_scalar_finish_t(
     double a = u + x, b = v + y, r = a * a + b * b;
     if (r >= 256.0) return k_smooth(n, r);
     if (r < x * x + y * y || m == ref_last) {
+      cancelled |= r < 1e-20 * (x*x + y*y);
       x = a; y = b; m = 0;
       u = ref[0]; v = ref[1];
     }
@@ -1812,6 +1885,7 @@ static inline __attribute__((always_inline)) void deep_folded_pair_finish_t(
     if (__builtin_expect(wasm_v128_any_true(wasm_v128_or(esc, reb)) | (m0 == ref_last) | (m1 == ref_last), 0)) {
       int em = wasm_i64x2_bitmask(esc);
       int rm = wasm_i64x2_bitmask(reb);
+      watch_rebase(r, dz2);
       if (em == 3) {
         v128_t sm = k_smooth_2(n, r);
         *out0 = wasm_f64x2_extract_lane(sm, 0);
@@ -1974,6 +2048,7 @@ static inline __attribute__((always_inline)) void eval_deep_folded_4_from_t(
       v128_t dzB = wasm_f64x2_add(wasm_f64x2_mul(xB, xB), wasm_f64x2_mul(yB, yB));
       int emA = wasm_i64x2_bitmask(wasm_f64x2_ge(rA, v256)), emB = wasm_i64x2_bitmask(wasm_f64x2_ge(rB, v256));
       int rmA = wasm_i64x2_bitmask(wasm_f64x2_lt(rA, dzA)),  rmB = wasm_i64x2_bitmask(wasm_f64x2_lt(rB, dzB));
+      watch_rebase(rA, dzA); watch_rebase(rB, dzB);
       if ((emA | emB) == 0 && (m == ref_last || (rmA == 3 && rmB == 3))) {
         xA = aA; yA = bA; xB = aB; yB = bB;
         m = 0; su = ref[0]; sv = ref[1];
@@ -2472,6 +2547,12 @@ static void prepare_view(int kind, const double* ref, int last, int end, double 
   reuse_setup = 1;
 }
 
+static inline double checked_count(double count, int kind, double dx, double dy, int end) {
+  if (!cancelled || !retry_orbit) return count;
+  cancelled = 0;
+  return retry_count(kind, dx, dy, end);
+}
+
 static void render_deep_escape_impl(
   uint8_t* pxs, double* ring, int w, double full_hh, double unit, double radius,
   int kind, int limit, int end,
@@ -2480,6 +2561,7 @@ static void render_deep_escape_impl(
   const uint32_t* band_desc, int num_bands
 ) {
   ensure_shade_tables();
+  cancelled = 0;
   double hw = (double)w * 0.5;
   double dlim = (double)limit;
 
@@ -2501,11 +2583,15 @@ static void render_deep_escape_impl(
 
         double* dst_row = ring + ((ry + 3) % 3) * w;
         int x = 0;
+        if (retry_orbit && near_real_axis(kind, dy)) {
+          for (; x < w; x++)
+            dst_row[x] = clamp_limit_count(retry_count(kind, (x-hw)*unit, dy, end), dlim);
+        }
         if (returns.count) {
           for (; x < w; x++) {
             double dx = ((double)x - hw) * unit;
             double c = eval_returns(&returns, kind, dx, dy, end, ref, ref_last, zero, zlast);
-            dst_row[x] = clamp_limit_count(c, dlim);
+            dst_row[x] = clamp_limit_count(checked_count(c, kind, dx, dy, end), dlim);
           }
         }
         for (; x + 7 < w; x += 8) {
@@ -2518,6 +2604,10 @@ static void render_deep_escape_impl(
           double counts[8];
           if (kind == 4) eval_deep_folded_8_tricorn(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
           else           eval_deep_folded_8_ship(dxs, dy, start, safe_end, end, x0_base, xx, y0_base, yx, ref, ref_last, counts);
+          if (__builtin_expect(cancelled, 0) && retry_orbit) {
+            for (int j = 0; j < 8; j++) counts[j] = retry_count(kind, dxs[j], dy, end);
+            cancelled = 0;
+          }
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
@@ -2533,7 +2623,13 @@ static void render_deep_escape_impl(
             cnt = (kind == 4 ? deep_folded_scalar_tricorn(lx, ly, dx, dy, start, start + 1, end, ref, ref_last)
                              : deep_folded_scalar_ship(lx, ly, dx, dy, start, start + 1, end, ref, ref_last));
           }
-          dst_row[x] = clamp_limit_count(cnt, dlim);
+          dst_row[x] = clamp_limit_count(checked_count(cnt, kind, dx, dy, end), dlim);
+        }
+        if (retry_orbit && k_fabs(centre_x) <= radius && (kind == 0 || kind >= 3)) {
+          int col = (int)k_rint(hw - centre_x/unit);
+          double dx = (col-hw)*unit;
+          if (col >= 0 && col < w && near_imag_axis(kind, dx))
+            dst_row[col] = clamp_limit_count(retry_count(kind, dx, dy, end), dlim);
         }
         if (ry > 0) {
           const double* prev = ry > first + 1 ? (ring + ((ry + 1) % 3) * w) : (const double*)0;
@@ -2567,11 +2663,15 @@ static void render_deep_escape_impl(
       double dy = ((double)(y0 + ry) - full_hh) * unit;
       double* dst_row = ring + ((ry + 3) % 3) * w;
       int x = 0;
+      if (retry_orbit && near_real_axis(kind, dy)) {
+        for (; x < w; x++)
+          dst_row[x] = clamp_limit_count(retry_count(kind, (x-hw)*unit, dy, end), dlim);
+      }
       if (returns.count) {
         for (; x < w; x++) {
           double dx = ((double)x - hw) * unit;
           double c = eval_returns(&returns, kind, dx, dy, end, ref, ref_last, zero, zlast);
-          dst_row[x] = clamp_limit_count(c, dlim);
+          dst_row[x] = clamp_limit_count(checked_count(c, kind, dx, dy, end), dlim);
         }
       }
       if (mandel) {
@@ -2584,6 +2684,10 @@ static void render_deep_escape_impl(
           };
           double counts[8];
           eval_deep_8_m1(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
+          if (__builtin_expect(cancelled, 0) && retry_orbit) {
+            for (int j = 0; j < 8; j++) counts[j] = retry_count(kind, dxs[j], dy, end);
+            cancelled = 0;
+          }
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
@@ -2597,7 +2701,7 @@ static void render_deep_escape_impl(
           } else {
             cnt = deep_scalar_m1(lx, ly, dx, dy, start, start + 1, end, ref, ref_last, zero, zlast);
           }
-          dst_row[x] = clamp_limit_count(cnt, dlim);
+          dst_row[x] = clamp_limit_count(checked_count(cnt, kind, dx, dy, end), dlim);
         }
       } else {
         for (; x + 7 < w; x += 8) {
@@ -2609,6 +2713,10 @@ static void render_deep_escape_impl(
           };
           double counts[8];
           eval_deep_8_m0(dxs, dy, start, safe_end, end, a, b, &setup.series, ref, ref_last, zero, zlast, counts);
+          if (__builtin_expect(cancelled, 0) && retry_orbit) {
+            for (int j = 0; j < 8; j++) counts[j] = retry_count(kind, dxs[j], dy, end);
+            cancelled = 0;
+          }
           for (int j = 0; j < 8; j++) dst_row[x + j] = clamp_limit_count(counts[j], dlim);
         }
         for (; x < w; x++) {
@@ -2622,8 +2730,14 @@ static void render_deep_escape_impl(
           } else {
             cnt = deep_scalar_m0(lx, ly, start, start + 1, end, ref, ref_last, zero, zlast);
           }
-          dst_row[x] = clamp_limit_count(cnt, dlim);
+          dst_row[x] = clamp_limit_count(checked_count(cnt, kind, dx, dy, end), dlim);
         }
+      }
+      if (retry_orbit && k_fabs(centre_x) <= radius && (kind == 0 || kind >= 3)) {
+        int col = (int)k_rint(hw - centre_x/unit);
+        double dx = (col-hw)*unit;
+        if (col >= 0 && col < w && near_imag_axis(kind, dx))
+          dst_row[col] = clamp_limit_count(retry_count(kind, dx, dy, end), dlim);
       }
       if (ry > 0) {
         const double* prev = ry > first + 1 ? (ring + ((ry + 1) % 3) * w) : (const double*)0;
@@ -2648,9 +2762,13 @@ EXPORT void eval_deep_escape_points(
   double* out_counts
 ) {
   prepare_view(kind, ref, ref_last, end, radius);
+  cancelled = 0;
   if (returns.count) {
     for (int i = 0; i < n_pts; i++) {
-      out_counts[i] = eval_returns(&returns, kind, pts[2*i], pts[2*i+1], end, ref, ref_last, zero, zlast);
+      double dx = pts[2*i], dy = pts[2*i+1];
+      double c = eval_returns(&returns, kind, dx, dy, end, ref, ref_last, zero, zlast);
+      cancelled |= near_real_axis(kind, dy) || near_imag_axis(kind, dx);
+      out_counts[i] = checked_count(c, kind, dx, dy, end);
     }
     return;
   }
@@ -2684,6 +2802,11 @@ EXPORT void eval_deep_escape_points(
                                            : deep_folded_scalar_ship(lx, ly, dx, dy, start, start + 1, end, ref, ref_last));
           }
         }
+      }
+      for (int k = i; k < i+run; k++) cancelled |= near_imag_axis(kind, pts[2*k]);
+      if ((cancelled || near_real_axis(kind, dy)) && retry_orbit) {
+        for (int k = i; k < i+run; k++) out_counts[k] = retry_count(kind, pts[2*k], dy, end);
+        cancelled = 0;
       }
       i += run;
     }
@@ -2720,6 +2843,11 @@ EXPORT void eval_deep_escape_points(
             : deep_scalar_m0(lx, ly, start, start + 1, end, ref, ref_last, zero, zlast);
         }
       }
+    }
+    for (int k = i; k < i+run; k++) cancelled |= near_imag_axis(kind, pts[2*k]);
+    if ((cancelled || near_real_axis(kind, dy)) && retry_orbit) {
+      for (int k = i; k < i+run; k++) out_counts[k] = retry_count(kind, pts[2*k], dy, end);
+      cancelled = 0;
     }
     i += run;
   }

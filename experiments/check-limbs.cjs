@@ -6,9 +6,12 @@ const site=fs.existsSync('ink/astral-kernels.c');
 const kernel=site?'ink/astral-kernels.c':'kernels/kernels.c';
 const src=fs.readFileSync(site?'ink/astral.js':'engine.js','utf8').split('window.KX')[0];
 const render=Function(src+';return renderField')();
+const deltaTest=fs.readFileSync(kernel,'utf8').includes('static void add_displacement(')
+  ?'EXPORT void delta(uint32_t* p,double d){add_displacement(p,d);}':'';
 const wasm=execFileSync('clang',['--target=wasm32','-O3','-msimd128','-mbulk-memory','-fno-builtin',
   '-ffp-contract=off','-nostdlib','-Wl,--no-entry','-Wl,--export-dynamic','-x','c','-','-o','-'],{
   input:`#include "${kernel}"
+  ${deltaTest}
   EXPORT double check(const uint32_t* a,const uint32_t* b,uint32_t* out) {
     u480_sqr(a,out);
     u480_mul(a,b,out+30);
@@ -25,7 +28,7 @@ ensure(ptr+4096);
 const u=new Uint32Array(memory.buffer,ptr,256);
 const read=(start,n)=>{
   let x=0n;
-  while(n)x=x*4294967296n+BigInt(u[start+ --n]);
+  while(n>0){n--;x=x*4294967296n+BigInt(u[start+n]);}
   return x;
 };
 const Q=1n<<448n,mask=(1n<<480n)-1n;
@@ -65,6 +68,17 @@ for(let i=0n;i<15n;i++)for(let j=i+1n;j<=15n;j++){
   check(run,run);check(-run,random());
 }
 for(let i=0;i<4096;i++)check(random(),random());
+
+if(ex.delta){
+  for(let exponent=-500;exponent<=8;exponent++)for(const sign of [-1,1]){
+    const a=random();
+    for(const d of [sign*2**exponent,sign*1.375*2**exponent,sign*Math.PI*2**exponent]){
+      writeFP512(u,0,a);
+      ex.delta(ptr,d);
+      assert.equal(read(0,16),BigInt.asUintN(512,a+BigInt(Math.round(d*2**448))));
+    }
+  }
+}
 
 // Includes the subtraction, doubling, sign and carry logic in the orbit itself.
 function orbit(kind,cr,ci){

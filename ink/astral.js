@@ -11,11 +11,35 @@ function fieldPalette(id){
 
 // Only used beyond the original 100,000× ceiling. A 448-bit fraction leaves
 // over 80 guard bits at 10^100×, including Seahorse Valley's narrow span.
-function deepEvaluator(kind,fx,fy,end,radius){
+function deepEvaluator(kind,fx,fy,end,radius,directOnly=false){
   const bits=448n,scale=2**448;
   const mandel=kind===0||kind>=3;
   const cr=mandel?fx:BigInt((kind===1?-.8:-.4)*scale);
   const ci=mandel?fy:BigInt((kind===1 ? .156 : .6)*scale);
+  const centreX=Number(fx)/scale,centreY=Number(fy)/scale;
+  const nearAxis=(dx,dy)=>mandel&&(Math.abs(centreY+dy)<=1e-11*Math.abs(dy)||
+    Math.abs(centreX+dx)<=1e-11*Math.abs(dx));
+  // Reconstruct from the original camera, never the rounded sum at rebase.
+  function direct(dx,dy){
+    const px=fx+BigInt(Math.round(dx*scale)),py=fy+BigInt(Math.round(dy*scale));
+    if(mandel&&py===0n&&px>=-(2n<<bits)&&px<=(1n<<446n))return -1;
+    const a=mandel?px:cr,b=mandel?py:ci;
+    let x=mandel?0n:px,y=mandel?0n:py,ox=x,oy=y,period=1,step=0;
+    for(let n=0;n<=end;n++){
+      const xx=x*x,yy=y*y;
+      if(xx+yy>=(256n<<896n)){
+        const u=Number(x)/scale,v=Number(y)/scale;
+        return n+1-Math.log2(.5*Math.log(u*u+v*v));
+      }
+      const p=2n*x*y;
+      y=((kind===4||kind===3&&p<0n?-p:p)>>bits)+b;
+      x=((xx-yy)>>bits)+a;
+      if(x===ox&&y===oy)return -1;
+      if(++step===period){ox=x;oy=y;step=0;period*=2;}
+    }
+    return directOnly?-2:-1;
+  }
+  if(directOnly)return direct;
   function orbit(x,y){
     const re=new Float64Array(end+1),im=new Float64Array(end+1);
     for(let n=0;;n++){
@@ -54,6 +78,7 @@ function deepEvaluator(kind,fx,fy,end,radius){
       xx=a;xy=b;yx=c;yy=d;start++;
     }
     return function folded(dx,dy){
+      if(nearAxis(dx,dy))return direct(dx,dy);
       let x=xx*dx+xy*dy,y=yx*dx+yy*dy,m=start;
       if(ref.last===1){
         const u=ref.re[1]+x,v=ref.im[1]+y,r=u*u+v*v;
@@ -68,7 +93,10 @@ function deepEvaluator(kind,fx,fy,end,radius){
         x=next;y=diff+dy;m++;
         const a=ref.re[m]+x,b=ref.im[m]+y,r=a*a+b*b;
         if(r>=256)return smooth(n,r);
-        if(r<x*x+y*y||m===ref.last){x=a;y=b;m=0}
+        if(r<x*x+y*y||m===ref.last){
+          if(r<1e-20*(x*x+y*y))return direct(dx,dy);
+          x=a;y=b;m=0;
+        }
       }
       return -1;
     };
@@ -87,6 +115,7 @@ function deepEvaluator(kind,fx,fy,end,radius){
     a=next;b=imag;error=bound;start++;
   }
   return function evaluate(dx,dy){
+    if(nearAxis(dx,dy))return direct(dx,dy);
     let x=a*dx-b*dy,y=a*dy+b*dx,m=start,base=ref;
     const dcx=mandel?dx:0,dcy=mandel?dy:0;
     if(m===base.last){
@@ -102,6 +131,7 @@ function deepEvaluator(kind,fx,fy,end,radius){
       const u=base.re[m]+x,v=base.im[m]+y,r=u*u+v*v;
       if(r>=256)return smooth(n,r);
       if(r<x*x+y*y||m===base.last){
+        if(r<1e-20*(x*x+y*y))return direct(dx,dy);
         x=u;y=v;m=0;base=zero;
       }
     }
@@ -134,7 +164,7 @@ function astralWasm(source){
     }
     const ex=inst.exports,memory=ex.memory;
     // Reject cached pre-band-limited modules.
-    if(!ex.render_deep_escape_bands||!ex.render_escape_full_bands||!ex.shade_counts_bl)return false;
+    if(!ex.render_deep_escape_bands||!ex.render_escape_full_bands||!ex.shade_counts_bl||!ex.set_deep_origin)return false;
     const base=(ex.get_heap_base()+15)&~15;
     const lutRPtr=base,lutGPtr=lutRPtr+4096,lutBPtr=lutGPtr+4096;
     const nTblPtr=lutBPtr+4096;
@@ -320,7 +350,7 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
           // changes. Only the camera centre and map affect the recurrence.
           const orbBytes=50004*16,orb1Ptr=baseWork+576*24;
           const zeroPtr=mandel?orb1Ptr:orb1Ptr+orbBytes;
-          const afterOrb=zeroPtr+orbBytes;
+          const scratch=zeroPtr+orbBytes,afterOrb=scratch+orbBytes;
           ensure(afterOrb);
           let orbit=wasm.orbit;
           if(!orbit||orbit.id!==id||orbit.fx!==fx||orbit.fy!==fy){
@@ -333,6 +363,7 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
               writeFP512(state,132,cr);writeFP512(state,148,ci);
             }
             writeFP512(state,32,cr);writeFP512(state,48,ci);
+            ex.set_deep_origin(kind,paramPtr,scratch);
             orbit=wasm.orbit={id,fx,fy,done:0};
           }
           function ensureOrbit(end){
@@ -1247,7 +1278,11 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
       o.x=x;o.y=y;o.ox=ox;o.oy=oy;o.pow=pow;o.lam=lam;o.done=o.last=end;
     }
     const smooth=(n,r)=>n+1-Math.log(.5*Math.log(r))*Math.LOG2E;
+    const centreX=Number(fx)/scale,centreY=Number(fy)/scale;
+    const retry=(dx,dy,end)=>deepEvaluator(kind,fx,fy,end,radius,true)(dx,dy);
     function evalAt(dx,dy,end){
+      if(mandel&&(Math.abs(centreY+dy)<=1e-11*Math.abs(dy)||
+         Math.abs(centreX+dx)<=1e-11*Math.abs(dx)))return retry(dx,dy,end);
       grow(ref,end);if(!mandel)grow(zero,end);
       if(kind>=3){
         let x=dx,y=dy,m=1,ox=0,oy=0,ou=1e300,ov=1e300,per=16,step=0;
@@ -1260,7 +1295,10 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
           x=nx;y=diff+dy;m++;
           const ru=ref.re[m],rv=ref.im[m],a=ru+x,b=rv+y,r=a*a+b*b;
           if(r>=256)return smooth(n,r);
-          if(r<x*x+y*y||m===ref.last){x=a;y=b;m=0;}
+          if(r<x*x+y*y||m===ref.last){
+            if(r<1e-20*(x*x+y*y))return retry(dx,dy,end);
+            x=a;y=b;m=0;
+          }
           const cu=ref.re[m],cv=ref.im[m];
           if(cu===ou&&cv===ov){const tol=(Math.abs(x)+Math.abs(y))*1e-10;if(Math.abs(x-ox)<=tol&&Math.abs(y-oy)<=tol)return -1;}
           if(++step===per){ox=x;oy=y;ou=cu;ov=cv;step=0;if(per<2048)per<<=1;}
@@ -1275,7 +1313,10 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
         const nx=p*x-q*y+dcx;y=p*y+q*x+dcy;x=nx;m++;
         const u=base.re[m]+x,v=base.im[m]+y,r=u*u+v*v;
         if(r>=256)return smooth(n,r);
-        if(r<x*x+y*y||m===base.last){x=u;y=v;m=0;base=zero;}
+        if(r<x*x+y*y||m===base.last){
+          if(r<1e-20*(x*x+y*y))return retry(dx,dy,end);
+          x=u;y=v;m=0;base=zero;
+        }
         const czr=base.re[m],czi=base.im[m];
         if(czr===ozr&&czi===ozi){const tol=(Math.abs(x)+Math.abs(y))*1e-10;if(Math.abs(x-ox)<=tol&&Math.abs(y-oy)<=tol)return -1;}
         if(++step===per){ox=x;oy=y;ozr=czr;ozi=czi;step=0;if(per<2048)per<<=1;}
