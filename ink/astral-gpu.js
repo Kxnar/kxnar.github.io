@@ -676,7 +676,7 @@ KX.fieldGPU=(()=>{
       const p=encoder.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
       p.setPipeline(pipelines[id].ready);p.setBindGroup(0,bind);p.draw(3);p.end();
     }
-    return {target,prepare,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
+    return {target,prepare,asyncCompile:true,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
       reserve:texels=>reserve(texels*16),
       upload(texel,values){device.queue.writeBuffer(storage,texel*16,values)},
       // Count the given rows, and colour the whole frame when asked to.
@@ -804,7 +804,7 @@ KX.fieldGPU=(()=>{
   function start(onReady){
     lost=onReady||lost;
     if(backend)return;
-    if(starting){if(onReady)waiters.push(onReady);return startPromise;}
+    if(starting){if(onReady&&!waiters.includes(onReady))waiters.push(onReady);return startPromise;}
     if(attempt>=2)return;
     if(attempt===0&&navigator.gpu){
       if(onReady)waiters.push(onReady);
@@ -921,7 +921,7 @@ KX.fieldGPU=(()=>{
       rate[name]=rate[name]?rate[name]+(now-rate[name])*(now>rate[name]?.5:.25):now;
       if(!pending&&idle){const fn=idle;idle=null;fn()}
       return ms;
-    });
+    }).catch(()=>fail(mine.target));
   }
   function resize({w,h}){
     const {target}=backend;
@@ -951,7 +951,7 @@ KX.fieldGPU=(()=>{
   // was drawn at full size with the resulting limit there is nothing left to do. Otherwise draw it in bands,
   // each short enough not to hold up the page. Calls done with the canvas, or with nothing if the last frame
   // stands, unless another frame is started first.
-  async function refine(job,palette,done,drawn){
+  async function refine(job,palette,done,drawn,opening){
     if(!canRender(job))return;
     const mine=++epoch,used=drawn?data[2]:0;
     const current=()=>mine===epoch&&backend;
@@ -964,22 +964,34 @@ KX.fieldGPU=(()=>{
       if(used&&data[2]===used)return done();
       const {name,work}=state,row=job.w*(work+EXTRA);
       resize(job);
+      // A small band can spend more time waiting for a fence than computing.
+      // Keep enough work in each submission, bounded by both pixels and estimated steps.
+      const light=opening&&row*job.h<=80000000&&job.w*job.h<=2400000;
+      const batch=Math.min(600000/job.w,(opening?128000000:48000000)/row);
+      const floor=light?job.h:Math.max(8,Math.floor(batch/8)*8);
+      let previous;
       for(let y=0;y<job.h;){
-        const rows=Math.min(job.h-y,Math.max(8,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
-        await submit(name,[y,y+rows],y+rows===job.h,rows*row);
+        const rows=Math.min(job.h-y,Math.max(floor,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
+        const sent=submit(name,[y,y+rows],y+rows===job.h,rows*row);
+        if(y+rows===job.h)return done(backend.target);
+        // Keep one band queued so the GPU can keep working during the browser round trip.
+        if(previous)await previous;
+        previous=sent;
         y+=rows;
         if(!current())return;
       }
-      done(backend.target);
     }catch{fail(backend?.target)}
   }
   if(KX.gpuWarm)start();
   return {start,render,refine,canRender,pending:()=>starting,busy:()=>pending>1,
+    cancel(){epoch++},
+    warm(id){if(backend?.asyncCompile)this.prepare(id)},
     // Run once when the GPU has caught up.
     after(fn){if(pending)idle=fn;else fn()},
     prepare(id){
       const mine=backend;
       if(!mine||!ids.includes(id)||mine.ready(programId(id))&&mine.ready('shade'))return;
-      return (async()=>{for(const part of [programId(id),'shade'])await mine.prepare(part)})().catch(()=>fail(mine.target));
+      return Promise.resolve().then(()=>Promise.all([mine.prepare(programId(id)),mine.prepare('shade')]))
+        .catch(()=>fail(mine.target));
     }};
 })();

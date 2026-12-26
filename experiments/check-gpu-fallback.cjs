@@ -33,6 +33,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
             settled:()=>cached&&!cached.preview&&cached.request===request&&!inFlight,
             gpu:()=>!!cached.gpu,
             redraw:()=>draw(true,true),
+            select(id){
+              change(windows.findIndex(w=>w[0]===id));
+              return cached?.id;
+            },
             jump:(zoom)=>{view.zoom=zoom;view.span/=zoom;draw(true,true)}
           };return {open,stop,reach,`);
         return route.fulfill({body,contentType:'text/javascript'});
@@ -81,6 +85,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
           KX.astral.open('mandelbrot');
         });
         await check('WebGPU',true);
+        // Changing plates must replace the old picture immediately, even when the
+        // new one takes several submissions. Start cold, then repeat with warm programs.
+        for(const id of ['burning-ship','mandelbrot','burning-ship','mandelbrot']){
+          assert.equal(await page.evaluate(id=>probe.select(id),id),id,'stale plate');
+          await check(id,true);
+        }
         await page.evaluate(()=>device.destroy());
         await page.waitForFunction(()=>window.gl&&gl.canvas);
         await page.evaluate(()=>probe.redraw());
