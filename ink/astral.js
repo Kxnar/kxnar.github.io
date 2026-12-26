@@ -1889,7 +1889,7 @@ KX.astral=(()=>{
   }
   // While moving, every frame is a render of that very view, at the resolution the GPU has time for.
   // A settled view that is not at full resolution yet is then drawn in short pieces.
-  let gpuAgain=false,preparing,openingJob;
+  let gpuAgain=false,preparing,openingJob,fieldLost=false;
   function drawGPU(settle,opening){
     const gpu=KX.fieldGPU;
     if(!gpu)return false;
@@ -1939,6 +1939,7 @@ KX.astral=(()=>{
   }
   function draw(preview=true,fullIfGPU=false){
     clearTimeout(refineTimer);clearTimeout(glintTimer);
+    if(fieldLost||closing||!sky.open)return false;
     viewDirty=false;
     if(preview||fullIfGPU)request++;
     if(preview && !stepZoom){
@@ -1966,7 +1967,7 @@ KX.astral=(()=>{
     return false;
   }
   function onGPUReady(failed=false){
-    if(!sky.open||closing||!view)return;
+    if(!sky.open||closing||fieldLost||!view)return;
     // Completion can fail after the browser has accepted a copy from the GPU.
     // A cached full-size job is no longer evidence that its pixels are visible.
     if(failed){
@@ -2491,6 +2492,7 @@ KX.astral=(()=>{
       if(closing)transit(false);
       return;
     }
+    closing=false;
     if(navigator.gpu)KX.fieldGPU?.start();
     cancelAnimationFrame(previewFrame);
     document.documentElement.classList.add('astral-open');
@@ -2529,6 +2531,25 @@ KX.astral=(()=>{
     if(e.target.closest?.('a[href="#fractals"],#open-sky')){startWasm();KX.fieldGPU?.start();}
   },{passive:true});
   window.addEventListener('resize',resize);
+  // The compositor can lose the 2D destination as well as the source device.
+  // A worker or GPU completion while that canvas is lost cannot restore its pixels.
+  field.addEventListener('contextlost',()=>{
+    fieldLost=true;
+    if(!sky.open)return;
+    request++;openingJob=null;
+    KX.fieldGPU?.cancel?.();
+  });
+  field.addEventListener('contextrestored',()=>{
+    fieldLost=false;
+    if(!sky.open||closing||!view)return;
+    cached=sharp=lastDrawn=shown=null;cachedInField=false;overviews.length=0;
+    draw(true,true);
+  });
+  overlay.addEventListener('contextrestored',()=>{
+    if(!sky.open||closing||!view)return;
+    g.setTransform(overlayDpi,0,0,overlayDpi,0,0);
+    paint();
+  });
   reduced.addEventListener('change',()=>{
     if(!sky.open||!reduced.matches)return;
     if(passage.length)settle();
