@@ -257,8 +257,13 @@ function fieldPlan(kind){
   // A probe costs up to a tenth of a millisecond, so each call renews only as many as fit in the budget.
   // While the view moves the grid is a mixture of recent views, and may raise the limit but not lower it.
   const GRID=576,probes=new Float64Array(GRID),costs=new Float64Array(GRID);
-  let seen=0,cursor=0,limit=0,here=0,atX,atY,atStep=0;
+  let seen=0,cursor=0,limit=0,here=0,atX,atY,atStep=0,atWidth,atHeight;
   function survey(s,w,h,step,ox,oy,budget){
+    // The long side can change without changing the distance between pixels.
+    if(w!==atWidth||h!==atHeight){
+      seen=here=0;
+      atWidth=w;atHeight=h;
+    }
     if(!(step<atStep*4&&step>atStep/4))seen=0;
     if(step!==atStep||ox!==atX||oy!==atY)here=0;
     atStep=step;atX=ox;atY=oy;

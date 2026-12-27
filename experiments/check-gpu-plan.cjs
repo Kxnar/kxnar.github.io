@@ -25,6 +25,26 @@ for(const x of [1n,2n]){
 }
 console.log('Interior prefixes, survey reset and skip table reuse passed');
 const S=2**448;
+// Changing only the long side leaves pixel spacing unchanged, but moves the probes.
+function mandelbrotPlan(){
+  const p=fieldPlan(2);
+  p.anchor(BigInt(-.74365*S),BigInt(.13183*S));
+  return p;
+}
+function surveySize(p,w,h){
+  const step=.005/Math.min(w,h),radius=Math.hypot(w,h)*step/2;
+  const s=p.prefix(radius);
+  p.ref.grow(s.n+768);p.zero.grow(1000);p.skips(radius);
+  return p.survey(s,w,h,step,0,0,Infinity);
+}
+for(const portrait of [false,true]){
+  const dims=side=>portrait?[600,side]:[side,600];
+  const reused=mandelbrotPlan();
+  surveySize(reused,...dims(801));
+  const expected=surveySize(mandelbrotPlan(),...dims(1700));
+  assert.deepEqual(surveySize(reused,...dims(1700)),expected);
+  assert.deepEqual(surveySize(reused,...dims(1700)),expected);
+}
 for(const span of [1e-12,1e-30,1e-50,1e-96,1e-100]){
   const ship=fieldPlan(3);
   ship.anchor(-2n<<448n,0n);
