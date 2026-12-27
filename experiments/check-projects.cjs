@@ -2,13 +2,15 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require('playwright');
 
+const order=['renderer','bta','neural','budget','monte','mcdev','anywhere','fracta','boredom','koi',
+  'squid','shotlab','fly','diaries','orion'];
 const results={
   rust:['bta','mcdev','anywhere','shotlab'],
-  python:['monte','budget','neural','boredom','koi','squid','fly'],
-  javascript:['renderer','monte','budget','neural','fracta','boredom','fly'],
+  python:['neural','budget','monte','boredom','koi','squid','fly'],
+  javascript:['renderer','neural','budget','monte','fracta','boredom','fly'],
   typescript:['anywhere','boredom','squid'],
   java:['bta','mcdev','anywhere','diaries'],
-  'c++':['monte','budget','neural','koi'],
+  'c++':['neural','budget','monte','koi'],
   c:['renderer'],go:['boredom'],wgsl:['renderer','bta'],glsl:['renderer','neural','fracta','koi']
 };
 
@@ -27,11 +29,16 @@ const results={
       const onEntry=viewport.width<=620?10:15;
       await page.goto(projects);
       assert.equal(await page.locator('.works a:visible').count(),onEntry);
+      assert.deepEqual(await page.locator('.works a').evaluateAll(links=>links.map(a=>a.hash)),order.map(slug=>'#projects/'+slug));
       await page.locator('.works a[href="#projects/mcdev"]').click();
       await page.locator('.work-description h2',{hasText:'mcdev'}).waitFor();
       await page.reload();
       await page.locator('.work-description h2').waitFor();
       assert.equal(await page.locator('.work-description h2').innerText(),'mcdev');
+      await page.goto(projects+'/budget');
+      await page.locator('.work-description h2',{hasText:'SDF Budget Lab'}).waitFor();
+      assert.equal(await page.locator('.earlier-work').getAttribute('href'),'#projects/neural');
+      assert.equal(await page.locator('.later-work').getAttribute('href'),'#projects/monte');
       await page.goto(projects);
       await page.locator('.works a[href="#projects/mcdev"]').waitFor();
       await page.locator('#leave-ink').click();
@@ -43,7 +50,7 @@ const results={
         assert.deepEqual(visible,expected,language);
       }
       await page.getByRole('button',{name:'all 15',exact:true}).click();
-      assert.equal(await page.locator('.project-card:not([hidden])').count(),15);
+      assert.deepEqual(await page.locator('.project-card:not([hidden])').evaluateAll(cards=>cards.map(c=>c.dataset.work)),order);
       await page.goto(projects+'/shotlab');
       await page.locator('[data-work="shotlab"]').waitFor();
       await page.locator('#enter-ink').click();
