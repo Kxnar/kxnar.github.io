@@ -310,8 +310,16 @@
     if(current==='fractals')update();
     else dissolve(next==='ink'?'unseal':'leave',update);
   }
-  $('#enter-ink').onclick=()=>switchEdition('ink');
-  $('#leave-ink').onclick=()=>switchEdition('terminal');
+  // A double click can land on two different buttons, resetting the browser's
+  // click count. Only debounce pointer clicks, never keyboard activation.
+  let lastModeClick=-Infinity;
+  $('#enter-ink').onclick=$('#leave-ink').onclick=e=>{
+    if(e.detail){
+      if(e.timeStamp-lastModeClick<300)return;
+      lastModeClick=e.timeStamp;
+    }
+    switchEdition(ink()?'terminal':'ink');
+  };
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
     if(location.hash==='#ink'){

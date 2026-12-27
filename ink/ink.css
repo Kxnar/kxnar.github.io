@@ -16,12 +16,20 @@
   background:radial-gradient(ellipse at 45% 35%,#2b241f,#171411 86%);
   display:block;font:400 clamp(16px,1.24vw,21px)/1.48 var(--book);
 }
-#arcana {
+/* The two mode buttons share the same spot on either side of the switch. */
+#arcana,#term {
   --frame:clamp(24px,4.4vw,90px);
+  --spread-width:2300px;
+  --switch-left:var(--frame);
+  --mode-row:clamp(51px,7dvh,80px);
+  --mode-width:clamp(132px,10.9vw,164px);
+  --safe-top:0px;
+}
+#arcana {
   height:100dvh;min-height:575px;
   padding:0 var(--frame);
-  display:grid;grid-template-rows:clamp(51px,7dvh,80px) 1fr clamp(66px,9dvh,108px);
-  width:100%;max-width:2300px;margin:auto;
+  display:grid;grid-template-rows:var(--mode-row) 1fr clamp(66px,9dvh,108px);
+  width:100%;max-width:var(--spread-width);margin:auto;
   isolation:isolate;
 }
 #arcana a:hover {text-decoration:none}
@@ -36,7 +44,7 @@
 #arcana .almanac {z-index:4}
 #arcana #leave-ink {
   color:#87be88;font:400 clamp(12px,.9vw,15px)/1.15 var(--mono);
-  letter-spacing:0;white-space:nowrap;min-height:44px;
+  letter-spacing:0;white-space:nowrap;min-height:44px;width:var(--mode-width);text-align:left;
 }
 .terminal-label {position:relative;text-shadow:0 1px 4px #050805}
 .terminal-label::before {content:">";margin-right:.4em;color:#52d06b}
@@ -419,7 +427,8 @@
   .seal {width:3.8em}
 }
 @media(max-width:900px),(max-aspect-ratio:1/1){
-  #arcana {--frame:3vw;min-height:655px;grid-template-rows:52px 1fr 65px}
+  #arcana,#term {--frame:3vw;--mode-row:52px}
+  #arcana {min-height:655px;grid-template-rows:var(--mode-row) 1fr 65px}
   .spread {gap:2vh;padding:1em 0 1.3em}
   .tableau {--height:min(34dvh,51vw);height:auto;display:flex;flex-direction:column;gap:4.5vh;width:83%}
   .major {flex:none;min-height:var(--height);max-height:var(--height)}
@@ -444,9 +453,10 @@
 }
 @media(max-width:620px) {
   /* Keep the header and the card title visible while the parchment scrolls. */
+  #arcana,#term {--frame:12px;--mode-row:45px;--mode-width:clamp(110px,29.5vw,133px);--safe-top:env(safe-area-inset-top)}
   #arcana {
-    --frame:12px;min-height:0;grid-template-rows:45px minmax(0,1fr) 50px;
-    padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+    min-height:0;grid-template-rows:var(--mode-row) minmax(0,1fr) 50px;
+    padding-block:var(--safe-top) env(safe-area-inset-bottom);
   }
   #arcana .almanac,#arcana .legend {font-size:11px;letter-spacing:.035em}
   .phases svg {width:6vw}
@@ -553,7 +563,8 @@
 }
 @media(max-height:570px) and (orientation:landscape),
        (min-width:730px) and (max-width:900px) and (max-height:780px) and (orientation:landscape) {
-  #arcana {min-height:0;grid-template-rows:41px minmax(0,1fr) 47px}
+  #arcana,#term {--mode-row:41px}
+  #arcana {min-height:0;grid-template-rows:var(--mode-row) minmax(0,1fr) 47px}
   #arcana .spread {gap:3dvh;padding-block:1dvh}
   .tableau {width:88%;height:var(--height);display:grid;--height:min(46dvh,290px)}
   .hand {position:absolute;grid-template-rows:repeat(2,auto);gap:14px}
@@ -582,7 +593,8 @@
   .work-description a {font-size:.78em;font-variant-emoji:text}
 }
 @media(max-width:620px) and (orientation:portrait) and (max-height:680px) {
-  #arcana {grid-template-rows:41px minmax(0,1fr) 43px}
+  #arcana,#term {--mode-row:41px}
+  #arcana {grid-template-rows:var(--mode-row) minmax(0,1fr) 43px}
   #arcana .reading {padding-block:10px;gap:8px}
   .leaf .biography {display:grid;grid-template-columns:1fr 1.5fr;align-items:center;gap:.5em}
   .biography>div {display:contents}
@@ -606,9 +618,13 @@
   .leaf .imprint p+p {margin-top:.4em}
 }
 @media(max-height:570px) and (orientation:landscape) {
+  #arcana,#term {
+    --safe-top:env(safe-area-inset-top);
+    --switch-left:max(var(--frame),env(safe-area-inset-left),env(safe-area-inset-right));
+  }
   #arcana {
-    padding-inline:max(var(--frame),env(safe-area-inset-left),env(safe-area-inset-right));
-    padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+    padding-inline:var(--switch-left);
+    padding-block:var(--safe-top) env(safe-area-inset-bottom);
   }
   #arcana .reading {flex-direction:row;gap:2.5vw;padding:10px 3vw}
   .minor {flex-direction:column;width:auto;gap:5px}
@@ -666,4 +682,7 @@
 }
 @media(max-width:380px) {
   .phases svg {display:none}
+}
+@media(max-width:310px) {
+  #arcana,#term {--mode-width:95px}
 }
