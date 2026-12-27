@@ -1,5 +1,5 @@
 // Does the picture on screen belong to the camera during a gesture? Run from the site root, with Playwright:
-//   node experiments/check-gestures.cjs [--mode gpu,webgl,cpu] [--size phone,desktop] [--only text] [--keep dir] [--js astral.js] [--next-only]
+//   node experiments/check-gestures.cjs [--mode gpu,webgl,cpu] [--size phone,desktop] [--only text] [--keep dir] [--js astral.js] [--next-only] [--preview-delay ms]
 // Pinches in, out and back, pans, and zooms out fast, on a phone and a desktop viewport. Every painted frame is
 // recorded with its camera. Afterwards the same viewer settles on a sample of those cameras, and the two pictures
 // are compared as averages over 24 CSS pixel blocks: blurry previews pass; stale frames, a wrong scale, unpainted
@@ -34,6 +34,18 @@ const parse=(s,bits=448n)=>{
         const page=await browser.newPage({viewport:{width,height},deviceScaleFactor,reducedMotion:'reduce'});
         page.on('pageerror',e=>{console.error('page error',e.message);failed++});
         if(mode==='webgl')await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
+        // Force a slow worker at a pinch reversal without delaying the settled reference.
+        if(arg('preview-delay'))await page.addInitScript(delay=>{
+          window.Worker=class extends Worker{
+            set onmessage(fn){
+              super.onmessage=fn&&(e=>{
+                if(e.data.job?.preview)setTimeout(()=>{if(super.onmessage)fn(e)},delay);
+                else fn(e);
+              });
+            }
+            get onmessage(){return super.onmessage}
+          };
+        },Number(arg('preview-delay')));
         await page.route('**/*',route=>{
           const url=new URL(route.request().url()),file='.'+url.pathname;
           if(url.origin!=='https://local.test'||!fs.existsSync(file))return route.abort();

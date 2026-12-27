@@ -2011,7 +2011,11 @@ KX.astral=(()=>{
     let jobView=view;
     // Render directionally past the viewport while zooming out so off-center
     // bursts stay covered immediately. Keep the final pass unmodified.
-    if(preview&&moving&&panning){
+    const escape=view.id!=='tree'&&view.id!=='fern'&&view.id!=='sierpinski'&&view.id!=='newton';
+    if(preview&&!moving&&worker&&escape&&view.zoom>1){
+      // Retain a wider first preview to cover the wait for the first zoom-out reply.
+      jobView={...view,span:view.span*2.5};
+    }else if(preview&&moving&&panning){
       // Allow the finger to move in either direction while the worker runs.
       // Leave the centre, zoom-dependent iteration count and final pass intact.
       const margin=Math.min(.9,.24+lastPreviewMs*.013);
@@ -2020,10 +2024,9 @@ KX.astral=(()=>{
       const maxToMin=Math.max(1,(view.zoom/minZoom)*1.1);
       const ahead=predictView(Math.min(maxToMin,Math.exp(zoomRate*1.5)));
       const coveredAhead=Boolean(bestCovering(ahead));
-      const lookFrames=Math.min(5,Math.max(1.5,lastPreviewMs/16.67+1.5));
-      const margin=coveredAhead
-        ?Math.min(2.2,maxToMin,Math.max(1.35,Math.exp(zoomRate*1.5)))
-        :Math.min(4.2,maxToMin,Math.max(1.8,Math.exp(zoomRate*lookFrames)*1.12));
+      // A frame must cover its own computation plus the wait for its successor.
+      const lookFrames=Math.min(11,Math.max(3,2*lastPreviewMs/16.67+2));
+      const margin=Math.min(6.5,maxToMin,Math.max(coveredAhead?1.35:1.8,Math.exp(zoomRate*lookFrames)*1.12));
       if(margin>1.02){
         const shifted=predictView(margin);
         jobView={...shifted,span:shifted.span*1.08};
@@ -2048,7 +2051,7 @@ KX.astral=(()=>{
       h=Math.max(1,Math.round(height*ratio));
     }
     let densityScale=1;
-    if(preview&&view.id!=='tree'&&view.id!=='fern'&&view.id!=='sierpinski'&&view.id!=='newton'){
+    if(preview&&escape){
       // Neighbour counts are farther apart in a preview. Reduce the density
       // correction sublinearly so unresolved folds and fine detail stay dark.
       const full=makeCPUJob(false,req);
