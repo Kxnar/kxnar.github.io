@@ -644,7 +644,8 @@ KX.fieldGPU=(()=>{
     }
     const target=canvas(),ctx=target.getContext('webgpu');
     const format=navigator.gpu.getPreferredCanvasFormat();
-    ctx.configure({device,format,alphaMode:'opaque'});
+    ctx.configure({device,format,alphaMode:'opaque',
+      usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC|GPUTextureUsage.COPY_DST});
     const uniform=device.createBuffer({size:16*SLOTS,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
     const layout=device.createBindGroupLayout({entries:[
       {binding:0,visibility:GPUShaderStage.FRAGMENT,buffer:{}},
@@ -705,7 +706,37 @@ KX.fieldGPU=(()=>{
       const p=encoder.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
       p.setPipeline(pipelines[id].ready);p.setBindGroup(0,bind);p.draw(3);p.end();
     }
-    return {target,prepare,asyncCompile:true,previewMs:14,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
+    // One minute of reuse for the last opening. Keep at most 8 MiB of
+    // ordinary bytes, never a live GPU texture or a synchronous canvas read.
+    let saved,expiry,staging;
+    function cancel(){
+      staging?.destroy();
+      staging=null;
+    }
+    function save(job){
+      const stride=Math.ceil(job.w/64)*256,size=stride*job.h;
+      if(size>8*1024*1024)return;
+      cancel();
+      const buffer=staging=device.createBuffer({size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+      const encoder=device.createCommandEncoder();
+      encoder.copyTextureToBuffer({texture:ctx.getCurrentTexture()},{buffer,bytesPerRow:stride},[job.w,job.h]);
+      device.queue.submit([encoder.finish()]);
+      buffer.mapAsync(GPUMapMode.READ).then(()=>{
+        if(staging!==buffer)return;
+        saved={job,stride,bytes:buffer.getMappedRange().slice(0)};
+        clearTimeout(expiry);
+        expiry=setTimeout(()=>{saved=null},60000);
+      }).catch(()=>{}).finally(()=>{if(staging===buffer)cancel()});
+    }
+    function restore(job){
+      const last=saved?.job;
+      if(!last||job.id!==last.id||job.w!==last.w||job.h!==last.h||job.span!==last.span||
+         job.cx!==last.cx||job.cy!==last.cy||job.fx!==undefined||last.fx!==undefined)return false;
+      device.queue.writeTexture({texture:ctx.getCurrentTexture()},saved.bytes,{bytesPerRow:saved.stride},[job.w,job.h]);
+      device.queue.onSubmittedWorkDone().catch(()=>fail(target));
+      return true;
+    }
+    return {target,prepare,save,restore,cancel,asyncCompile:true,previewMs:14,ready:id=>pipelines[id]?.ready,limit:device.limits.maxTextureDimension2D,
       reserve:texels=>reserve(texels*16),
       upload(texel,values){device.queue.writeBuffer(storage,texel*16,values)},
       release(){
@@ -1055,6 +1086,10 @@ KX.fieldGPU=(()=>{
     const mine=++epoch,used=drawn?data[2]:0;
     const current=()=>mine===epoch&&backend;
     try{
+      if(job.reusable&&backend.restore){
+        resize(job);
+        if(backend.restore(job))return done(backend.target);
+      }
       let state;
       while(!(state=setup(job,palette,3)).complete){
         await new Promise(resolve=>setTimeout(resolve));
@@ -1083,7 +1118,10 @@ KX.fieldGPU=(()=>{
       for(let y=0;y<job.h;){
         const rows=Math.min(job.h-y,Math.max(floor,Math.floor(PIECE*(rate[name]||row*job.h/PIECE/8)/row/8)*8));
         const sent=submit(name,[y,y+rows],y+rows===job.h,rows*row);
-        if(y+rows===job.h)return done(backend.target);
+        if(y+rows===job.h){
+          if(job.reusable)backend.save?.(job);
+          return done(backend.target);
+        }
         // Keep one band queued so the GPU can keep working during the browser round trip.
         if(previous)await previous;
         previous=sent;

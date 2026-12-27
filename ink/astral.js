@@ -2209,7 +2209,8 @@ KX.astral=(()=>{
         openingJob=job;
       }
       gpuAgain=false;
-      gpu.refine({...job,preview:false},palette,source=>{
+      const reusable=opening&&!lowEnd&&job.zoom===1&&(!cached||cached.request===0);
+      gpu.refine({...job,preview:false,reusable},palette,source=>{
         if(openingJob===job)openingJob=null;
         if(source&&sky.open&&view&&view.id===job.id&&request===job.request&&!viewDirty)presentGPU({...job,preview:false},source);
       },cached?.gpu&&cached.request===request&&!cached.preview,opening);
@@ -2261,6 +2262,7 @@ KX.astral=(()=>{
     KX.fieldGPU?.cancel?.(true);
     // The timer above still starts a CPU render if discovery or compilation stalls.
     if(discovering||opening&&preparing?.id===view.id)return false;
+    startWasm();
     if(!worker && window.Worker)startWorker();
     if(inFlight)queued={preview,request};
     else scheduleCPU(preview,request);
@@ -2751,7 +2753,6 @@ KX.astral=(()=>{
     if(!closing){
       $('#tendrils').style.opacity=0;
       if(view&&!document.hidden){
-        startWasm();
         KX.fieldGPU?.start(onGPUReady);
         if(openingJob?.request!==request&&(!cached||cached.preview))draw(true,true);
         if(!edges.length){resetEdges();paint();}
@@ -2805,7 +2806,6 @@ KX.astral=(()=>{
     // Start GPU/worker refinement on the next frame so the iris starts immediately without stalling.
     requestAnimationFrame(()=>{
       if(!sky.open||closing||!view||document.hidden)return;
-      startWasm();
       KX.fieldGPU?.start(onGPUReady);
       if(openingJob?.request!==request&&(!cached||cached.preview))draw(true,true);
     });
@@ -2830,7 +2830,7 @@ KX.astral=(()=>{
     source=e.target.closest?.('a[href="#fractals"],#open-sky,#try-renderer,#go-next');
   },true);
   document.addEventListener('pointerdown',e=>{
-    if(e.target.closest?.('a[href="#fractals"],#open-sky')){startWasm();KX.fieldGPU?.start();}
+    if(e.target.closest?.('a[href="#fractals"],#open-sky'))KX.fieldGPU?.start();
   },{passive:true});
   window.addEventListener('resize',resize);
   // The compositor can lose the 2D destination as well as the source device.
@@ -2870,7 +2870,6 @@ KX.astral=(()=>{
       KX.fieldGPU?.cancel?.(true);
       stopWorkers();inFlight=queued=null;
     }else if(sky.open&&view&&!closing){
-      startWasm();
       KX.fieldGPU?.start(onGPUReady);
       draw(true,true);
       if(!paused){
