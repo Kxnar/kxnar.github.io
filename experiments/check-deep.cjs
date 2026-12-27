@@ -10,7 +10,7 @@ const accelerated=load().renderField;
 assert(accelerated.initWasm(fs.readFileSync('ink/astral-kernels.wasm')));
 function compare(job){
   const expected=renderField(job);
-  assert.equal(Buffer.compare(Buffer.from(expected.buffer),Buffer.from(accelerated(job).buffer)),0,job.id+' at '+job.zoom);
+  require('./compare-cpu.cjs')(job,expected,accelerated(job));
   return expected;
 }
 const {fixtures,S,fixed}=require('./fractal-fixtures.cjs');
