@@ -216,7 +216,7 @@ function astralWasm(source){
 
 // Render a single field. This function also runs in a self-contained worker so
 // that opening the site directly from disk needs neither CORS nor a server.
-function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap,points,limit:givenLimit,prevLimit=0,probeOnly=false}) {
+function renderField({id,w,h,span,cx,cy,zoom,preview=false,densityScale=1,fx,fy,bands,rbuf,rcap,points,limit:givenLimit,prevLimit=0,probeOnly=false}) {
   if(!points&&!probeOnly&&(w<=0||h<=0))return new Uint8ClampedArray(0);
   const unit=span/(w<h?w:h);
   const invUnit=1/unit;
@@ -302,6 +302,8 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
       const kind=id==='mandelbrot'?0:id==='dendrite'?1:id==='julia'?2:id==='burning-ship'?3:4;
       const radius=Math.hypot(w,h)*unit/2;
       syncPal(id);
+      // The first colour's fourth lane is spare. Zero preserves full-size shading.
+      new Float32Array(memory.buffer,palPtr,4)[3]=preview?densityScale:0;
       const baseWork=wasm.workBase();
       // Compact timed-out probes in place between rounds. Escaped points
       // and detected interiors never have to run the next, longer survey.
@@ -1126,7 +1128,7 @@ function renderField({id,w,h,span,cx,cy,zoom,preview=false,fx,fy,bands,rbuf,rcap
         let value=.4+.34*Math.cos(angle)*fade(slope,slow)+.17*Math.cos(2.8*angle)*fade(slope,2.8*slow)
           +.085*Math.cos(2*PI*cPos)*fade(slope,2*PI)+.23*(line*sharp+.14945*(1-sharp));
         value=4*(value<0?0:value>1?1:value);
-        const level=(1-Math.exp(-.135*cPos))*(1-.75*(1-fade(slope,.55)));
+        const level=(1-Math.exp(-.135*cPos))*(1-.75*(1-fade(slope*densityScale,.55)));
         const pi=value>=3?3:value|0,t=value-pi,p0=palette[pi],p1=palette[pi+1];
         pxs[k]=base+(p0[0]+(p1[0]-p0[0])*t)*level;
         pxs[k+1]=base+3+(p0[1]+(p1[1]-p0[1])*t)*level;
@@ -1669,7 +1671,7 @@ KX.astral=(()=>{
     const cap=initial*stripH*w*4;
     bufPool=bufPool.filter(buf=>buf.byteLength>=cap);
     const frameId=nextFrameId++;
-    const base={id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,preview:Boolean(job.preview),fx,fy};
+    const base={id,w,h,span,cx:job.cx,cy:job.cy,zoom:job.zoom,preview:Boolean(job.preview),densityScale:job.densityScale,fx,fy};
     batch={job,base,frameId,cap,pixels:new Uint8ClampedArray(w*h*4),chunks,count,next:0,remaining:chunks.length};
     // Keep the 576-point survey off the UI thread and reuse the primary worker's orbit.
     if(job.limit)beginBatch(batch,job.limit);
@@ -2043,7 +2045,15 @@ KX.astral=(()=>{
       w=Math.max(1,Math.round(width*ratio));
       h=Math.max(1,Math.round(height*ratio));
     }
-    return {...jobView,preview,request:req,w,h};
+    let densityScale=1;
+    if(preview&&view.id!=='tree'&&view.id!=='fern'&&view.id!=='sierpinski'&&view.id!=='newton'){
+      // Neighbour counts are farther apart in a preview. Reduce the density
+      // correction sublinearly so unresolved folds and fine detail stay dark.
+      const full=makeCPUJob(false,req);
+      const ratio=Math.min(w,h)/Math.min(full.w,full.h)*view.span/jobView.span;
+      densityScale=Math.max(.14,ratio**.65);
+    }
+    return {...jobView,preview,request:req,w,h,densityScale};
   }
   // Insert a fast intermediate pass before costly multi-megapixel CPU renders.
   function makeProgressiveJob(fullJob){

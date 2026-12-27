@@ -450,6 +450,11 @@ static inline void shade_pixel_bl(
   i = (int)pos; t = pos - i;
   double sharp = mix_wave(fade[i].sharp, fade[i+1].sharp, t);
   double fast = mix_wave(fade[i].fast, fade[i+1].fast, t);
+  // The first palette colour's fourth lane holds the preview pixel scale (zero at full size).
+  if (pal[3] > 0) {
+    pos = __builtin_wasm_min_f64(slope * pal[3] * 64, 1023.);
+    i = (int)pos; t = pos - i;
+  }
   double density = mix_wave(fade[i].density, fade[i+1].density, t);
   pos = __builtin_wasm_min_f64(slope*128/root, 1023.);
   i = (int)pos; t = pos - i;
