@@ -23,9 +23,19 @@ const results={
         if(url.origin!=='https://local.test')return route.fulfill({body:'',contentType:'text/css'});
         return route.fulfill({path:path.join(__dirname,'..',url.pathname)});
       });
-      await page.goto('https://local.test/index.html#projects/mcdev');
+      const projects='https://local.test/index.html#projects';
+      const onEntry=viewport.width<=620?10:15;
+      await page.goto(projects);
+      assert.equal(await page.locator('.works a:visible').count(),onEntry);
+      await page.locator('.works a[href="#projects/mcdev"]').click();
+      await page.locator('.work-description h2',{hasText:'mcdev'}).waitFor();
+      await page.reload();
+      await page.locator('.work-description h2').waitFor();
       assert.equal(await page.locator('.work-description h2').innerText(),'mcdev');
+      await page.goto(projects);
+      await page.locator('.works a[href="#projects/mcdev"]').waitFor();
       await page.locator('#leave-ink').click();
+      assert.equal(await page.locator('.project-card:visible').count(),onEntry);
       assert.deepEqual(await page.locator('[data-work="squid"] .tag').allTextContents(),['typescript','python','pytorch']);
       for(const [language,expected] of Object.entries(results)){
         await page.getByRole('button',{name:language+' '+expected.length,exact:true}).click();
@@ -34,6 +44,8 @@ const results={
       }
       await page.getByRole('button',{name:'all 15',exact:true}).click();
       assert.equal(await page.locator('.project-card:not([hidden])').count(),15);
+      await page.goto(projects+'/shotlab');
+      await page.locator('[data-work="shotlab"]').waitFor();
       await page.locator('#enter-ink').click();
       await page.locator('.work-description h2').waitFor();
       await page.close();
