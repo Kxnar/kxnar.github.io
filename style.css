@@ -29,18 +29,56 @@ svg { width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;
 [data-icon],#theme-toggle { display:inline-flex; align-items:center; gap:.58em; }
 .terminal {
   --inset:clamp(24px,4vw,60px);
+  /* Keep the window centred when there is room above it for the switch. */
+  --window-height:min(91dvh,870px);
+  --window-top:max((100dvh - var(--window-height))/2,var(--safe-top) + max(54px,var(--mode-row)));
   width:min(92vw,1180px); background:var(--bg); border:1px solid var(--line);
   box-shadow:0 20px 64px var(--shadow); display:flex; flex-direction:column;
-  height:min(91dvh,870px);
+  align-self:start;margin-top:var(--window-top);
+  height:min(var(--window-height),98dvh - var(--window-top));
 }
 .bar, footer { flex:none; display:flex; align-items:center; background:var(--panel); font-size:.94em; }
-.bar { padding:.9em 1.5em; justify-content:space-between; border-bottom:1px solid var(--line); position:relative; }
+.bar { padding-inline:1.5em; min-height:calc(3.45em + 1px); justify-content:space-between; border-bottom:1px solid var(--line); position:relative; }
 .host,.session,.links,.links a,nav { display:flex; align-items:center; }
 .host { color:var(--bright); font-weight:bold; }
 .host svg { margin-right:.8em; color:var(--accent); stroke-width:2.5; }
 .session { position:absolute;left:50%;transform:translateX(-50%);gap:.7em;color:var(--dim); }
 .session svg {width:1em;}
 #theme-toggle { color:var(--accent); }
+/* In the top margin of the spread, just above the terminal window. */
+#enter-ink {
+  --foil:#e5c48d; --shine:#ffe4a9;
+  position:absolute;left:calc(50% - min(50vw,var(--spread-width)/2) + var(--switch-left));
+  top:calc(var(--safe-top) + max(0px,(var(--mode-row) - 44px)/2) - var(--window-top) - 1px);
+  display:flex;align-items:center;justify-content:center;gap:.35em;min-height:44px;width:var(--mode-width);
+  white-space:nowrap;color:var(--foil);font:600 clamp(12px,1vw,15px)/1.2 Cinzel,Georgia,serif;letter-spacing:.045em;
+}
+[data-theme=light] #enter-ink {--foil:#84441e;--shine:#672551}
+#enter-ink svg {width:3.1em;height:auto;overflow:visible;stroke-width:1.15}
+#enter-ink .fan {stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 13%,var(--panel))}
+#enter-ink .fan path {fill:var(--accent);stroke:none}
+#enter-ink .fan g {transform-origin:0 12px;transform:rotate(-22deg)}
+#enter-ink .fan g+g {transform:rotate(22deg)}
+#enter-ink .star-card rect {fill:var(--panel)}
+#enter-ink .gilt {fill:var(--shine);stroke:none}
+#enter-ink:is(:hover,:focus-visible) {color:var(--shine)}
+#enter-ink:is(:hover,:focus-visible) .gilt {filter:drop-shadow(0 0 3px var(--foil))}
+#enter-ink:focus-visible {outline:2px solid var(--foil);outline-offset:-2px}
+@media(min-width:761px) {
+  /* A few of the terminal grid's dots turn to gold around the cards. */
+  #enter-ink::before,#enter-ink::after {content:"";position:absolute;pointer-events:none}
+  #enter-ink::before {
+    left:-30px;width:108px;height:60px;z-index:-1;
+    background:radial-gradient(circle at 13% 53%,var(--foil) .6px,transparent 1px),
+      radial-gradient(circle at 23% 75%,var(--foil) 1px,transparent 1.5px),
+      radial-gradient(circle at 71% 19%,var(--foil) .6px,transparent 1px),
+      radial-gradient(closest-side,color-mix(in srgb,var(--foil) 12%,transparent),transparent);
+  }
+  #enter-ink::after {
+    left:-9px;top:5px;width:7px;height:8px;background:currentColor;
+    clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
+  }
+}
 #scroll { min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;contain:layout style;
   padding:clamp(20px,2.55vh,44px) var(--inset);flex:1;display:flex;flex-direction:column; }
 #scroll>* { flex:none; }
@@ -119,15 +157,18 @@ details p {padding:.6em 1.3em;}
 .frac-controls {justify-content:center;}
 input[type=range] {accent-color:var(--accent);max-width:34vw;}
 @media(max-width:960px) {
-  .terminal {--inset:1.75em;width:97vw;height:96dvh;}
+  .terminal {--inset:1.75em;width:97vw;--window-height:96dvh;}
   .fetch {grid-template-columns:39% 1fr; gap:3%;}
   .links {gap:.8em 1em;}
   #scroll {padding:var(--inset);}
 }
 @media(max-width:760px) {
-  .terminal {--inset:1.25em;width:100%; min-width:0; height:100dvh; border:0;}
+  .terminal {--inset:1.25em;width:100%; min-width:0; height:100dvh; border:0;margin-top:0;}
   body {grid-template-columns:100%;font-size:13px;}
-  .bar {padding:1em 1.25em;padding-top:max(1em,env(safe-area-inset-top));}
+  .bar {padding-inline:var(--switch-left);padding-top:var(--safe-top);min-height:calc(var(--mode-row) + var(--safe-top) + 1px)}
+  #enter-ink {position:static;flex:none;gap:.25em;font-size:clamp(11px,2.86vw,12.5px);letter-spacing:.02em}
+  #enter-ink svg {width:2.65em}
+  .host,#theme-toggle {min-height:44px}
   .session,#hint {display:none;}
   .fetch {display:flex;flex-direction:column;gap:.5em;}
   #portrait {max-width:300px;width:min(78vw,32dvh);}
@@ -154,6 +195,17 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   .terminal :is(h2,h3):has(> .group-toggle[aria-expanded=false]) + * {display:none;}
   .terminal .group-toggle {width:100%;text-align:left;}
 }
+@media(max-width:480px) {
+  .terminal:not([data-page=home]) .host #path {display:none}
+}
+@media(max-width:350px) {
+  .host #path {display:none}
+}
+@media(max-width:310px) {
+  #enter-ink {font-size:10px;gap:.15em;letter-spacing:0}
+  #enter-ink svg {width:2.35em}
+  .host svg {display:none}
+}
 @media(max-width:380px) {
   footer .connection {font-size:0}
   footer .connection::before {font-size:12px;margin:0}
@@ -169,13 +221,17 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
 }
 @media(prefers-reduced-motion:no-preference){
   /* Keep board gestures immediate while giving shell controls a short press. */
-  #term :is(a:not(#enter-ink),button:not(.tile),summary) {
+  #term :is(a,button:not(.tile),summary) {
     transition:color .15s,background-color .15s,border-color .15s,scale .14s;
   }
-  #term :is(a:not(#enter-ink),button:enabled:not(.tile),summary):active {
+  #term :is(a,button:enabled:not(.tile,#enter-ink),summary):active {
     scale:.96;transition-duration:.06s;
   }
   #term,.bar,#controls,footer,#mode {transition:background-color .2s,color .2s,border-color .2s}
+  #enter-ink :is(.fan g,.star-card) {transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  #enter-ink:is(:hover,:focus-visible) .fan g {transform:rotate(-36deg)}
+  #enter-ink:is(:hover,:focus-visible) .fan g+g {transform:rotate(36deg)}
+  #enter-ink:is(:hover,:focus-visible) .star-card {transform:translateY(-3px)}
   .page:not(.login),#games :is(.arcade,.play,dialog[open],#rules),details[open] p,
   .project-list,.project-card,#module-list {animation:reveal .18s ease-out}
   @supports (interpolate-size:allow-keywords) {

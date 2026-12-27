@@ -98,7 +98,7 @@ KX.arcana = (() => {
     });
     find('.sky').append(sparkFrag);
   }
-  // Decode the artwork on the way to the quill, ahead of the first deal.
+  // Decode the artwork as the visitor approaches the deck, ahead of the first deal.
   function prepare(){
     if(ready)return;
     init();
@@ -112,9 +112,9 @@ KX.arcana = (() => {
       document.fonts.load('italic 1em Newsreader').catch(()=>{});
     }
   }
-  const quill=document.getElementById('enter-ink');
-  quill.addEventListener('focus',prepare,{once:true});
-  quill.addEventListener('pointerenter',prepare,{once:true});
+  const enter=document.getElementById('enter-ink');
+  enter.addEventListener('focus',prepare,{once:true});
+  enter.addEventListener('pointerenter',prepare,{once:true});
 
   function init(){
     ready=true;

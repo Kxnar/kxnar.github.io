@@ -1,47 +1,3 @@
-/* Keep the quill and its hit area together. Only the feather intercepts the pointer. */
-#term .bar {z-index:2}
-#enter-ink {
-  position:absolute;right:7.6em;top:50%;width:clamp(39px,4.7vh,58px);aspect-ratio:1;
-  margin-top:clamp(-29px,-2.35vh,-19.5px);pointer-events:none;
-  transform-origin:8% 93%;
-}
-.quill {
-  display:block;position:absolute;inset:0;pointer-events:auto;transform-origin:8% 93%;
-  background:url(quill.svg) no-repeat center/contain;
-  clip-path:polygon(0 95%,26% 44%,96% 0,100% 8%,73% 58%,5% 100%);
-}
-.pen-sparks {
-  position:absolute;left:8%;top:93%;line-height:1;translate:-50% -50%;font-size:1.15em;
-  color:#fff0ac;text-shadow:0 0 6px #ffad16;
-}
-.pen-sparks::before,.pen-sparks::after {content:'✦';position:absolute;font-size:.68em}
-.pen-sparks::before {left:.15em;bottom:2.9em}
-.pen-sparks::after {content:'✧';left:3.55em;bottom:.85em}
-#enter-ink:is(:hover,:focus-visible) .quill {filter:brightness(1.15)}
-#enter-ink:focus-visible {outline-offset:3px}
-#enter-ink.flying {will-change:transform}
-@media(min-width:761px) and (min-height:630px) {
-  #term[data-page=home] #enter-ink {
-    right:var(--inset);top:calc(100% + 9px);margin:0;
-    width:clamp(78px,min(8.6vw,12.5vh),122px);font-size:1.6em;
-  }
-}
-@media(max-width:480px) {
-  .host #path {display:none}
-  #enter-ink {right:7.4em}
-}
-@media(prefers-reduced-motion:no-preference){
-  #enter-ink:not(.flying) .quill {animation:beckon 3s ease-in-out infinite}
-  .pen-sparks {animation:stardust 2.2s ease-in-out infinite}
-  .pen-sparks::after {animation:stardust 2.2s ease-in-out -1.2s infinite}
-  @keyframes beckon {
-    0%,100% {transform:rotate(-4deg)}
-    34% {transform:rotate(3deg)}
-    40%,49%,58% {transform:rotate(-7deg)}
-    44%,54% {transform:rotate(4deg)}
-  }
-  @keyframes stardust {50%{opacity:.6;transform:scale(.7)}}
-}
 .fractal-heading {display:flex;align-items:center;justify-content:space-between;gap:.7em;margin-bottom:.5em}
 .fractal-heading h1 {margin:0}
 #open-sky {font:550 1.1em Cinzel,Georgia,serif;color:var(--accent);border-bottom:1px solid var(--line);padding:.25em}
@@ -136,7 +92,3 @@ html.astral-open {overflow:hidden}
   #sky-help {font-size:14px;margin-top:0}
 }
 #tendrils {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;}
-#quill-trail {
-  position:fixed;inset:0;width:100vw;height:100dvh;
-  z-index:1;pointer-events:none;
-}

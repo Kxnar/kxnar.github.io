@@ -297,34 +297,38 @@
     else if(current==='home'||current==='games')KX.sound('enter');
     KX.arcana.settle();
     const root=document.documentElement;
-    const quill=$('#enter-ink');
     const update=()=>{
       root.dataset.design=next;
       save('design',next);
-      if(!ink() && ['#ink','#profile','#sources'].includes(location.hash)){
+      // A game has no corresponding card. Leave its URL only when switching away.
+      if(ink() ? current==='games' : ['#ink','#profile','#sources'].includes(location.hash)){
         window.history.replaceState(null,'','#home');
       }
       show();
-      if(!ink())quill.focus({preventScroll:true});
     };
     // The Star already has a full-screen reveal of its own.
     if(current==='fractals')update();
     else dissolve(next==='ink'?'unseal':'leave',update);
   }
-  $('#enter-ink').onclick=e=>{
-    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-    e.preventDefault();
-    switchEdition('ink');
+  // A double click can land on two different buttons, resetting the browser's
+  // click count. Only debounce pointer clicks, never keyboard activation.
+  let lastModeClick=-Infinity;
+  $('#enter-ink').onclick=$('#leave-ink').onclick=e=>{
+    if(e.detail){
+      if(e.timeStamp-lastModeClick<300)return;
+      lastModeClick=e.timeStamp;
+    }
+    switchEdition(ink()?'terminal':'ink');
   };
-  $('#leave-ink').onclick=()=>switchEdition('terminal');
   const alias = value => ({about:'home',fractal:'fractals'})[value]||value;
   function show(){
-    if(location.hash==='#ink' || (ink() && location.hash.split('/')[0]==='#games')){
+    if(location.hash==='#ink'){
       window.history.replaceState(null,'','#home');
       document.documentElement.dataset.design='ink';
       save('design','ink');
     }
     const id=alias(location.hash.slice(1).split('/')[0]);
+    if(id==='games' && ink())document.documentElement.dataset.design='terminal';
     const entering=edition!==document.documentElement.dataset.design;
     edition=document.documentElement.dataset.design;
     $('#home').classList.toggle('login',!ink() && entering);

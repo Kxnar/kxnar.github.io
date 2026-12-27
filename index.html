@@ -61,18 +61,33 @@
   <script defer src="ink/arcana.js"></script>
   <!-- <script defer src="ink/castle.js"></script> -->
   <script defer src="script.js"></script>
-  <script defer src="ink/flight.js"></script>
 </head>
 <body>
   <noscript>This terminal needs JavaScript. <a href="cv.pdf">Read my CV</a> or <a href="https://github.com/kxnar">visit GitHub</a>.</noscript>
   <main class="terminal" id="term">
     <header class="bar">
+      <button id="enter-ink" type="button">
+        <svg viewBox="-24 -20 48 40" aria-hidden="true">
+          <g class="fan">
+            <g>
+              <rect x="-11" y="-12" width="16" height="26" rx="2"/>
+              <path d="M-7-8l1.6 3-1.6 3-1.6-3Z"/>
+            </g>
+            <g>
+              <rect x="-5" y="-12" width="16" height="26" rx="2"/>
+              <path d="M7-8l1.6 3-1.6 3-1.6-3Z"/>
+            </g>
+          </g>
+          <g class="star-card">
+            <rect x="-9" y="-15" width="18" height="29" rx="2"/>
+            <path d="M-6-10 0-13 6-10V9L0 12-6 9Z" opacity=".6" stroke-width=".7"/>
+            <path class="gilt" d="M0-9 1.4-2 5.5-.5 1.4 1 0 8-1.4 1-5.5-.5-1.4-2Z"/>
+          </g>
+        </svg>
+        Tarot Mode
+      </button>
       <a href="#home" class="host" aria-label="Return home"><span data-icon="terminal"></span>guest@kxnar<span id="path">:~</span></a>
       <span class="session"><span data-icon="lock"></span> ssh · kxnar.github.io</span>
-      <a id="enter-ink" href="#ink" aria-label="Enter Ink edition">
-        <span class="quill" aria-hidden="true"></span>
-        <span class="pen-sparks" aria-hidden="true">✧</span>
-      </a>
       <button id="theme-toggle" title="Switch theme"></button>
     </header>
     <div id="scroll">
