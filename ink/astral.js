@@ -1820,13 +1820,15 @@ KX.astral=(()=>{
     matchDensity(job,target);
   }
   function matchDensity(job,target){
-    if((job.id!=='fern'&&job.id!=='sierpinski')||job.fx!==undefined||target.fx!==undefined)return;
-    // The full plate and the preview each stop at eight million samples.
-    // Compensate for their different hit densities when enlarging a point cloud.
+    if((job.id!=='tree'&&job.id!=='fern'&&job.id!=='sierpinski')||job.fx!==undefined||target.fx!==undefined)return;
+    // Tree samples follow branch length. The two area clouds instead stop
+    // at eight million hits, so their density also depends on that cap.
     const full=makeCPUJob(false,request);
     const density=(zoom,w,h)=>Math.min(zoom*5,8000000/(w*h));
     const ratio=density(target.zoom,full.w,full.h)/density(job.zoom,job.w,job.h);
-    const gain=Math.sqrt(ratio)*target.span/job.span;
+    const gain=job.id==='tree'
+      ? Math.sqrt(Math.min(job.w/full.w,job.h/full.h)*target.span/job.span)
+      : Math.sqrt(ratio)*target.span/job.span;
     if(gain<1){
       ctx.save();ctx.fillStyle='#080d14';
       ctx.globalAlpha=1-gain;
