@@ -89,7 +89,8 @@ async function measure(id){
         await page.evaluate(()=>document.querySelector('#sky-return').style.opacity='.91');
         await page.waitForTimeout(150);
         await cdp.send('Page.stopScreencast');
-        const shots=frames.filter(f=>f.ts>=result.epoch);
+        // PNGs can arrive out of order when the earlier frame takes longer to encode.
+        const shots=frames.filter(f=>f.ts>=result.epoch).sort((a,b)=>a.ts-b.ts);
         const same=await page.evaluate(async images=>{
           const c=document.createElement('canvas');c.width=320;c.height=160;
           const ctx=c.getContext('2d',{willReadFrequently:true});
