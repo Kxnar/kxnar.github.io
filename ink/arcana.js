@@ -137,13 +137,16 @@ KX.arcana = (() => {
     table.addEventListener('change',matchDeck);
     matchDeck();
     const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
+    const profiles=find('.profiles');
     const visitFrag=document.createDocumentFragment();
     for(const source of document.querySelectorAll('#home .links a')){
       const a=source.cloneNode(false);
       a.removeAttribute('data-icon');
       const seal=element('span',null,'seal');
       seal.append(source.querySelector('svg').cloneNode(true));
-      a.append(seal,labels[source.textContent.trim()]);
+      a.textContent=labels[source.textContent.trim()];
+      if(source.matches('[data-icon=github],[data-icon=linkedin]'))profiles.append(a.cloneNode(true));
+      a.prepend(seal);
       visitFrag.append(a);
     }
     find('.visiting').append(visitFrag);

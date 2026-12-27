@@ -63,7 +63,14 @@
   <script defer src="script.js"></script>
 </head>
 <body>
-  <noscript>This terminal needs JavaScript. <a href="cv.pdf">Read my CV</a> or <a href="https://github.com/kxnar">visit GitHub</a>.</noscript>
+  <noscript>
+    This terminal needs JavaScript.
+    <nav aria-label="Profiles and CV">
+      <a href="cv.pdf">Read my CV</a>
+      <a href="https://github.com/kxnar">GitHub</a>
+      <a href="https://linkedin.com/in/narayaka">LinkedIn</a>
+    </nav>
+  </noscript>
   <main class="terminal" id="term">
     <header class="bar">
       <button id="enter-ink" type="button">
@@ -544,6 +551,7 @@
       <a class="phases" href="#fractals" aria-haspopup="dialog"><span><span class="explore">Explore </span>Fractals</span></a>
       <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time><button class="sound" hidden></button></div>
     </header>
+    <span class="profiles"></span>
     <div class="vista">
       <div class="sky" aria-hidden="true"></div>
       <div class="filigree" aria-hidden="true"></div>
