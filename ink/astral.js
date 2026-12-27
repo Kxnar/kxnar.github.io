@@ -2181,14 +2181,19 @@ KX.astral=(()=>{
       // Compile the next escape-time program while its neighbour is on screen.
       const next=windows.slice(idx+1).find(([id])=>['mandelbrot','julia','burning-ship','tricorn'].includes(id));
       // Driver compilation can compete with the first frame even after submission.
-      if(next)warmTimer=setTimeout(()=>{
-        if(sky.open&&!closing&&!document.hidden&&!moving&&request===job.request)KX.fieldGPU?.warm?.(next[0]);
+      // Camera changes on this plate must not keep postponing the next one.
+      if(next&&!warmTimer)warmTimer=setTimeout(()=>{
+        warmTimer=null;
+        if(sky.open&&!closing&&!document.hidden&&view?.id===job.id&&cached?.gpu)KX.fieldGPU?.warm?.(next[0]);
       },180);
     }
   }
   // While moving, every frame is a render of that very view, at the resolution the GPU has time for.
   // A settled view that is not at full resolution yet is then drawn in short pieces.
   let gpuAgain=false,preparing,openingJob,warmTimer,fieldLost=false;
+  function stopWarming(){
+    clearTimeout(warmTimer);warmTimer=null;
+  }
   function drawGPU(settle,opening){
     const gpu=KX.fieldGPU;
     if(!gpu)return false;
@@ -2238,7 +2243,7 @@ KX.astral=(()=>{
     return true;
   }
   function draw(preview=true,fullIfGPU=false){
-    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);
     if(fieldLost||document.hidden||closing||!sky.open)return false;
     viewDirty=false;
     if(preview||fullIfGPU)request++;
@@ -2262,6 +2267,7 @@ KX.astral=(()=>{
     }
     if(accelerated){queued=null;return true;}
     gpuAgain=false;openingJob=null;
+    stopWarming();
     KX.fieldGPU?.cancel?.(true);
     // The timer above still starts a CPU render if discovery or compilation stalls.
     if(discovering||opening&&preparing?.id===view.id)return false;
@@ -2284,6 +2290,7 @@ KX.astral=(()=>{
     if(!cached||cached.preview||cached.request!==request)draw(true,true);
   }
   function change(next,opening=false){
+    stopWarming();
     openingJob=null;
     if(view)KX.sound('page');
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
@@ -2616,7 +2623,7 @@ KX.astral=(()=>{
     }
   }
   function requestMove(){
-    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);
     moving=true;
     moveFrame??=requestAnimationFrame(renderMove);
     if(worker&&!inFlight&&!stepZoom&&!earlyQueued&&view&&!bestCovering(view)){
@@ -2769,7 +2776,7 @@ KX.astral=(()=>{
     source=null;
     fading?.cancel();fading=null;
     lastPlate?.remove();lastPlate=null;
-    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);cancelAnimationFrame(frame);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
     KX.fieldGPU?.release?.();
@@ -2780,6 +2787,7 @@ KX.astral=(()=>{
   }
   function stop(){
     if(!sky.open||closing)return;
+    stopWarming();
     KX.fieldGPU?.cancel?.(true);openingJob=null;
     // Return goes home even when the link was inside a reading that is now hidden.
     if(!source?.getClientRects().length && document.documentElement.dataset.design==='ink'){
@@ -2842,6 +2850,7 @@ KX.astral=(()=>{
     fieldLost=true;
     if(!sky.open)return;
     request++;openingJob=null;
+    stopWarming();
     KX.fieldGPU?.cancel?.(true);
   });
   field.addEventListener('contextrestored',()=>{
@@ -2865,11 +2874,12 @@ KX.astral=(()=>{
       cancelAnimationFrame(frame);
       if(passage.length)settle();
       if(!sky.open)return;
-      clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
+      clearTimeout(refineTimer);clearTimeout(glintTimer);
       cancelAnimationFrame(moveFrame);moveFrame=null;
       if(stepZoom&&view)updateView(width/2,height/2,0,0,stepZoom.to);
       stepZoom=openingJob=null;moving=gpuAgain=false;
       request++;
+      stopWarming();
       KX.fieldGPU?.cancel?.(true);
       stopWorkers();inFlight=queued=null;
     }else if(sky.open&&view&&!closing){
