@@ -248,7 +248,7 @@ KX.arcana = (() => {
   const workDetails={
     renderer:['Fractal Renderer','Wands01','Ace of Wands'],
     bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
-    monte:['Monte Carlo','Pents02','Two of Pentacles','I priced European puts with Monte Carlo simulations and tested how to get a steadier estimate from the same number of samples.'],
+    monte:['Monte Carlo','Pents02','Two of Pentacles','I started by pricing European puts. Now I’m testing how many samples I need to price Asian puts accurately.'],
     anywhere:['BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
     budget:['SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
     neural:['Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
