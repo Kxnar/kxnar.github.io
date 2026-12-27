@@ -2213,7 +2213,7 @@ KX.astral=(()=>{
       return true;
     }
     gpuAgain=false;
-    const source=gpu.render(job,palette);
+    const source=gpu.render(job,palette,lowEnd);
     if(!source)return false;
     presentGPU(job,source);
     return true;
