@@ -250,7 +250,7 @@ KX.arcana = (() => {
   // Follow the terminal groups for ordering, headings and public links.
   const workDetails={
     renderer:['Fractal Renderer','Wands01','Ace of Wands'],
-    bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
+    bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust. I’ve ported the game loop, simulation and renderer, and I still use Java to read BTA’s registries during setup.'],
     monte:['Monte Carlo','Pents02','Two of Pentacles','I started by pricing European puts. Now I’m testing how many samples I need to price Asian puts accurately.'],
     mcdev:['mcdev','10','Wheel of Fortune'],
     anywhere:['BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
@@ -324,6 +324,8 @@ KX.arcana = (() => {
       });
       list.append(frag);
     }
+    // Show the index on entry, or the card itself for a direct link.
+    all('.works .group-toggle').forEach((button,i)=>button.setAttribute('aria-expanded',!key && i===0));
     // Back from the viewer can restore the very same work.
     if(list.querySelector('[aria-current]')?.hash==='#projects/'+works[index].slug)return;
     all('.works a').forEach((a,i)=>{
