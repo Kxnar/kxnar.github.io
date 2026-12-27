@@ -207,20 +207,22 @@
   function projects() {
     const cards = all('.project-card');
     $('#try-renderer').onclick=()=>KX.astral.open();
-    const tags = ['all','rust','python','javascript','typescript','java','c++'];
+    const tags = ['all','rust','python','javascript','typescript','java','c++','c','go','wgsl','glsl'];
     tags.forEach(tag=>{
       const matches = cards.filter(c=>tag==='all'||[...c.querySelectorAll('.tag')].some(t=>t.textContent===tag));
       const btn = document.createElement('button');
       btn.textContent = tag+' '+matches.length;
       btn.setAttribute('aria-pressed',tag==='all');
-      btn.onclick=()=>KX.crossfade(()=>selectFilter(btn,matches));
+      btn.onclick=()=>KX.crossfade(()=>selectFilter(btn,matches,tag));
       $('#filters').append(btn);
     });
-    function selectFilter(btn,matches){
+    function selectFilter(btn,matches,tag){
       all('#filters button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
       cards.forEach(c=>c.hidden=!matches.includes(c));
       all('.project-list').forEach(group=>{
-        group.previousElementSibling.hidden=group.hidden=!group.querySelector('.project-card:not([hidden])');
+        const heading=group.previousElementSibling;
+        heading.hidden=group.hidden=!group.querySelector('.project-card:not([hidden])');
+        if(!group.hidden && tag!=='all')heading.querySelector('.group-toggle')?.setAttribute('aria-expanded','true');
       });
     }
   }

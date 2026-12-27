@@ -103,6 +103,7 @@ dt svg { width:1.04em; }
 #files { margin-bottom:1em; }
 nav { gap:.6em clamp(24px,4.3vw,64px); flex-wrap:wrap; margin-top:.5em; }
 nav a { font-weight:600; }
+noscript nav a {line-height:44px;}
 #transcript { white-space:pre-wrap; overflow-wrap:anywhere; }
 #shell { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:1ch; cursor:text; }
 #shell label { white-space:nowrap; }
@@ -127,7 +128,9 @@ footer { gap:1.4em; border-top:1px solid var(--line); color:var(--dim); padding-
 .filters button { padding:.22em .7em; border:1px solid var(--line); }
 .filters [aria-pressed=true] { background:var(--accent); color:var(--bg); }
 .project-group {text-transform:lowercase}
-.renderer-links {display:flex;flex-wrap:wrap;justify-content:center;gap:.6em 1.2em}
+.project-links {display:flex;flex-wrap:wrap;justify-content:center;gap:.6em 1.2em}
+.project-footer .project-links {flex-basis:100%;justify-content:start}
+.project-links a {white-space:nowrap}
 #try-renderer {color:var(--accent)}
 #try-renderer:is(:hover,:focus-visible) {text-decoration:underline}
 .project-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));column-gap:3em;}
@@ -207,11 +210,22 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   .host svg {display:none}
 }
 @media(max-width:380px) {
+  #try-renderer {flex-basis:100%;text-align:left}
   footer .connection {font-size:0}
   footer .connection::before {font-size:12px;margin:0}
   body {font-size:12px;}
   .terminal {--inset:1em;}
   #connect {font-size:.93em;}
+}
+/* On short phones, let the portrait yield space to the profile links above the prompt. */
+@media(max-width:760px) and (max-height:830px) and (orientation:portrait) {
+  #home {flex:1 1 auto;min-height:0;}
+  .fetch {min-height:0;}
+  #portrait {container-type:size;aspect-ratio:1.17;min-height:55px;}
+  #portrait pre {font-size:min(3.55cqw,4.1cqh);}
+  #portrait .espeon {font-size:min(2.95cqw,4.1cqh);}
+  .info {flex:none;}
+  .links a {min-height:44px;}
 }
 @media(max-height:480px) {
   #files .command {display:none;}

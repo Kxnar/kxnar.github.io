@@ -32,6 +32,42 @@ const {chromium}=require('playwright');
     await tarot.click();
     await terminal.waitFor();
     assert.equal(new URL(page.url()).hash,'#home');
+    for(const [width,height] of [[1440,900],[1920,1080],[1180,820],[1024,768],[1023,768],[768,1024],[390,844],[360,640]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>document.fonts.ready);
+      const profiles=page.locator('#arcana .profiles');
+      for(const name of ['GitHub','LinkedIn']){
+        const link=page.getByRole('link',{name,exact:true});
+        assert.equal(await link.count(),1);
+        const box=await link.boundingBox();
+        assert.ok(box && box.width>=44 && box.height>=44,name);
+        assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=width && box.y+box.height<=height,name);
+        if(width>=1024){
+          const phases=await page.locator('.phases').boundingBox();
+          const clock=await page.locator('.timezone').boundingBox();
+          assert.ok(box.x>=phases.x+phases.width+12 && box.x+box.width<=clock.x-12,name);
+        }else{
+          const card=await page.locator('.hand a').last().boundingBox();
+          const frame=await page.locator('.vista').boundingBox();
+          assert.ok(box.y>=card.y+card.height && box.y+box.height/2<frame.y+frame.height,name);
+        }
+        await link.click({trial:true});
+      }
+      const unchanged=await profiles.evaluate(links=>{
+        const bounds=()=>[...document.querySelectorAll('.mast h1,.mast p,.major,.hand a')].map(el=>el.getBoundingClientRect().toJSON());
+        const shown=bounds();
+        links.hidden=true;
+        const hidden=bounds();
+        links.hidden=false;
+        return {shown,hidden};
+      });
+      assert.deepEqual(unchanged.shown,unchanged.hidden);
+      const from=await terminal.boundingBox();
+      await terminal.press('Enter');
+      const to=await tarot.boundingBox();
+      for(const key of ['x','y','width','height'])assert.ok(Math.abs(from[key]-to[key])<1,key);
+      await tarot.press('Enter');
+    }
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 })();

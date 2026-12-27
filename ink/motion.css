@@ -98,7 +98,7 @@
   }
   .phases svg {animation:moon-out .52s var(--settle) .8s backwards}
   @keyframes moon-out {from{opacity:0;transform:translateX(45%)}}
-  #leave-ink,.timezone,.legend>a:first-child,.opening #reveal-sky {
+  #leave-ink,.timezone,.profiles,.legend>a:first-child,.opening #reveal-sky {
     animation:ink-appear .38s ease-out .82s backwards;
   }
   .phases circle {fill:#ffeec0;animation:moonlight 3.6s ease-in-out alternate infinite}
@@ -202,10 +202,10 @@
     58% {color:#fff3ca;text-shadow:0 0 8px #f39719,0 0 18px #b85d00;transform:rotate(6deg) scale(1.1)}
   }
   .folio-top,.leaf h2 {animation:ink-appear .38s var(--float) calc(var(--deal) + .1s) backwards}
-  .folio-top a,.legend a,.legend button,.leaf a,.leaf button {
+  .folio-top a,.profiles a,.legend a,.legend button,.leaf a,.leaf button {
     transition:color .16s,opacity .16s,scale .14s;
   }
-  #arcana :is(.reading button:enabled,.folio-top a,.legend a,.legend button,.works a,.work-fan a,.phases):active {
+  #arcana :is(.reading button:enabled,.folio-top a,.profiles a,.legend a,.legend button,.works a,.work-fan a,.phases):active {
     scale:.96;
   }
   #reveal-sky {

@@ -63,7 +63,14 @@
   <script defer src="script.js"></script>
 </head>
 <body>
-  <noscript>This terminal needs JavaScript. <a href="cv.pdf">Read my CV</a> or <a href="https://github.com/kxnar">visit GitHub</a>.</noscript>
+  <noscript>
+    This terminal needs JavaScript.
+    <nav aria-label="Profiles and CV">
+      <a href="cv.pdf">Read my CV</a>
+      <a href="https://github.com/kxnar">GitHub</a>
+      <a href="https://linkedin.com/in/narayaka">LinkedIn</a>
+    </nav>
+  </noscript>
   <main class="terminal" id="term">
     <header class="bar">
       <button id="enter-ink" type="button">
@@ -141,13 +148,17 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">javascript</span>
+                <span class="tag">c</span>
+                <span class="tag">wgsl</span>
+                <span class="tag">glsl</span>
                 <span class="tag">webgpu</span>
                 <span class="tag">webgl2</span>
                 <span class="tag">cpu</span>
               </div>
-              <div class="renderer-links">
+              <div class="project-links">
                 <button class="project-link" id="try-renderer" aria-haspopup="dialog">Explore Fractals →</button>
-                <a class="project-link" href="https://github.com/Kxnar/fractal-renderer" target="_blank" rel="noopener">View source</a>
+                <a href="https://kxnar.github.io/fractal-renderer/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a class="project-link" href="https://github.com/Kxnar/fractal-renderer" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -164,10 +175,12 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">rust</span>
+                <span class="tag">java</span>
+                <span class="tag">wgsl</span>
                 <span class="tag">minecraft</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/bta-rust" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://github.com/Kxnar/bta-rust" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -183,12 +196,37 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">python</span>
+                <span class="tag">c++</span>
+                <span class="tag">javascript</span>
                 <span class="tag">numpy</span>
                 <span class="tag">monte carlo</span>
                 <span class="tag">importance sampling</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/monte-carlo-pricing" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://kxnar.github.io/monte-carlo-pricing/demo/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a href="https://github.com/Kxnar/monte-carlo-pricing" class="project-link" target="_blank" rel="noopener">View source ↗</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="project-card" data-work="mcdev">
+            <div class="project-header">
+              <span class="project-prompt" aria-hidden="true">&gt;</span>
+              <span class="project-name">mcdev</span>
+            </div>
+            <p class="project-desc">
+              I built mcdev so my coding agent can test my Minecraft mods in a real client without opening a window.
+            </p>
+            <div class="project-footer">
+              <div class="project-tags">
+                <span class="tag">rust</span>
+                <span class="tag">java</span>
+                <span class="tag">minecraft</span>
+                <span class="tag">fabric</span>
+              </div>
+              <div class="project-links">
+                <a href="https://kxnar.github.io/mcdev/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a href="https://github.com/Kxnar/mcdev" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -205,12 +243,13 @@
               <div class="project-tags">
                 <span class="tag">rust</span>
                 <span class="tag">java</span>
+                <span class="tag">typescript</span>
                 <span class="tag">tokio</span>
                 <span class="tag">netty</span>
                 <span class="tag">quic</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/bta-anywhere" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://github.com/Kxnar/bta-anywhere" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -227,9 +266,11 @@
               <div class="project-tags">
                 <span class="tag">c++</span>
                 <span class="tag">python</span>
+                <span class="tag">javascript</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/sdf-budget-lab" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://kxnar.github.io/sdf-budget-lab/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a href="https://github.com/Kxnar/sdf-budget-lab" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -245,11 +286,15 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">python</span>
+                <span class="tag">c++</span>
+                <span class="tag">javascript</span>
+                <span class="tag">glsl</span>
                 <span class="tag">pytorch</span>
                 <span class="tag">cuda</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/neural-geometry" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://kxnar.github.io/neural-geometry/demo/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a href="https://github.com/Kxnar/neural-geometry" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -285,10 +330,14 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">python</span>
+                <span class="tag">go</span>
+                <span class="tag">typescript</span>
+                <span class="tag">javascript</span>
                 <span class="tag">terminal</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/boredom" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="#games" class="project-link" target="_blank" rel="noopener">Play games ↗</a>
+                <a href="https://github.com/Kxnar/boredom" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -304,11 +353,13 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">c++</span>
+                <span class="tag">python</span>
+                <span class="tag">glsl</span>
                 <span class="tag">ascii</span>
                 <span class="tag">hyprland</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/koi-pond" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://github.com/Kxnar/koi-pond" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -330,7 +381,7 @@
                 <span class="tag">pytorch</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -363,10 +414,12 @@
             <div class="project-footer">
               <div class="project-tags">
                 <span class="tag">javascript</span>
+                <span class="tag">python</span>
                 <span class="tag">simulation</span>
               </div>
               <div class="project-links">
-                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">github repo &#8599;</a>
+                <a href="https://kxnar.github.io/fly-jumpshot/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
+                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">View source ↗</a>
               </div>
             </div>
           </div>
@@ -544,6 +597,7 @@
       <a class="phases" href="#fractals" aria-haspopup="dialog"><span><span class="explore">Explore </span>Fractals</span></a>
       <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time><button class="sound" hidden></button></div>
     </header>
+    <span class="profiles"></span>
     <div class="vista">
       <div class="sky" aria-hidden="true"></div>
       <div class="filigree" aria-hidden="true"></div>
