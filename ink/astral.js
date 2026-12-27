@@ -2177,12 +2177,15 @@ KX.astral=(()=>{
     if(!job.preview&&!moving){
       // Compile the next escape-time program while its neighbour is on screen.
       const next=windows.slice(idx+1).find(([id])=>['mandelbrot','julia','burning-ship','tricorn'].includes(id));
-      if(next)KX.fieldGPU?.warm?.(next[0]);
+      // Driver compilation can compete with the first frame even after submission.
+      if(next)warmTimer=setTimeout(()=>{
+        if(sky.open&&!closing&&!document.hidden&&!moving&&request===job.request)KX.fieldGPU?.warm?.(next[0]);
+      },180);
     }
   }
   // While moving, every frame is a render of that very view, at the resolution the GPU has time for.
   // A settled view that is not at full resolution yet is then drawn in short pieces.
-  let gpuAgain=false,preparing,openingJob,fieldLost=false;
+  let gpuAgain=false,preparing,openingJob,warmTimer,fieldLost=false;
   function drawGPU(settle,opening){
     const gpu=KX.fieldGPU;
     if(!gpu)return false;
@@ -2231,16 +2234,21 @@ KX.astral=(()=>{
     return true;
   }
   function draw(preview=true,fullIfGPU=false){
-    clearTimeout(refineTimer);clearTimeout(glintTimer);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
     if(fieldLost||document.hidden||closing||!sky.open)return false;
     viewDirty=false;
     if(preview||fullIfGPU)request++;
+    // The opening already has a thumbnail. While waiting for the adapter,
+    // avoid launching a full CPU worker pool that the GPU is about to cancel.
+    const opening=preview&&fullIfGPU&&!moving&&cached?.request===0&&
+      view.id!=='fern'&&view.id!=='tree'&&view.id!=='sierpinski';
+    const discovering=opening&&KX.fieldGPU?.pending();
     if(preview && !stepZoom){
       refineTimer=setTimeout(()=>{
         moving=false;
         if(paused)paint();
         draw(false);
-      },60);
+      },discovering?220:60);
     }
     const accelerated=drawGPU(!preview,fullIfGPU&&!moving);
     // Don't leave interaction queued behind a multi-megapixel refinement.
@@ -2251,11 +2259,8 @@ KX.astral=(()=>{
     if(accelerated){queued=null;return true;}
     gpuAgain=false;openingJob=null;
     KX.fieldGPU?.cancel?.(true);
-    // Only the opening Dendrite already has a synchronous placeholder.
-    // Gestures must keep receiving previews even if adapter discovery stalls.
-    if(preview && fullIfGPU && view.id==='dendrite' && !cached && KX.fieldGPU?.pending()){
-      return false;
-    }
+    // The timer above still starts a CPU render if discovery or compilation stalls.
+    if(discovering||opening&&preparing?.id===view.id)return false;
     if(!worker && window.Worker)startWorker();
     if(inFlight)queued={preview,request};
     else scheduleCPU(preview,request);
@@ -2606,7 +2611,7 @@ KX.astral=(()=>{
     }
   }
   function requestMove(){
-    clearTimeout(refineTimer);clearTimeout(glintTimer);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
     moving=true;
     moveFrame??=requestAnimationFrame(renderMove);
     if(worker&&!inFlight&&!stepZoom&&!earlyQueued&&view&&!bestCovering(view)){
@@ -2760,7 +2765,7 @@ KX.astral=(()=>{
     source=null;
     fading?.cancel();fading=null;
     lastPlate?.remove();lastPlate=null;
-    clearTimeout(refineTimer);clearTimeout(glintTimer);cancelAnimationFrame(frame);
+    clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);cancelAnimationFrame(frame);
     cancelAnimationFrame(moveFrame);moveFrame=stepZoom=null;moving=false;
     stopWorkers();
     KX.fieldGPU?.release?.();
@@ -2789,12 +2794,13 @@ KX.astral=(()=>{
       return;
     }
     closing=false;
-    if(!document.hidden&&navigator.gpu)KX.fieldGPU?.start();
     cancelAnimationFrame(previewFrame);
     document.documentElement.classList.add('astral-open');
     sky.showModal();
     motion(reduced.matches);resize();
     change(Math.max(0,windows.findIndex(w=>w[0]===id)),true);
+    // Give the 2D thumbnail a chance to draw before starting the GPU device.
+    if(!document.hidden&&navigator.gpu)KX.fieldGPU?.start();
     transit(false);
     // Start GPU/worker refinement on the next frame so the iris starts immediately without stalling.
     requestAnimationFrame(()=>{
@@ -2856,7 +2862,7 @@ KX.astral=(()=>{
       cancelAnimationFrame(frame);
       if(passage.length)settle();
       if(!sky.open)return;
-      clearTimeout(refineTimer);clearTimeout(glintTimer);
+      clearTimeout(refineTimer);clearTimeout(glintTimer);clearTimeout(warmTimer);
       cancelAnimationFrame(moveFrame);moveFrame=null;
       if(stepZoom&&view)updateView(width/2,height/2,0,0,stepZoom.to);
       stepZoom=openingJob=null;moving=gpuAgain=false;
