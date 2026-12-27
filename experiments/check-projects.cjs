@@ -1,0 +1,42 @@
+// node experiments/check-projects.cjs
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium}=require('playwright');
+
+const results={
+  rust:['bta','mcdev','anywhere','shotlab'],
+  python:['monte','budget','neural','boredom','koi','squid','fly'],
+  javascript:['renderer','monte','budget','neural','fracta','boredom','fly'],
+  typescript:['anywhere','boredom','squid'],
+  java:['bta','mcdev','anywhere','diaries'],
+  'c++':['monte','budget','neural','koi'],
+  c:['renderer'],go:['boredom'],wgsl:['renderer','bta'],glsl:['renderer','neural','fracta','koi']
+};
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME});
+  try{
+    for(const viewport of [{width:1440,height:900},{width:360,height:640}]){
+      // Each first visit starts with its own saved mode and double-click guard.
+      const page=await browser.newPage({viewport,reducedMotion:'reduce'});
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin!=='https://local.test')return route.fulfill({body:'',contentType:'text/css'});
+        return route.fulfill({path:path.join(__dirname,'..',url.pathname)});
+      });
+      await page.goto('https://local.test/index.html#projects/mcdev');
+      assert.equal(await page.locator('.work-description h2').innerText(),'mcdev');
+      await page.locator('#leave-ink').click();
+      assert.deepEqual(await page.locator('[data-work="squid"] .tag').allTextContents(),['typescript','python','pytorch']);
+      for(const [language,expected] of Object.entries(results)){
+        await page.getByRole('button',{name:language+' '+expected.length,exact:true}).click();
+        const visible=await page.locator('.project-card:visible').evaluateAll(cards=>cards.map(c=>c.dataset.work));
+        assert.deepEqual(visible,expected,language);
+      }
+      await page.getByRole('button',{name:'all 15',exact:true}).click();
+      assert.equal(await page.locator('.project-card:not([hidden])').count(),15);
+      await page.locator('#enter-ink').click();
+      await page.locator('.work-description h2').waitFor();
+      await page.close();
+    }
+  }finally{await browser.close()}
+})();

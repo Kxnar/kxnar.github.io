@@ -252,6 +252,7 @@ KX.arcana = (() => {
     renderer:['Fractal Renderer','Wands01','Ace of Wands'],
     bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust.'],
     monte:['Monte Carlo','Pents02','Two of Pentacles','I started by pricing European puts. Now I’m testing how many samples I need to price Asian puts accurately.'],
+    mcdev:['mcdev','10','Wheel of Fortune'],
     anywhere:['BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
     budget:['SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
     neural:['Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
@@ -353,20 +354,18 @@ KX.arcana = (() => {
     });
     const text=element('div');
     text.append(element('small',caption),element('h2',title),element('p',copy));
-    const source=card.querySelector('a');
+    const links=element('div',null,'project-links');
     if(slug==='renderer'){
-      const links=element('div',null,'renderer-links');
       const explore=element('a','Explore Fractals →');
       explore.href='#fractals';
-      links.append(explore,source.cloneNode(true));
-      text.append(links);
-    }else if(source){
-      const a=element('a',slug==='fracta'?'Watch the film ↗':'View project');
-      a.href=source.href;
-      a.target='_blank';
-      a.rel='noopener';
-      text.append(a);
+      links.append(explore);
     }
+    for(const source of card.querySelectorAll('a.project-link')){
+      const link=source.cloneNode(true);
+      if(slug==='fracta')link.textContent='Watch the film ↗';
+      links.append(link);
+    }
+    if(links.childElementCount)text.append(links);
     find('.work-description').replaceChildren(text);
     find('.selected-work').scrollTop=0;
     if(list.scrollHeight>list.clientHeight){
@@ -626,7 +625,11 @@ KX.arcana = (() => {
       const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key];
       if(step && index>=0){
         e.preventDefault();
-        const next=cards[(index+step+cards.length)%cards.length];
+        // Wrap vertically in the same column, even when the last row is short.
+        let target=index+step;
+        if(step===columns && target>=cards.length)target=index%columns;
+        if(step===-columns && target<0)target=index+Math.floor((cards.length-1-index)/columns)*columns;
+        const next=cards[(target+cards.length)%cards.length];
         next.focus({preventScroll:true});
         next.click();
       }

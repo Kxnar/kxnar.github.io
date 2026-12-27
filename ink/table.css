@@ -157,7 +157,7 @@ html.astral-open .scry {opacity:0}
   .reading .tutorials {line-height:1.32}
 }
 
-/* All fourteen works stay on the cloth. The adjacent reading has a fixed
+/* All works stay on the cloth. The adjacent reading has a fixed
    measure and its own vertical space, even as the project title changes. */
 #arcana[data-card=projects] .reading {
   .scroll {max-width:2040px}
@@ -171,12 +171,12 @@ html.astral-open .scry {opacity:0}
   margin:0;padding:0;overflow:visible;contain:none;
 }
 .leaf .workshop {
-  --minor-height:min(10.9vw,calc(25dvh - 58px),17.9dvh,290px);
+  --minor-height:min(9.4vw,calc(25dvh - 58px),17.9dvh,290px);
   grid-template-columns:minmax(0,2.22fr) minmax(0,1fr);gap:4.2%;
   align-items:center;height:100%;flex:1;min-height:0;
 }
 #arcana .workshop .works {
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:start;
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));align-items:start;
   overflow:visible;margin:0;padding:0;gap:clamp(12px,2.8dvh,64px) 0;
 }
 #arcana .leaf .works h2 {display:none}
@@ -237,7 +237,7 @@ html.astral-open .scry {opacity:0}
   .work-description p {font-size:16px;line-height:1.29}
   .work-description small {font-size:15px}
   #arcana .leaf .work-description h2 {font-size:28px}
-  .work-description .renderer-links {gap:.5em .75em}
+  .work-description .project-links {gap:.5em .75em}
   .work-description {margin-top:10px}
 }
 
@@ -246,9 +246,9 @@ html.astral-open .scry {opacity:0}
   .leaf .workshop {--minor-height:calc(24dvh - 63px)}
   #arcana .works a {gap:7px}
   .work-description p {margin-bottom:.55em}
-  .work-description .renderer-links {gap:.32em .65em}
+  .work-description .project-links {gap:.32em .65em}
   .work-description a {letter-spacing:.03em}
-  .work-description .renderer-links {font-size:14px}
+  .work-description .project-links {font-size:14px}
   #arcana .leaf .work-description h2 {margin:.28em 0 .2em}
   .selected-work {height:95%}
   .reading .leaf {padding:1vh 3vw}

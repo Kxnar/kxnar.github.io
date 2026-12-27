@@ -423,6 +423,8 @@
 #arcana .leaf .work-description h2 {font-size:clamp(28px,2.65vw,44px);margin:.29em 0 .2em}
 .work-description p {margin:0 auto .8em;max-width:42ch;text-wrap:balance;line-height:1.35}
 .work-description a {font:600 .83em var(--display);letter-spacing:.065em;border-bottom:1px solid;padding-bottom:.13em}
+.work-description .project-links:has([href="#fractals"]) {display:grid;grid-template-columns:auto auto}
+.work-description a[href="#fractals"] {grid-column:1/-1;justify-self:center}
 #society-toggle,.turn button {color:var(--accent)}
 #society-toggle {margin-top:.75em;font-style:italic}
 #society-toggle::before,#society-toggle::after {content:"✧";margin:0 .6em;color:var(--brass)}
@@ -639,7 +641,7 @@
   .work-fan {position:absolute;top:0;left:50%;translate:-50% 0;width:auto;height:100%;margin:0}
   .work-description small {font-size:.91em;width:95%}
   .work-description p {margin-bottom:.55em}
-  .work-description .renderer-links {gap:.45em 1em;font-size:clamp(13px,4vw,18px)}
+  .work-description .project-links {gap:.45em 1em;font-size:clamp(13px,4vw,18px)}
   .work-description a {font-size:.78em;font-variant-emoji:text}
 }
 @media(max-width:620px) and (orientation:portrait) and (max-height:680px) {
@@ -699,7 +701,7 @@
   .fan-space {flex-basis:64px;max-height:23dvh;margin-bottom:.35em}
   #arcana .leaf :is(.biography,.college,.work-description) h2 {font-size:24px;margin:.15em 0 .3em}
   .work-description p {line-height:1.2}
-  .work-description .renderer-links {font-size:1em}
+  .work-description .project-links {font-size:1em}
   .leaf p+p {margin-top:.4em}
   .visiting {margin:.55em 0 0}
   .seal {width:2.8em}
