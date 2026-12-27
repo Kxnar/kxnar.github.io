@@ -35,6 +35,7 @@ if(!isMainThread){
   return;
 }
 const {chromium}=require('playwright');
+// Pass --browser firefox or --browser webkit to run the same comparisons there.
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i<0?d:process.argv[i+1]};
 const scenes=require('./truth.json').filter(s=>s.name!=='fixture'||s.zoom===1e3||s.zoom===1e12)
   .map(s=>({name:s.name+' '+s.id+' '+s.zoom.toExponential(0),id:s.id,x:s.x,y:s.y,span:s.span,zoom:s.zoom}))
@@ -90,7 +91,9 @@ function compare(ref,got){
 (async()=>{
   const wanted=references();
   const gpu=['--enable-unsafe-webgpu','--ignore-gpu-blocklist','--enable-features=Vulkan','--use-angle=vulkan','--enable-gpu'];
-  const browser=await chromium.launch({executablePath:process.env.CHROME,args:gpu});
+  const engine=arg('browser','chromium');
+  const browser=engine==='chromium'?await chromium.launch({executablePath:process.env.CHROME,args:gpu}):
+    await require('playwright')[engine].launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
   let failed=0;
   try{
     // Nothing here is timed, so the backends run side by side.
@@ -98,7 +101,7 @@ function compare(ref,got){
       const page=await browser.newPage({viewport:{width:W,height:H},reducedMotion:'reduce'});
       page.on('pageerror',e=>{console.error('page error',e.message);failed++});
       if(mode==='webgl')await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
-      await page.route('**/*',route=>{
+      await page.route(url=>url.protocol==='https:',route=>{
         const url=new URL(route.request().url()),file='.'+url.pathname;
         if(url.origin!=='https://local.test'||!fs.existsSync(file))return route.abort();
         if(file!=='./ink/astral.js')return route.fulfill({path:file});

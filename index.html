@@ -5,7 +5,13 @@
   <!-- viewport-fit=cover is what makes env(safe-area-inset-*) resolve to
        anything but 0px on a notched phone. Deliberately no user-scalable=no
        or maximum-scale — pinch-zoom stays available. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script>
+    // WebKit rejects this keyboard resize directive and logs a viewport error.
+    if (navigator.vendor !== 'Apple Computer, Inc.') {
+      document.querySelector('meta[name="viewport"]').content += ', interactive-widget=resizes-content';
+    }
+  </script>
 
   <title>kxnar</title>
   <meta name="description" content="kenar narayaka — comp sci &amp; philosophy at christ church, oxford">
