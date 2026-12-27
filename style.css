@@ -34,13 +34,31 @@ svg { width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;
   height:min(91dvh,870px);
 }
 .bar, footer { flex:none; display:flex; align-items:center; background:var(--panel); font-size:.94em; }
-.bar { padding:.9em 1.5em; justify-content:space-between; border-bottom:1px solid var(--line); position:relative; }
+.bar { padding-inline:1.5em; min-height:calc(3.45em + 1px); justify-content:space-between; border-bottom:1px solid var(--line); position:relative; }
 .host,.session,.links,.links a,nav { display:flex; align-items:center; }
 .host { color:var(--bright); font-weight:bold; }
 .host svg { margin-right:.8em; color:var(--accent); stroke-width:2.5; }
 .session { position:absolute;left:50%;transform:translateX(-50%);gap:.7em;color:var(--dim); }
 .session svg {width:1em;}
 #theme-toggle { color:var(--accent); }
+/* A small piece of the spread in the terminal's title bar. */
+#enter-ink {
+  --foil:#e5c48d; --shine:#ffe4a9;
+  display:flex;align-items:center;gap:.5em;min-height:44px;
+  margin-left:auto;margin-right:1.5em;padding-inline:.45em;white-space:nowrap;
+  color:var(--foil);font:600 1em/1.2 Cinzel,Georgia,serif;letter-spacing:.045em;
+}
+[data-theme=light] #enter-ink {--foil:#84441e;--shine:#672551}
+#enter-ink svg {width:3.1em;height:auto;overflow:visible;stroke-width:1.15}
+#enter-ink .fan {stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 13%,var(--panel))}
+#enter-ink .fan path {fill:var(--accent);stroke:none}
+#enter-ink .fan g {transform-origin:0 12px;transform:rotate(-22deg)}
+#enter-ink .fan g+g {transform:rotate(22deg)}
+#enter-ink .star-card rect {fill:var(--panel)}
+#enter-ink .gilt {fill:var(--shine);stroke:none}
+#enter-ink:is(:hover,:focus-visible) {color:var(--shine)}
+#enter-ink:is(:hover,:focus-visible) .gilt {filter:drop-shadow(0 0 3px var(--foil))}
+#enter-ink:focus-visible {outline:2px solid var(--foil);outline-offset:-2px}
 #scroll { min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;contain:layout style;
   padding:clamp(20px,2.55vh,44px) var(--inset);flex:1;display:flex;flex-direction:column; }
 #scroll>* { flex:none; }
@@ -127,7 +145,8 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
 @media(max-width:760px) {
   .terminal {--inset:1.25em;width:100%; min-width:0; height:100dvh; border:0;}
   body {grid-template-columns:100%;font-size:13px;}
-  .bar {padding:1em 1.25em;padding-top:max(1em,env(safe-area-inset-top));}
+  .bar {padding-inline:1.25em;padding-top:env(safe-area-inset-top);min-height:calc(3.65em + 1px);}
+  #enter-ink {margin-inline:auto;gap:.35em}
   .session,#hint {display:none;}
   .fetch {display:flex;flex-direction:column;gap:.5em;}
   #portrait {max-width:300px;width:min(78vw,32dvh);}
@@ -154,6 +173,9 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
   .terminal :is(h2,h3):has(> .group-toggle[aria-expanded=false]) + * {display:none;}
   .terminal .group-toggle {width:100%;text-align:left;}
 }
+@media(max-width:480px) {
+  .host #path {display:none}
+}
 @media(max-width:380px) {
   footer .connection {font-size:0}
   footer .connection::before {font-size:12px;margin:0}
@@ -169,13 +191,17 @@ input[type=range] {accent-color:var(--accent);max-width:34vw;}
 }
 @media(prefers-reduced-motion:no-preference){
   /* Keep board gestures immediate while giving shell controls a short press. */
-  #term :is(a:not(#enter-ink),button:not(.tile),summary) {
+  #term :is(a,button:not(.tile),summary) {
     transition:color .15s,background-color .15s,border-color .15s,scale .14s;
   }
-  #term :is(a:not(#enter-ink),button:enabled:not(.tile),summary):active {
+  #term :is(a,button:enabled:not(.tile,#enter-ink),summary):active {
     scale:.96;transition-duration:.06s;
   }
   #term,.bar,#controls,footer,#mode {transition:background-color .2s,color .2s,border-color .2s}
+  #enter-ink :is(.fan g,.star-card) {transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  #enter-ink:is(:hover,:focus-visible) .fan g {transform:rotate(-36deg)}
+  #enter-ink:is(:hover,:focus-visible) .fan g+g {transform:rotate(36deg)}
+  #enter-ink:is(:hover,:focus-visible) .star-card {transform:translateY(-3px)}
   .page:not(.login),#games :is(.arcade,.play,dialog[open],#rules),details[open] p,
   .project-list,.project-card,#module-list {animation:reveal .18s ease-out}
   @supports (interpolate-size:allow-keywords) {

@@ -29,6 +29,17 @@
     z-index:1;animation:power-down .28s cubic-bezier(.67,0,.32,1) both;
   }
   :root[data-change=unseal]::view-transition-old(root) {animation-duration:.2s}
+  /* Deal the little fan into the glint at the centre of the opening frame. */
+  :root[data-change=unseal] #enter-ink svg {view-transition-name:tarot-fan}
+  :root[data-change=unseal]::view-transition-group(tarot-fan) {animation:draw-fan .34s cubic-bezier(.36,0,.25,1) both}
+  :root[data-change=unseal]::view-transition-old(tarot-fan) {animation:turn-fan .34s ease-in both}
+  @keyframes draw-fan {
+    to {transform:translate(calc(50vw - 50%),calc(50dvh - 50%))}
+  }
+  @keyframes turn-fan {
+    55% {transform:scale(1.6) rotate(-18deg)}
+    to {transform:scale(.4) rotateY(90deg);opacity:0}
+  }
   @keyframes power-down {
     0% {transform:scale(1);opacity:1}
     74% {transform:scale(.94,.005);opacity:1}
