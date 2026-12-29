@@ -1,7 +1,3 @@
-.fractal-heading {display:flex;align-items:center;justify-content:space-between;gap:.7em;margin-bottom:.5em}
-.fractal-heading h1 {margin:0}
-#open-sky {font:550 1.1em Cinzel,Georgia,serif;color:var(--accent);border-bottom:1px solid var(--line);padding:.25em}
-
 /* The Star occupies the entire viewport, outside the edition's usual frame. */
 html.astral-open {overflow:hidden}
 #astral {

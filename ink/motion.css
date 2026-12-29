@@ -13,7 +13,7 @@
 /* No motion is needed for navigation. Browsers without view transitions
    still get the deal, hover treatment and individual card turns. */
 @media (prefers-reduced-motion:no-preference) {
-  [data-design=ink] {
+  :root {
     --settle:cubic-bezier(.19,.82,.25,1);
     --float:cubic-bezier(.2,.74,.28,1);
   }
@@ -23,49 +23,6 @@
   :root[data-change]::view-transition-new(root) {mix-blend-mode:normal}
   :root[data-change=read]::view-transition-old(root) {animation:none}
   :root[data-change=read]::view-transition-new(root) {animation:ink-appear .2s ease-out both}
-  /* Fold the outgoing snapshot into a line (compositor-only, no full-screen filter). */
-  :root:is([data-change=unseal],[data-change=leave])::view-transition-new(root) {animation:none}
-  :root:is([data-change=unseal],[data-change=leave])::view-transition-old(root) {
-    z-index:1;animation:power-down .28s cubic-bezier(.67,0,.32,1) both;
-  }
-  :root[data-change=unseal]::view-transition-old(root) {animation-duration:.2s}
-  /* Deal the little fan into the glint at the centre of the opening frame. */
-  :root[data-change=unseal] #enter-ink svg {view-transition-name:tarot-fan}
-  :root[data-change=unseal]::view-transition-group(tarot-fan) {animation:draw-fan .34s cubic-bezier(.36,0,.25,1) both}
-  :root[data-change=unseal]::view-transition-old(tarot-fan) {animation:turn-fan .34s ease-in both}
-  @keyframes draw-fan {
-    to {transform:translate(calc(50vw - 50%),calc(50dvh - 50%))}
-  }
-  @keyframes turn-fan {
-    55% {transform:scale(1.6) rotate(-18deg)}
-    to {transform:scale(.4) rotateY(90deg);opacity:0}
-  }
-  @keyframes power-down {
-    0% {transform:scale(1);opacity:1}
-    74% {transform:scale(.94,.005);opacity:1}
-    100% {transform:scale(0,.002);opacity:0}
-  }
-  #term {
-    position:relative;
-    --boot:.46s cubic-bezier(.24,.78,.25,1) .22s;
-    animation:terminal-open var(--boot) backwards;
-  }
-  #term::after {
-    content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
-    border-block:2px solid var(--accent);
-    background:linear-gradient(transparent 48%,var(--accent) 50%,transparent 52%);
-    opacity:0;animation:terminal-scan var(--boot);
-  }
-  @keyframes terminal-open {
-    from {transform:scale(.01,.005);opacity:0}
-    29% {transform:scale(1,.008);opacity:1}
-    to {transform:scale(1);opacity:1}
-  }
-  @keyframes terminal-scan {
-    0%,29% {opacity:.95;transform:scaleY(.006)}
-    85% {opacity:.14;transform:scaleY(1)}
-    to {opacity:0;transform:scaleY(1)}
-  }
 
   /* The frame unfolds from a horizontal gold line using compositor-only transforms (no layout-thrashing inset). */
   .vista {--unfold:.66s cubic-bezier(.32,.05,.16,1) .12s backwards}
@@ -98,15 +55,13 @@
   }
   .phases svg {animation:moon-out .52s var(--settle) .8s backwards}
   @keyframes moon-out {from{opacity:0;transform:translateX(45%)}}
-  #leave-ink,.timezone,.profiles,.legend>a:first-child,.opening #reveal-sky {
+  .timezone,.almanac-right,.legend>a:first-child,.opening #reveal-sky {
     animation:ink-appear .38s ease-out .82s backwards;
   }
   .phases circle {fill:#ffeec0;animation:moonlight 3.6s ease-in-out alternate infinite}
   .phases:is(:hover,:focus-visible) .branches path {stroke-dasharray:1;animation:ink-trace .55s ease-out}
   @keyframes ink-trace {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
   @keyframes moonlight {from{opacity:.68}to{opacity:1}}
-  .terminal-bits {transition:opacity .35s}
-  .terminal-label::after {animation:blink 1.2s steps(1) infinite}
 
   /* Keep the rhythm on a return from a reading, without waiting for the frame. */
   #arcana {--deal:0s;--caption:.1s}
@@ -178,9 +133,7 @@
   /* Freeze decorative loops under the fractal lens, during card flights, and when hidden behind a reading or veil. */
   html.astral-open #arcana :is(.sky .spark,.orbit svg,.phases circle),
   #arcana:is(.drawing,.dealing) :is(.sky .spark,.orbit svg,.phases circle),
-  #arcana:is(.veiled,:not([data-card=home])) :is(.sky .spark,.orbit svg),
-  html.astral-open #arcana .terminal-label::after,
-  #arcana:is(.drawing,.dealing) .terminal-label::after {animation-play-state:paused}
+  #arcana:is(.veiled,:not([data-card=home])) :is(.sky .spark,.orbit svg) {animation-play-state:paused}
   /* Pre-promote active transition layers only while choreography is in flight.
      Keep preserve-3d cards on will-change:transform only (will-change:opacity flattens 3D). */
   #arcana.dealing .scroll,#arcana.drawing .scroll,
@@ -214,7 +167,7 @@
   #arcana:not([data-card=home]) #reveal-sky {opacity:0}
   #reveal-sky span {transition:opacity .18s,translate .24s var(--float),visibility .24s}
   #reveal-sky span[aria-hidden=true] {opacity:0;translate:0 4px}
-  .terminal-label,.phases {transition:color .18s,text-shadow .18s,scale .16s}
+  .phases {transition:color .18s,text-shadow .18s,scale .16s}
   .phases svg {transition:fill .18s}
   #term-picker::after {transition:rotate .22s var(--settle),margin-bottom .22s}
   /* Keep the old term legible until its replacement starts to arrive. */

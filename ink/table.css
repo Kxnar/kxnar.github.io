@@ -164,7 +164,7 @@
   translate:50% -50%;isolation:isolate;z-index:1;
 }
 html.astral-open .scry {opacity:0}
-[data-design=ink] .sky-glass {
+.sky-glass {
   display:block;
   position:absolute;left:50%;top:50%;width:400px;height:400px;margin:-200px;
   border-radius:50%;opacity:0;z-index:2;pointer-events:none;

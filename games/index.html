@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>games · kxnar</title>
+  <link rel="icon" type="image/webp" href="../favicon.webp">
+  <link rel="stylesheet" href="games.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#0a0a0a; --panel:#111; --fg:#d4d0c8; --bright:#f0ede6; --accent:#7eb8b0;
+      --hover:#b0d8d4; --line:#283434; --dim:#929d99; --outer:#070909;
+      --mono:'JetBrains Mono','DejaVu Sans Mono',ui-monospace,monospace;
+    }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body,h1,h2,p { margin:0; }
+    body {
+      font:clamp(13px,1.04vw,16px)/1.65 var(--mono);
+      color:var(--fg); background:var(--outer);
+      min-height:100dvh; padding:clamp(20px,4vw,48px);
+      display:grid; place-items:start center;
+    }
+    main { width:min(960px,100%); background:var(--bg); border:1px solid var(--line); padding:clamp(18px,3.5vw,36px); }
+    button,input { font:inherit; color:inherit; background:none; border:none; padding:0; }
+    button,a { cursor:pointer; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover,button:hover { color:var(--hover); }
+    .back { display:inline-block; margin-bottom:1.1em; font-size:.92em; color:var(--dim); }
+    h1 { color:var(--bright); font-size:1.8em; margin-bottom:.25em; }
+    .dim { color:var(--dim); }
+  </style>
+  <script>window.KX = { gameDataBase: 'data/' };</script>
+  <script defer src="games.js"></script>
+</head>
+<body>
+  <main>
+    <a class="back" href="../#projects/boredom">← Back to site</a>
+    <section id="games"></section>
+  </main>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!location.hash.startsWith('#games')) history.replaceState(null, '', '#games');
+      KX.games.show();
+      window.addEventListener('hashchange', () => KX.games.show());
+    });
+  </script>
+</body>
+</html>

@@ -2835,15 +2835,13 @@ KX.astral=(()=>{
     else return;
     e.preventDefault();
   };
-  const openSky=$('#open-sky');
-  if(openSky)openSky.onclick=()=>open(KX.fractals.current().id);
   // Fragment navigation can move focus before hashchange, even on a keyboard click.
   document.addEventListener('click',e=>{
     if(sky.open||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-    source=e.target.closest?.('a[href="#fractals"],#open-sky,#try-renderer,#go-next');
+    source=e.target.closest?.('a[href="#fractals"],#go-next');
   },true);
   document.addEventListener('pointerdown',e=>{
-    if(e.target.closest?.('a[href="#fractals"],#open-sky'))KX.fieldGPU?.start();
+    if(e.target.closest?.('a[href="#fractals"]'))KX.fieldGPU?.start();
   },{passive:true});
   window.addEventListener('resize',resize);
   // The compositor can lose the 2D destination as well as the source device.

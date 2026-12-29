@@ -100,7 +100,7 @@
       if (loading===kind) return;
       loading=kind;
       const script=document.createElement('script');
-      script.src='games/data/'+kind+'.js';
+      script.src=(KX.gameDataBase||'games/data/')+kind+'.js';
       script.onload=()=>{
         if (kind!==id) return;
         loading=null;

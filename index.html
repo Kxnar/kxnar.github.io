@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-design="ink">
+<html lang="en" data-design="ink">
 <head>
   <meta charset="UTF-8">
   <!-- viewport-fit=cover is what makes env(safe-area-inset-*) resolve to
@@ -10,6 +10,13 @@
     // WebKit rejects this keyboard resize directive and logs a viewport error.
     if (navigator.vendor !== 'Apple Computer, Inc.') {
       document.querySelector('meta[name="viewport"]').content += ', interactive-widget=resizes-content';
+    }
+    if (location.hash.split('/')[0] === '#games') {
+      location.replace('games/' + location.hash);
+    }
+    if (/^#fractals?$/.test(location.hash) && navigator.gpu) {
+      window.KX = window.KX || {};
+      KX.gpuWarm = navigator.gpu.requestAdapter().then(a => a && a.requestDevice()).catch(() => null);
     }
   </script>
 
@@ -30,31 +37,11 @@
   <link rel="preload" as="font" type="font/woff2" href="ink/fonts/cinzel-latin-wght-normal.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="ink/fonts/newsreader-latin-standard-normal.woff2" crossorigin>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap"></noscript>
-
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="ink/ink.css?v=2">
+  <link rel="stylesheet" href="ink/ink.css?v=3">
   <link rel="stylesheet" href="ink/motion.css">
-  <script>
-    // Game links belong to the terminal, even on a first visit.
-    if (location.hash.split('/')[0] === '#games') document.documentElement.dataset.design = 'terminal';
-    try {
-      if (location.hash !== '#ink' && localStorage.getItem('design') === 'terminal') document.documentElement.dataset.design = 'terminal';
-      if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
-    } catch {}
-    if (document.documentElement.dataset.design === 'ink' && /^#fractals?$/.test(location.hash) && navigator.gpu) {
-      window.KX = window.KX || {};
-      KX.gpuWarm = navigator.gpu.requestAdapter().then(a => a && a.requestDevice()).catch(() => null);
-    }
-  </script>
-  <script defer src="sound.js"></script>
-  <script defer src="portrait.js"></script>
-  <script defer src="fractals.js"></script>
   <link rel="stylesheet" href="ink/astral.css">
   <link rel="stylesheet" href="ink/table.css" id="table-style" media="(min-width:901px) and (min-height:571px)">
+  <script defer src="sound.js"></script>
   <script defer src="ink/astral.js?v=2"></script>
   <!-- <link rel="stylesheet" href="ink/castle.css"> -->
   <script defer src="ink/deal.js"></script>
@@ -64,542 +51,25 @@
 </head>
 <body>
   <noscript>
-    This terminal needs JavaScript.
+    This site needs JavaScript.
     <nav aria-label="Profiles and CV">
       <a href="cv.pdf">Read my CV</a>
       <a href="https://github.com/kxnar">GitHub</a>
       <a href="https://linkedin.com/in/narayaka">LinkedIn</a>
     </nav>
   </noscript>
-  <main class="terminal" id="term">
-    <header class="bar">
-      <button id="enter-ink" type="button">
-        <svg viewBox="-24 -20 48 40" aria-hidden="true">
-          <g class="fan">
-            <g>
-              <rect x="-11" y="-12" width="16" height="26" rx="2"/>
-              <path d="M-7-8l1.6 3-1.6 3-1.6-3Z"/>
-            </g>
-            <g>
-              <rect x="-5" y="-12" width="16" height="26" rx="2"/>
-              <path d="M7-8l1.6 3-1.6 3-1.6-3Z"/>
-            </g>
-          </g>
-          <g class="star-card">
-            <rect x="-9" y="-15" width="18" height="29" rx="2"/>
-            <path d="M-6-10 0-13 6-10V9L0 12-6 9Z" opacity=".6" stroke-width=".7"/>
-            <path class="gilt" d="M0-9 1.4-2 5.5-.5 1.4 1 0 8-1.4 1-5.5-.5-1.4-2Z"/>
-          </g>
-        </svg>
-        Tarot Mode
-      </button>
-      <a href="#home" class="host" aria-label="Return home"><span data-icon="terminal"></span>guest@kxnar<span id="path">:~</span></a>
-      <span class="session"><span data-icon="lock"></span> ssh · kxnar.github.io</span>
-      <button id="theme-toggle" title="Switch theme"></button>
-    </header>
-    <div id="scroll">
-      <a class="parent" href="#home">← cd ~</a>
-      <section id="home" class="page">
-        <div id="connect">
-          <div><b>local</b> <span class="dim">~ $</span> ssh guest@kxnar.github.io</div>
-          <div class="dim" id="welcome">Connected to kxnar.github.io.</div>
-        </div>
-        <div class="command"><b>guest@kxnar</b><span>:~$</span> fastfetch</div>
-        <div class="fetch">
-          <div id="portrait" role="img">
-            <span class="stars left" aria-hidden="true">*     .
-   +
- .</span>
-            <span class="stars right" aria-hidden="true">  +
-    .
-*</span>
-          </div>
-          <div class="info">
-            <h1>kenar narayaka</h1>
-            <dl>
-              <div><dt data-icon="building">college</dt><dd>christ church @ university of oxford</dd></div>
-              <div><dt data-icon="school">reading</dt><dd>computer science &amp; philosophy</dd></div>
-              <div><dt data-icon="pin">places</dt><dd>oxford / jakarta</dd></div>
-              <div><dt data-icon="heart">into</dt><dd>building random stuff</dd></div>
-              <div><dt data-icon="moon" id="theme-key">theme</dt><dd id="theme-name"></dd></div>
-            </dl>
-            <div class="links">
-              <a href="https://github.com/kxnar" target="_blank" rel="noopener" data-icon="github">github</a>
-              <a href="https://linkedin.com/in/narayaka" target="_blank" rel="noopener" data-icon="linkedin">linkedin</a>
-              <a href="mailto:kenar.narayaka@cs.ox.ac.uk" data-icon="mail">email</a>
-              <a href="cv.pdf" target="_blank" rel="noopener" data-icon="file">cv</a>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="page" id="projects" hidden>
-        <h1>projects/</h1>
-        <div class="filters" id="filters" aria-label="filter projects by language" role="group" data-no-type></div>
-        <h2 class="project-group" data-no-type>Projects</h2>
-        <div class="project-list" data-no-type>
-          <div class="project-card" data-work="renderer">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">fractal renderer</span>
-            </div>
-            <p class="project-desc">
-              This site's fractal viewer is rendered with WebGPU and WebGL2, and CPU rendering takes over when you zoom in far enough.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">javascript</span>
-                <span class="tag">c</span>
-                <span class="tag">wgsl</span>
-                <span class="tag">glsl</span>
-                <span class="tag">webgpu</span>
-                <span class="tag">webgl2</span>
-                <span class="tag">cpu</span>
-              </div>
-              <div class="project-links">
-                <button class="project-link" id="try-renderer" aria-haspopup="dialog">Explore Fractals →</button>
-                <a href="https://kxnar.github.io/fractal-renderer/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a class="project-link" href="https://github.com/Kxnar/fractal-renderer" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="bta">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">bta-rust</span>
-            </div>
-            <p class="project-desc">
-              Better Than Adventure! is a minecraft mod for the "Golden Age" of Minecraft, version b1.7.3
-              but it runs like shit on my laptop so i'm rewriting it in rust :D
-              i've ported the game loop, simulation and renderer, and i still use java to read BTA's registries during setup.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">java</span>
-                <span class="tag">wgsl</span>
-                <span class="tag">minecraft</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/bta-rust" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="neural">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">neural geometry</span>
-            </div>
-            <p class="project-desc">
-              making tiny neural nets rebuild 3d shapes
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">python</span>
-                <span class="tag">c++</span>
-                <span class="tag">javascript</span>
-                <span class="tag">glsl</span>
-                <span class="tag">pytorch</span>
-                <span class="tag">cuda</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/neural-geometry/demo/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/neural-geometry" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="budget">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">sdf budget lab</span>
-            </div>
-            <p class="project-desc">
-              how much 3d shape can i cram into a fixed amount of memory before it starts looking cooked?
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">c++</span>
-                <span class="tag">python</span>
-                <span class="tag">javascript</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/sdf-budget-lab/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/sdf-budget-lab" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="monte">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">monte carlo option pricing</span>
-            </div>
-            <p class="project-desc">
-              pricing european and asian puts
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">python</span>
-                <span class="tag">c++</span>
-                <span class="tag">javascript</span>
-                <span class="tag">numpy</span>
-                <span class="tag">monte carlo</span>
-                <span class="tag">importance sampling</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/monte-carlo-pricing/demo/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/monte-carlo-pricing" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="mcdev">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">mcdev</span>
-            </div>
-            <p class="project-desc">
-              I built mcdev so my coding agent can test my Minecraft mods in a real client without opening a window.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">java</span>
-                <span class="tag">minecraft</span>
-                <span class="tag">fabric</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/mcdev/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/mcdev" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="anywhere">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">bta anywhere</span>
-            </div>
-            <p class="project-desc">
-              made a mod so my friends can join my single-player BTA world without me setting up a whole minecraft server.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">java</span>
-                <span class="tag">typescript</span>
-                <span class="tag">tokio</span>
-                <span class="tag">netty</span>
-                <span class="tag">quic</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/bta-anywhere" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="fracta">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">fracta</span>
-            </div>
-            <p class="project-desc">
-              I built a 3D fractal viewer for my A-level Computer Science NEA and scored 69/70.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">threejs</span>
-                <span class="tag">glsl</span>
-                <span class="tag">javascript</span>
-              </div>
-              <div class="project-links">
-                <a href="https://youtu.be/foJNU14CKbQ" class="project-link" target="_blank" rel="noopener">nea project demo &#8599;</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="boredom">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">boredom</span>
-            </div>
-            <p class="project-desc">
-              Seven puzzles for your terminal. You can play all seven on this site.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">python</span>
-                <span class="tag">go</span>
-                <span class="tag">typescript</span>
-                <span class="tag">javascript</span>
-                <span class="tag">terminal</span>
-              </div>
-              <div class="project-links">
-                <a href="#games" class="project-link" target="_blank" rel="noopener">Play games ↗</a>
-                <a href="https://github.com/Kxnar/boredom" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="koi">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">koi pond</span>
-            </div>
-            <p class="project-desc">
-              An ASCII koi pond wallpaper for the desktop and lock screen, written in C++ for Hyprland and Hyprlock.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">c++</span>
-                <span class="tag">python</span>
-                <span class="tag">glsl</span>
-                <span class="tag">ascii</span>
-                <span class="tag">hyprland</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/koi-pond/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/koi-pond" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-        </div>
-        <h2 class="project-group" data-no-type>Smaller Projects</h2>
-        <div class="project-list" data-no-type>
-          <div class="project-card" data-work="squid">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">squid ink</span>
-            </div>
-            <p class="project-desc">
-              iPad notes → LaTeX + Markdown
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">typescript</span>
-                <span class="tag">python</span>
-                <span class="tag">pytorch</span>
-              </div>
-              <div class="project-links">
-                <a href="https://github.com/Kxnar/squidink" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="shotlab">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">shotlab</span>
-            </div>
-            <p class="project-desc">
-              point a camera at your jumpshot and let a computer tell you what's wrong with it
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">rust</span>
-                <span class="tag">onnx runtime</span>
-                <span class="tag">ffmpeg</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="fly">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">fly-jumpshot</span>
-            </div>
-            <p class="project-desc">
-              gave a fly brain a basketball and tried to teach it to shoot.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">javascript</span>
-                <span class="tag">python</span>
-                <span class="tag">simulation</span>
-              </div>
-              <div class="project-links">
-                <a href="https://kxnar.github.io/fly-jumpshot/" class="project-link" target="_blank" rel="noopener">Live demo ↗</a>
-                <a href="https://github.com/Kxnar/fly-jumpshot" class="project-link" target="_blank" rel="noopener">View source ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="diaries">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">bta diaries</span>
-            </div>
-            <p class="project-desc">
-              I wanted written books in Better Than Adventure, so I backported them. Then I added Markdown and LaTeX support because why not?
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">java</span>
-                <span class="tag">markdown</span>
-                <span class="tag">latex</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="project-card" data-work="orion">
-            <div class="project-header">
-              <span class="project-prompt" aria-hidden="true">&gt;</span>
-              <span class="project-name">orion (wip)</span>
-            </div>
-            <p class="project-desc">
-              work in progress for the European Rover Challenge, a student robotics competition on simulated Martian terrain.
-            </p>
-            <div class="project-footer">
-              <div class="project-tags">
-                <span class="tag">robotics</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="page" id="academics" hidden>
-        <h1>academics/</h1>
-        <div class="institution">
-          <div class="inst-head">
-            <a href="https://www.chch.ox.ac.uk/" class="inst-name" target="_blank" rel="noopener">Christ Church, University of Oxford</a>
-            <span class="inst-meta">2025 &ndash; 2029</span>
-          </div>
-          <div class="inst-role">BA in Computer Science &amp; Philosophy - expected grad 2028</div>
-          <div class="inst-role">MCompPhil in Computer Science &amp; Philosophy - expected grad 2029</div>
-
-          <h2 class="section-title activities-title">activities and societies</h2>
-          <ul class="activity-list">
-            <li>OpenAI Campus Ambassador <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
-            <li>Indonesia Society (OXONIS) President <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
-            <li>Asia-Pacific Society (OUAPS) Events Team <span class="activity-date">Apr. '26 &ndash; Mar. '27</span></li>
-            <li>Christ Church Comp Sci Soc Treasurer <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
-            <li>Christ Church Basketball</li>
-            <li>CapitOx</li>
-            <li>Optiver Trading Academy <span class="activity-date">Michaelmas '26</span></li>
-          </ul>
-        </div>
-
-        <h2 class="section-title modules-title">modules</h2>
-        <!-- filled from the MODULES array in script.js -->
-        <div class="modules" id="module-list"></div>
-      </section>
-      <section class="page" id="blog" hidden>
-        <h1>blog/</h1>
-        <p>No posts yet. First in the queue is a look back at my first year at Oxford.</p>
-          <div class="eevee" aria-hidden="true" data-no-type>
-            <pre class="ascii-art umbreon">
-⢀⣀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀
-⠸⣿⣿⣷⣦⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣶⣾⣿⣿⠇
-⠀⢻⣿⣿⠿⠛⠳⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⠞⠛⠻⢿⣿⡟⠀
-⠀⠘⣟⠁⠀⢀⣠⣼⣦⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣰⣷⣶⣤⡀⠀⣹⠃⠀
-⠀⠀⠈⠳⣴⣿⣿⣿⣿⡆⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⣿⣿⣿⣿⣿⠞⠁⠀⠀
-⠀⠀⠀⠀⠈⠛⢿⣿⣿⣿⡀⣀⣤⣤⣤⣤⣤⣀⠀⣾⣿⣿⡿⠛⠁⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠉⠛⣿⣿⣿⣿⡿⣛⢿⣿⣿⣿⣿⠟⠁⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⢰⣿⣿⣿⣿⢰⣿⡇⣿⣿⣿⣿⣇⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⣿⡟⠛⢿⣿⣮⣛⣡⣿⣿⠛⢻⣿⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⢿⣧⠀⠿⢻⣿⣿⣿⡿⠹⠁⣼⣿⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠘⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢻⣿⣿⣿⣿⣿⡟⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀⡀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣾⣿⣿⣿⣿⣿⣿⡄⠀⠀⠀⠀⠀⠀⣀⣤⣾⡇
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣾⣿⣿⣿⣿⣿⣿⣿⣿⡀⠀⢀⡤⠐⠻⣿⣿⡿⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣴⣷⣤⣄⠀⠈⢻⠇⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⣠⠋⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⢠⣾⡿⣿⣿⣿⣿⣿⣿⣿⡿⣿⣿⣿⣿⣿⠟⠁⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⣼⣿⣿⡞⣿⣿⣿⣿⣿⣿⢼⣿⣿⡿⠛⠁⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⣧⠙⣿⣧⣿⣿⣿⣿⣿⣿⣾⣿⢋⡇⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⢹⣁⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣸⠃⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⣠⣤⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⣤⡀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠈⠿⠿⠿⣿⣿⣿⣿⠋⢿⣿⣿⣿⠿⠿⠿⠃⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠉⠀⠀⠀⠈⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-</pre>
-            <pre class="ascii-art espeon">
-⠀⠀⠀⠀⠀⠀⢠⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⢠⠃⢁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⢸⣄⠀⠑⢄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠘⣯⢣⡀⠀⠑⢄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⢹⠀⢳⡀⡀⠠⡑⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠈⡆⠀⢱⣘⠶⠒⠉⠀⠒⠢⣄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡠⠔⠂⠀⡆⠀⠀
-⠀⠀⣀⠀⠀⠠⠀⠼⢵⣞⠁⠀⠀⠀⠀⠀⠀⠀⠉⠉⠉⠉⠉⠀⠒⠒⠒⠂⠤⠄⠤⢴⠆⠀⠀⠀⢀⡤⠊⠁⣀⠠⠄⠚⠁⠀⠀
-⢰⣊⠀⠀⠀⠀⠀⢀⣿⣿⣀⣴⣶⡄⠀⠀⠀⠀⠐⠀⢀⣀⡠⠤⠤⠔⠐⠒⣒⡶⠖⠁⠀⠀⠀⢠⠊⢀⣴⠟⠀⣀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠈⠿⠊⠙⣿⣾⠏⠘⠫⢁⠔⢂⣀⡀⢀⠁⠀⠀⣠⠔⢊⡠⠔⠋⠁⠀⠀⠀⠀⠀⢠⠇⢰⡿⠋⠁⢀⣀⡀⠀⠉⢲⡄
-⠀⠀⠀⠀⠀⠀⠀⠀⠱⡈⠀⠀⠀⢿⣯⣵⡿⠃⠈⠑⠢⡜⠓⠈⠁⠀⠀⠀⠀⠀⠀⠀⠀⢀⡏⢠⢋⡤⠒⠉⠁⠀⠀⠉⠒⠊⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠘⠻⣀⢀⣀⢉⠉⠐⢺⢠⠰⠑⠈⢦⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠁⢰⠋⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠁⠀⠀⠀⠸⡼⡧⡀⠀⠀⢧⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠀⠈⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠀⠀⠀⠀⠀⠀⠱⡈⠒⠤⣘⡄⠀⠀⠀⠀⠀⠀⠀⠀⠈⡇⢰⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢸⠀⠀⠀⠀⠀⠀⠀⠱⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡇⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣿⠀⠀⠀⠀⠀⠀⠀⠀⠘⢦⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡇⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣟⠀⠀⠀⢀⠀⠀⠀⠀⠀⠀⠉⢢⡀⠀⠀⠀⠀⠀⠀⠀⣸⠁⠸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⠀⠀⠀⢸⡖⠀⠀⠀⠀⠀⠀⠀⠈⠒⠤⣀⠀⠀⠀⢀⠃⢀⠇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠇⠀⠀⢸⠁⣀⠤⠒⠀⠀⠀⠀⠀⠀⠀⠈⠑⢄⣠⠂⢠⠎⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠄⠀⡼⠊⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠚⠁⣴⠃⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠸⠄⢰⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⡜⠇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡆⠄⢸⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠘⢁⠇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢰⠉⣰⡯⢿⠶⢄⡀⠀⠀⠀⠀⠀⠀⠀⠀⡀⢀⡠⠎⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⠉⠀⠀⠁⠀⠀⠚⠓⠒⠒⠒⠒⠂⠉⠉⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
-</pre>
-          </div>
-      </section>
-      <section class="page" id="fractals" hidden>
-        <div class="fractal-heading"><h1>fractals/</h1><button type="button" id="open-sky">✦ Explore interactive fractals</button></div>
-            <figure class="frac-frame" data-no-type>
-              <button class="frac-arrow prev" type="button" aria-label="previous fractal">&lsaquo;</button>
-              <pre class="ascii-art fractal" id="frac-art" aria-hidden="true"></pre>
-              <button class="frac-arrow next" type="button" aria-label="next fractal">&rsaquo;</button>
-            </figure>
-
-            <div class="frac-meta" data-no-type>
-              <p class="frac-caption" id="frac-caption">&nbsp;</p>
-              <p class="frac-formula" id="frac-formula">&nbsp;</p>
-              <div class="frac-controls">
-                <span class="frac-count" id="frac-count">[00/00]</span>
-                <label class="frac-detail-label" for="frac-detail">detail</label>
-                <input id="frac-detail" type="range" min="6" max="12" step="1" value="10" autocomplete="off">
-              </div>
-            </div>
-
-      </section>
-      <section class="page" id="games" hidden></section>
-      <div id="transcript" role="log"></div>
-    </div>
-    <div id="controls">
-      <div id="files">
-        <div class="command"><b>guest@kxnar</b><span>:~$</span> ls</div>
-        <nav aria-label="Files">
-          <a href="#home" data-icon="home">home/</a>
-          <a href="#projects" data-icon="folder">projects/</a>
-          <a href="#academics" data-icon="folder">academics/</a>
-          <a href="#blog" data-icon="folder">blog/</a>
-          <a href="#games" data-icon="controller">games/</a>
-          <a href="#fractals" data-icon="fractal">fractals/</a>
-        </nav>
-      </div>
-      <form id="shell" autocomplete="off">
-        <label for="cmd"><b>guest@kxnar</b><span id="ps1">:~$</span></label>
-        <input id="cmd" placeholder=" " aria-label="Terminal command" autocapitalize="off" spellcheck="false" autocomplete="off" enterkeyhint="go">
-        <span class="cursor"></span>
-      </form>
-    </div>
-    <footer>
-      <span id="mode">NORMAL</span>
-      <button id="help" data-icon="keyboard">help</button>
-      <span id="hint">press <kbd>i</kbd> to type</span>
-      <button class="sound" hidden></button>
-      <span id="clock"></span>
-      <span class="connection">connected</span>
-    </footer>
-  </main>
-  <main id="arcana" aria-label="Ink edition">
+  <main id="arcana" aria-label="Kenar Narayaka">
     <header class="almanac">
-      <button id="leave-ink" type="button">
-        <span class="terminal-bits" aria-hidden="true"></span>
-        <span class="terminal-label">Terminal Mode</span>
-      </button>
+      <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time></div>
       <a class="phases" href="#fractals" aria-haspopup="dialog"><span><span class="explore">Explore </span>Fractals</span></a>
-      <div class="timezone">Oxford <span>✧</span> <time id="oxford-time"></time><button class="sound" hidden></button></div>
+      <div class="almanac-right">
+        <nav class="profiles" aria-label="Profiles">
+          <a href="https://github.com/kxnar" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://linkedin.com/in/narayaka" target="_blank" rel="noopener">LinkedIn</a>
+        </nav>
+        <button class="sound" hidden></button>
+      </div>
     </header>
-    <span class="profiles"></span>
     <div class="vista">
       <div class="sky" aria-hidden="true"></div>
       <div class="filigree" aria-hidden="true"></div>
@@ -707,7 +177,15 @@
                     <div id="subjects" aria-live="polite"></div>
                   </div></div>
                 </div>
-                <ul id="societies" hidden></ul>
+                <ul id="societies" hidden>
+                  <li>OpenAI Campus Ambassador <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+                  <li>Indonesia Society (OXONIS) President <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+                  <li>Asia-Pacific Society (OUAPS) Events Team <span class="activity-date">Apr. '26 &ndash; Mar. '27</span></li>
+                  <li>Christ Church Comp Sci Soc Treasurer <span class="activity-date">Oct. '26 &ndash; Jun. '27</span></li>
+                  <li>Christ Church Basketball</li>
+                  <li>CapitOx</li>
+                  <li>Optiver Trading Academy <span class="activity-date">Michaelmas '26</span></li>
+                </ul>
                 <button id="society-toggle" aria-controls="societies term-pages">Extracurriculars</button>
               </div>
             </article>

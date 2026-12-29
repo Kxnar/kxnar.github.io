@@ -1,4 +1,4 @@
-// A small instrument shared by the two editions. Nothing runs until a gesture.
+// Procedural sound effects. Nothing runs until a user gesture.
 window.KX = window.KX || {};
 KX.sound = (() => {
   'use strict';
@@ -52,10 +52,6 @@ KX.sound = (() => {
   const last={};
   function play(cue,pitch=1){
     if(!enabled||!context||document.hidden)return;
-    if(cue==='leave'){
-      phrase?.gain.setTargetAtTime(0,context.currentTime,.012);
-      return;
-    }
     const now=context.currentTime;
     if(gaps[cue] && now-last[cue]<gaps[cue]/1000)return;
     last[cue]=now;
@@ -86,20 +82,7 @@ KX.sound = (() => {
       source.connect(filter);
       voice(source,filter,delay,length,volume,length*.24);
     }
-    if(cue==='enter'){
-      // Only the trip from the terminal to the Ink home page gets a chord.
-      phrase?.gain.setTargetAtTime(0,now,.012);
-      phrase=output=context.createGain();
-      output.connect(master);
-      const quick=matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const beat=quick ? .053 : .135;
-      brush(0,beat*3.5,600,3400,.07);
-      [220,440,554,659].forEach((hz,i)=>{
-        note(hz,i*beat,.78,.057);
-        note(hz*2.003,i*beat,.38,.013);
-      });
-      if(!quick)brush(beat*3,.48,2300,320,.07);
-    }else if(cue==='sweep'){
+    if(cue==='sweep'){
       brush(0,.47,600,3400,.07);
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)brush(.405,.48,2300,320,.07);
     }else if(cue==='page'){
@@ -125,6 +108,5 @@ KX.sound = (() => {
   }
   document.addEventListener('pointerover',hover);
   document.addEventListener('focusin',hover);
-  document.querySelector('#frac-detail').addEventListener('input',()=>play('pan'));
   return play;
 })();

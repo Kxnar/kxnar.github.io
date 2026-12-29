@@ -1,4 +1,4 @@
-// Ink reads the same routes and content as the shell, with a card for each destination.
+// Tarot spread and readings, with a card for each destination.
 window.KX = window.KX || {};
 KX.arcana = (() => {
   'use strict';
@@ -43,17 +43,6 @@ KX.arcana = (() => {
     return a;
   }
   function decorations(){
-    // Encode the prompt in broken rows that taper into the corner of the frame.
-    const bits=Array.from('ssh guest@kxnar',c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('');
-    const binary=find('.terminal-bits');
-    const lengths=[18,13,15,9,6,5,3];
-    const bitsFrag=document.createDocumentFragment();
-    lengths.forEach((length,row)=>{
-      const start=(row*23)%bits.length;
-      const chunk=(bits+bits).slice(start,start+length);
-      bitsFrag.append(element('span',chunk));
-    });
-    binary.append(bitsFrag);
     // These rules and compass markings are drawn at display size, independently of the scans.
     const corner=`<svg viewBox="0 0 104 104" aria-hidden="true">
       <path d="M1 99V38Q1 1 38 1H99M9 85V43Q9 9 43 9H85M1 7h6V1M8 8l30 30M22 21Q2 46 24 62Q14 33 37 30M21 22Q46 2 62 24Q33 14 30 37"/>
@@ -99,23 +88,12 @@ KX.arcana = (() => {
     });
     find('.sky').append(sparkFrag);
   }
-  // Decode the artwork as the visitor approaches the deck, ahead of the first deal.
-  function prepare(){
-    if(ready)return;
-    init();
-    for(const url of ['ink/valley.webp',art(deck[0][4])]){
-      const image=new Image();
-      image.src=url;
-      image.decode().catch(()=>{});
-    }
-    if(document.fonts){
-      document.fonts.load('520 1em Cinzel').catch(()=>{});
-      document.fonts.load('italic 1em Newsreader').catch(()=>{});
-    }
-  }
-  const enter=document.getElementById('enter-ink');
-  enter.addEventListener('focus',prepare,{once:true});
-  enter.addEventListener('pointerenter',prepare,{once:true});
+  const contacts=[
+    ['GitHub','https://github.com/kxnar','M9 22v-4c-4 1-4-2-6-2m12 6v-4c0-1 0-2-1-2 4-.5 7-2 7-7 0-1.5-.5-3-2-4l-.2-3-4 2a16 16 0 00-6 0L5 2v3C1 9 3 15 10 16c-1 0-1 1-1 2',true],
+    ['LinkedIn','https://linkedin.com/in/narayaka','M3 3h18v18H3zM7 10v7m0-10v.1M11 17v-7m0 3a3 3 0 016 0v4',true],
+    ['Email','mailto:kenar.narayaka@cs.ox.ac.uk','M2 5h20v14H2zM2 6l10 8L22 6',false],
+    ['CV','cv.pdf','M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4',true]
+  ];
 
   function init(){
     ready=true;
@@ -123,8 +101,8 @@ KX.arcana = (() => {
     const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'});
     const update=()=>{find('#oxford-time').textContent=time.format(new Date())};
     update();
-    setInterval(()=>{if(document.documentElement.dataset.design==='ink'&&!document.hidden)update()},15000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.documentElement.dataset.design==='ink')update()});
+    setInterval(()=>{if(!document.hidden)update()},15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});
     const handFrag=document.createDocumentFragment(),minorFrag=document.createDocumentFragment();
     for(const card of deck){
       if(card[0]!=='profile')handFrag.append(cardLink(card,false));
@@ -142,16 +120,13 @@ KX.arcana = (() => {
     };
     table.addEventListener('change',matchDeck);
     matchDeck();
-    const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
-    const profiles=find('.profiles');
     const visitFrag=document.createDocumentFragment();
-    for(const source of document.querySelectorAll('#home .links a')){
-      const a=source.cloneNode(false);
-      a.removeAttribute('data-icon');
+    for(const [label,href,d,blank] of contacts){
+      const a=element('a',label);
+      a.href=href;
+      if(blank){a.target='_blank';a.rel='noopener'}
       const seal=element('span',null,'seal');
-      seal.append(source.querySelector('svg').cloneNode(true));
-      a.textContent=labels[source.textContent.trim()];
-      if(source.matches('[data-icon=github],[data-icon=linkedin]'))profiles.append(a.cloneNode(true));
+      seal.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
       a.prepend(seal);
       visitFrag.append(a);
     }
@@ -253,29 +228,53 @@ KX.arcana = (() => {
     toggle.lastElementChild.setAttribute('aria-hidden',!on);
   }
 
-  // Follow the terminal groups for ordering, headings and public links.
-  const workDetails={
-    renderer:['Fractal Renderer','Wands01','Ace of Wands'],
-    bta:['BTA-Rust','Pents08','Eight of Pentacles','I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust. I’ve ported the game loop, simulation and renderer, and I still use Java to read BTA’s registries during setup.'],
-    monte:['Monte Carlo','Pents02','Two of Pentacles','I started by pricing European puts. Now I’m testing how many samples I need to price Asian puts accurately.'],
-    mcdev:['mcdev','10','Wheel of Fortune'],
-    anywhere:['BTA Anywhere','Cups02','Two of Cups','A way for my friends to drop into my single-player Minecraft world without setting up a server.'],
-    budget:['SDF Budget Lab','Pents04','Four of Pentacles','How much detail can I fit into a fixed amount of memory before the shape starts falling apart?'],
-    neural:['Neural Geometry','Pents03','Three of Pentacles','How much of a solid shape can a tiny neural network learn to reconstruct?'],
-    fracta:['Fracta','Cups07','Seven of Cups'],
-    boredom:['Boredom','Wands07','Seven of Wands'],
-    koi:['Koi Pond','Cups01','Ace of Cups'],
-    squid:['Squid Ink','Cups11','Page of Cups'],
-    shotlab:['ShotLab','Wands06','Six of Wands','Point a camera at your jumpshot and let a computer pick apart your form.'],
-    fly:['Fly Jumpshot','Wands08','Eight of Wands','I gave a fly brain a basketball and tried to teach it to shoot.'],
-    diaries:['BTA Diaries','Pents11','Page of Pentacles'],
-    orion:['Orion (WIP)','Wands02','Two of Wands','Work in progress for the European Rover Challenge, a student robotics competition on simulated Martian terrain.']
-  };
-  const works=[...document.querySelectorAll('.project-card[data-work]')].map(card=>{
-    const slug=card.dataset.work;
-    const [title,file,caption,copy=card.querySelector('.project-desc').textContent.trim()]=workDetails[slug];
-    return {slug,title,file,caption,copy,card};
-  });
+  const works=[
+    {slug:'renderer',group:'Projects',title:'Fractal Renderer',file:'Wands01',caption:'Ace of Wands',
+      copy:"This site's fractal viewer is rendered with WebGPU and WebGL2, and CPU rendering takes over when you zoom in far enough.",
+      links:[['Live demo ↗','https://kxnar.github.io/fractal-renderer/'],['View source ↗','https://github.com/Kxnar/fractal-renderer']]},
+    {slug:'bta',group:'Projects',title:'BTA-Rust',file:'Pents08',caption:'Eight of Pentacles',
+      copy:'I like playing Better Than Adventure, but it runs terribly on my laptop. So I started rewriting it in Rust. I’ve ported the game loop, simulation and renderer, and I still use Java to read BTA’s registries during setup.',
+      links:[['View source ↗','https://github.com/Kxnar/bta-rust']]},
+    {slug:'neural',group:'Projects',title:'Neural Geometry',file:'Pents03',caption:'Three of Pentacles',
+      copy:'How much of a solid shape can a tiny neural network learn to reconstruct?',
+      links:[['Live demo ↗','https://kxnar.github.io/neural-geometry/demo/'],['View source ↗','https://github.com/Kxnar/neural-geometry']]},
+    {slug:'budget',group:'Projects',title:'SDF Budget Lab',file:'Pents04',caption:'Four of Pentacles',
+      copy:'How much detail can I fit into a fixed amount of memory before the shape starts falling apart?',
+      links:[['Live demo ↗','https://kxnar.github.io/sdf-budget-lab/'],['View source ↗','https://github.com/Kxnar/sdf-budget-lab']]},
+    {slug:'monte',group:'Projects',title:'Monte Carlo',file:'Pents02',caption:'Two of Pentacles',
+      copy:'I started by pricing European puts. Now I’m testing how many samples I need to price Asian puts accurately.',
+      links:[['Live demo ↗','https://kxnar.github.io/monte-carlo-pricing/demo/'],['View source ↗','https://github.com/Kxnar/monte-carlo-pricing']]},
+    {slug:'mcdev',group:'Projects',title:'mcdev',file:'10',caption:'Wheel of Fortune',
+      copy:'I built mcdev so my coding agent can test my Minecraft mods in a real client without opening a window.',
+      links:[['Live demo ↗','https://kxnar.github.io/mcdev/'],['View source ↗','https://github.com/Kxnar/mcdev']]},
+    {slug:'anywhere',group:'Projects',title:'BTA Anywhere',file:'Cups02',caption:'Two of Cups',
+      copy:'A way for my friends to drop into my single-player Minecraft world without setting up a server.',
+      links:[['View source ↗','https://github.com/Kxnar/bta-anywhere']]},
+    {slug:'fracta',group:'Projects',title:'Fracta',file:'Cups07',caption:'Seven of Cups',
+      copy:'I built a 3D fractal viewer for my A-level Computer Science NEA and scored 69/70.',
+      links:[['Watch the film ↗','https://youtu.be/foJNU14CKbQ']]},
+    {slug:'boredom',group:'Projects',title:'Boredom',file:'Wands07',caption:'Seven of Wands',
+      copy:'Seven puzzles for your terminal. You can play all seven on this site.',
+      links:[['Play games ↗','games/'],['View source ↗','https://github.com/Kxnar/boredom']]},
+    {slug:'koi',group:'Projects',title:'Koi Pond',file:'Cups01',caption:'Ace of Cups',
+      copy:'An ASCII koi pond wallpaper for the desktop and lock screen, written in C++ for Hyprland and Hyprlock.',
+      links:[['Live demo ↗','https://kxnar.github.io/koi-pond/'],['View source ↗','https://github.com/Kxnar/koi-pond']]},
+    {slug:'squid',group:'Smaller Projects',title:'Squid Ink',file:'Cups11',caption:'Page of Cups',
+      copy:'iPad notes → LaTeX + Markdown',
+      links:[['View source ↗','https://github.com/Kxnar/squidink']]},
+    {slug:'shotlab',group:'Smaller Projects',title:'ShotLab',file:'Wands06',caption:'Six of Wands',
+      copy:'Point a camera at your jumpshot and let a computer pick apart your form.',
+      links:[]},
+    {slug:'fly',group:'Smaller Projects',title:'Fly Jumpshot',file:'Wands08',caption:'Eight of Wands',
+      copy:'I gave a fly brain a basketball and tried to teach it to shoot.',
+      links:[['Live demo ↗','https://kxnar.github.io/fly-jumpshot/'],['View source ↗','https://github.com/Kxnar/fly-jumpshot']]},
+    {slug:'diaries',group:'Smaller Projects',title:'BTA Diaries',file:'Pents11',caption:'Page of Pentacles',
+      copy:'I wanted written books in Better Than Adventure, so I backported them. Then I added Markdown and LaTeX support because why not?',
+      links:[]},
+    {slug:'orion',group:'Smaller Projects',title:'Orion (WIP)',file:'Wands02',caption:'Two of Wands',
+      copy:'Work in progress for the European Rover Challenge, a student robotics competition on simulated Martian terrain.',
+      links:[]}
+  ];
   let crystalPainted=false,crystalQueued=false;
   function paintGlass(){
     if(crystalPainted||crystalQueued)return;
@@ -306,10 +305,10 @@ KX.arcana = (() => {
     if(!list.children.length){
       let group,links;
       const frag=document.createDocumentFragment();
-      works.forEach(({slug,title,file,card})=>{
-        if(group!==card.parentElement){
-          group=card.parentElement;
-          const heading=element('h2',group.previousElementSibling.textContent);
+      works.forEach(({slug,group:workGroup,title,file})=>{
+        if(group!==workGroup){
+          group=workGroup;
+          const heading=element('h2',group);
           KX.mobileGroup(heading);
           const fold=element('div',null,'fold');
           links=element('div',null,'work-links');
@@ -340,7 +339,7 @@ KX.arcana = (() => {
       if(i===index)a.setAttribute('aria-current','true');
       else a.removeAttribute('aria-current');
     });
-    const {slug,title,file,caption,copy,card}=works[index];
+    const {slug,title,file,caption,copy,links:workLinks}=works[index];
     const face=element('img',null,'work-face');
     face.decoding='async';
     face.width=300;
@@ -370,9 +369,11 @@ KX.arcana = (() => {
       explore.href='#fractals';
       links.append(explore);
     }
-    for(const source of card.querySelectorAll('a.project-link')){
-      const link=source.cloneNode(true);
-      if(slug==='fracta')link.textContent='Watch the film ↗';
+    for(const [label,href] of workLinks){
+      const link=element('a',label,'project-link');
+      link.href=href;
+      link.target='_blank';
+      link.rel='noopener';
       links.append(link);
     }
     if(links.childElementCount)text.append(links);
@@ -448,7 +449,6 @@ KX.arcana = (() => {
     find('#prev-term').onclick=()=>term(selectedTerm-1);
     find('#next-term').onclick=()=>term(selectedTerm+1);
     const activities=find('#societies');
-    for(const item of document.querySelectorAll('#academics li')) activities.append(item.cloneNode(true));
     find('#society-toggle').onclick=()=>KX.crossfade(()=>{
       closeGroups();
       activities.hidden=!activities.hidden;
@@ -589,7 +589,7 @@ KX.arcana = (() => {
       ],{duration:300,delay:entering?160:0,fill:'backwards',easing:'cubic-bezier(.24,.72,.18,1)'});
     }
     retitle(card?.[2]||(home?'The Fool':'Colophon'),home?'#profile':'#home');
-    document.title=(card?.[3]||'Ink Edition')+' · Kenar Narayaka';
+    document.title=card?card[3]+' · Kenar Narayaka':next==='sources'?'Colophon · Kenar Narayaka':'Kenar Narayaka';
     if(home){
       // Leave the outgoing leaf, including its scroll position, intact under the fold.
       if(moving){
@@ -637,7 +637,7 @@ KX.arcana = (() => {
     else if(laying && (entering || animate) && !reduced.matches)KX.deal.lay(entering);
   }
   document.addEventListener('keydown',e=>{
-    if(document.documentElement.dataset.design!=='ink'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
     if(list.matches(':popover-open')||KX.astral.visible()||e.target.matches('input,select,textarea,dialog *'))return;
     if(table.matches && active==='projects' && e.target.closest('.workshop,.leaf') && e.key.startsWith('Arrow')){
       const cards=all('.works a');

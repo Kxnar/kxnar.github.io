@@ -1,9 +1,27 @@
 @font-face{font-family:Cinzel;src:url(fonts/cinzel-latin-wght-normal.woff2) format('woff2');font-weight:400 900;font-display:swap}
 @font-face{font-family:Newsreader;src:url(fonts/newsreader-latin-standard-normal.woff2) format('woff2');font-weight:200 800;font-display:swap}
 @font-face{font-family:Newsreader;src:url(fonts/newsreader-latin-standard-italic.woff2) format('woff2');font-weight:200 800;font-style:italic;font-display:swap}
-:root:not([data-design=ink]) #arcana,#arcana:not([data-card]),[data-design=ink] #term {display:none}
+* {box-sizing:border-box}
+[hidden] {display:none !important}
+body,h1,h2,h3,p,dl,dd,pre,figure,ul {margin:0}
+button,input {font:inherit;color:inherit;background:none;border:none;padding:0}
+button,summary,a {cursor:pointer}
+a {color:var(--accent);text-decoration:none}
+b,h2,h3 {color:var(--accent);font-weight:600}
+button:hover,a:hover {color:var(--hover)}
+:focus-visible {outline:1px solid var(--accent);outline-offset:3px}
+::selection {background:var(--accent);color:var(--bg)}
+svg {width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+noscript nav a {line-height:44px}
+.sound {display:inline-grid;place-items:center;width:36px;min-height:32px;color:var(--accent)}
+.sound svg {width:18px;height:18px;stroke-width:1.5}
+.sound[aria-pressed=false] .waves,.sound[aria-pressed=true] .mute {display:none}
+.sound[aria-pressed=false] {color:var(--dim)}
+.project-links {display:flex;flex-wrap:wrap;justify-content:center;gap:.6em 1.2em}
+.project-links a {white-space:nowrap}
+#arcana:not([data-card]) {display:none}
 /* The landscape is the supplied night print. Keep the printed margins outside the mount. */
-[data-design=ink] {
+:root {
   color-scheme:dark;
   --bg:#191715;--outer:#151311;--panel:#25211c;--line:#5e4b36;--accent:#e3bf88;
   --fg:#e8d9bc;--bright:#ffedc9;--dim:#b5a68f;--hover:#fff2db;--shadow:#050301b0;
@@ -12,20 +30,16 @@
   --grain:url(grain.webp);
   background:var(--outer);
 }
-[data-design=ink] body {
+body {
+  color:var(--fg);
   background:radial-gradient(ellipse at 45% 35%,#2b241f,#171411 86%);
-  display:block;font:400 clamp(16px,1.24vw,21px)/1.48 var(--book);
-}
-/* The two mode buttons share the same spot on either side of the switch. */
-#arcana,#term {
-  --frame:clamp(24px,4.4vw,90px);
-  --spread-width:2300px;
-  --switch-left:var(--frame);
-  --mode-row:clamp(51px,7dvh,80px);
-  --mode-width:clamp(132px,10.9vw,164px);
-  --safe-top:0px;
+  display:block;min-height:100dvh;font:400 clamp(16px,1.24vw,21px)/1.48 var(--book);
 }
 #arcana {
+  --frame:clamp(24px,4.4vw,90px);
+  --spread-width:2300px;
+  --mode-row:clamp(51px,7dvh,80px);
+  --safe-top:0px;
   height:100dvh;min-height:575px;
   padding:0 var(--frame);
   display:grid;grid-template-rows:var(--mode-row) 1fr clamp(66px,9dvh,108px);
@@ -36,99 +50,23 @@
 #arcana .almanac,#arcana .legend {
   position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
 }
-#arcana .almanac,#arcana .legend,#arcana .profiles {
+#arcana .almanac,#arcana .legend {
   font:500 clamp(12px,.98vw,16px)/1.3 var(--display);letter-spacing:.09em;color:var(--fg);
 }
 #arcana .legend {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 #arcana .almanac button,#arcana .legend button {letter-spacing:inherit}
-#leave-ink,.legend>a:first-child {justify-self:start}
-/* A single pair shares the header row, or the lower margin of the artwork. */
-.profiles {
-  grid-area:1/1;place-self:center end;z-index:4;margin-right:min(16vw,14em);
-  display:flex;gap:clamp(1.5em,2.35vw,2.5em);
-}
-.profiles a {display:grid;place-items:center;min-width:44px;min-height:44px}
-#arcana:is(.veiled,:not([data-card=home])) .profiles {display:none}
-@media(width < 1024px) {
-  .profiles {grid-row:2;place-self:end center;margin:0 0 clamp(-8px,10dvh - 75px,16px)}
-  .profiles a {padding-bottom:clamp(0px, 84px - 11dvh, 14px)}
-}
-@media(min-width:1024px) and (max-height:570px) {
-  .profiles {align-self:start}
-}
-@media(min-width:621px) and (max-width:729px) and (min-height:571px) and (max-height:654px) {
-  /* The tablet spread has a 655px minimum height and a 65px footer. */
-  .profiles {margin-bottom:max(0px,590px - 100dvh)}
-}
-@media(max-width:620px) {
-  .profiles {margin-bottom:clamp(-11px,10dvh - 75px,16px)}
-}
-@media(max-width:444px) and (max-height:626px) and (orientation:portrait) {
-  /* On short phones the tap areas extend below the frame into the footer margin. */
-  #arcana[data-card=home] {min-height:568px}
-  #arcana[data-card=home] .legend {top:12px}
-  .profiles {margin-bottom:-23px}
-  .profiles a {padding-bottom:29px}
-}
-@media(width < 1024px) and (orientation:landscape) and (max-height:570px) {
-  /* Flank the centre card when it extends to the bottom of the frame. */
-  .profiles {width:60%;justify-content:space-between;pointer-events:none}
-  .profiles a {pointer-events:auto}
-}
-@media(min-width:445px) and (max-width:620px) and (max-height:800px) {
-  .profiles {width:calc(44vw + 52px);justify-content:space-between;pointer-events:none;margin-bottom:-19px}
-  .profiles a {pointer-events:auto;padding-bottom:24px}
-}
-@media(min-width:445px) and (max-width:620px) and (max-height:620px) and (orientation:portrait),
-       (min-width:445px) and (max-width:620px) and (min-height:571px) and (max-height:620px) {
-  /* On nearly square windows the last row of cards can reach the frame. */
-  #arcana[data-card=home] {min-height:580px}
-  .profiles {margin-bottom:-27px}
-  .profiles a {padding-bottom:30px}
-}
-@media(max-width:620px) and (orientation:landscape) and (min-height:571px) {
-  #arcana[data-card=home] {min-height:590px}
-}
-/* A trace of the terminal in the outer margin. */
 #arcana .almanac {grid-area:1/1;z-index:4}
-#arcana #leave-ink {
-  color:#87be88;font:400 clamp(12px,.9vw,15px)/1.15 var(--mono);
-  letter-spacing:0;white-space:nowrap;min-height:44px;width:var(--mode-width);text-align:left;
-}
-.terminal-label {position:relative;text-shadow:0 1px 4px #050805}
-.terminal-label::before {content:">";margin-right:.4em;color:#52d06b}
-.terminal-label::after {
-  content:"";display:inline-block;width:.5em;height:1em;background:#63e77d;
-  margin-left:.32em;vertical-align:-.14em;
-}
-.terminal-bits {
-  position:absolute;left:calc(-1 * var(--frame));top:0;opacity:.5;
-  font:500 clamp(8px,.6vw,10px)/1 var(--mono);text-align:left;
-  mask-image:radial-gradient(ellipse at top left,black 12%,transparent 89%);
-  pointer-events:none;user-select:none;contain:layout style;
-}
-.terminal-bits span {display:flex;width:max-content;pointer-events:auto}
-.terminal-bits i {font-style:normal;color:#5cf575;opacity:.55}
-.terminal-bits i:nth-child(5n+2) {opacity:.9}
-.terminal-bits i:nth-child(7n) {background:#4bbd60;color:#071a09;opacity:.75}
-#leave-ink:is(:hover,:focus-visible) .terminal-label {color:#87fb97;text-shadow:0 0 9px #3aff6377}
-#leave-ink:is(:hover,:focus-visible) .terminal-bits {opacity:.93}
-@media(max-width:900px){
-  .terminal-bits {font-size:7px}
-  .terminal-bits span:nth-child(n+8) {display:none}
-}
-@media(max-width:620px){
-  #arcana #leave-ink {font-size:clamp(10px,2.9vw,13px)}
-  .terminal-bits {font-size:6px;opacity:.34}
-  .terminal-label::before {margin-right:.25em}
-}
-.timezone,#reveal-sky {grid-column:3;justify-self:end;font-variant-numeric:tabular-nums}
+.timezone,.legend>a:first-child {grid-column:1;justify-self:start}
+.timezone {display:flex;align-items:center;gap:.55em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.timezone span {color:var(--accent)}
+.almanac-right,#reveal-sky {grid-column:3;justify-self:end}
+.almanac-right {display:flex;align-items:center;gap:clamp(.65em,1.35vw,1.3em);white-space:nowrap}
+.profiles {display:flex;align-items:center;gap:clamp(.95em,1.9vw,2.1em)}
+.profiles a {display:grid;place-items:center;min-width:44px;min-height:44px}
+.almanac-right .sound {min-height:40px;margin-right:-9px}
 #reveal-sky {display:grid;text-align:right}
 #reveal-sky span {grid-area:1/1}
 #reveal-sky span[aria-hidden=true],#arcana:not([data-card=home]) #reveal-sky {visibility:hidden;pointer-events:none}
-.timezone {display:flex;align-items:center;gap:.55em;white-space:nowrap}
-.timezone span {color:var(--accent)}
-.timezone .sound {min-height:40px;margin-right:-9px}
 #arcana .phases {
   display:flex;align-items:center;gap:.8em;min-height:44px;white-space:nowrap;
   color:#f4cd8b;font-size:1.12em;font-weight:650;text-shadow:0 0 12px #e6a64155;
@@ -479,7 +417,7 @@
   .seal {width:3.8em}
 }
 @media(max-width:900px),(max-aspect-ratio:1/1){
-  #arcana,#term {--frame:3vw;--mode-row:52px}
+  #arcana {--frame:3vw;--mode-row:52px}
   #arcana {min-height:655px;grid-template-rows:var(--mode-row) 1fr 65px}
   .spread {gap:2vh;padding:1em 0 1.3em}
   .tableau {--height:min(34dvh,51vw);height:auto;display:flex;flex-direction:column;gap:4.5vh;width:83%}
@@ -505,12 +443,12 @@
 }
 @media(max-width:620px) {
   /* Keep the header and the card title visible while the parchment scrolls. */
-  #arcana,#term {--frame:12px;--mode-row:45px;--mode-width:clamp(110px,29.5vw,133px);--safe-top:env(safe-area-inset-top)}
   #arcana {
+    --frame:12px;--mode-row:45px;--safe-top:env(safe-area-inset-top);
     min-height:0;grid-template-rows:var(--mode-row) minmax(0,1fr) 50px;
     padding-block:var(--safe-top) env(safe-area-inset-bottom);
   }
-  #arcana .almanac,#arcana .legend,#arcana .profiles {font-size:11px;letter-spacing:.035em}
+  #arcana .almanac,#arcana .legend {font-size:11px;letter-spacing:.035em}
   .phases svg {width:6vw}
   .filigree {inset:4px}
   .filigree svg {width:31px}
@@ -532,7 +470,7 @@
   #arcana .legend .caption {font-size:clamp(12px,3.7vw,17px);--rail:3.2vw}
 }
 @media(max-width:350px) {
-  #arcana .legend,#arcana .profiles {font-size:10px}
+  #arcana .legend {font-size:10px}
   #arcana .legend .caption {letter-spacing:.04em}
 }
 @media(max-width:620px) and (orientation:portrait), (max-width:620px) and (min-height:571px) {
@@ -615,8 +553,7 @@
 }
 @media(max-height:570px) and (orientation:landscape),
        (min-width:730px) and (max-width:900px) and (max-height:780px) and (orientation:landscape) {
-  #arcana,#term {--mode-row:41px}
-  #arcana {min-height:0;grid-template-rows:var(--mode-row) minmax(0,1fr) 47px}
+  #arcana {--mode-row:41px;min-height:0;grid-template-rows:var(--mode-row) minmax(0,1fr) 47px}
   #arcana .spread {gap:3dvh;padding-block:1dvh}
   .tableau {width:88%;height:var(--height);display:grid;--height:min(46dvh,290px)}
   .hand {position:absolute;grid-template-rows:repeat(2,auto);gap:14px}
@@ -627,6 +564,12 @@
   .mast p {font-size:15px}
 }
 @media(max-width:620px), (max-height:570px) and (orientation:landscape) {
+  .group-toggle {min-height:44px;letter-spacing:inherit;text-transform:inherit}
+  .group-toggle::after {
+    content:"";display:inline-block;width:.42em;height:.42em;margin:0 .2em .2em .8em;
+    border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+  }
+  .group-toggle[aria-expanded=true]::after {transform:rotate(225deg);margin-bottom:0}
   .fold {display:grid;grid-template-rows:1fr}
   .fold>* {min-height:0;overflow:clip}
   :is(h2,h3):has(> .group-toggle[aria-expanded=false]) + .fold {
@@ -645,8 +588,7 @@
   .work-description a {font-size:.78em;font-variant-emoji:text}
 }
 @media(max-width:620px) and (orientation:portrait) and (max-height:680px) {
-  #arcana,#term {--mode-row:41px}
-  #arcana {grid-template-rows:var(--mode-row) minmax(0,1fr) 43px}
+  #arcana {--mode-row:41px;grid-template-rows:var(--mode-row) minmax(0,1fr) 43px}
   #arcana .reading {padding-block:10px;gap:8px}
   .leaf .biography {display:grid;grid-template-columns:1fr 1.5fr;align-items:center;gap:.5em}
   .biography>div {display:contents}
@@ -670,12 +612,9 @@
   .leaf .imprint p+p {margin-top:.4em}
 }
 @media(max-height:570px) and (orientation:landscape) {
-  #arcana,#term {
-    --safe-top:env(safe-area-inset-top);
-    --switch-left:max(var(--frame),env(safe-area-inset-left),env(safe-area-inset-right));
-  }
   #arcana {
-    padding-inline:var(--switch-left);
+    --safe-top:env(safe-area-inset-top);
+    padding-inline:max(var(--frame),env(safe-area-inset-left),env(safe-area-inset-right));
     padding-block:var(--safe-top) env(safe-area-inset-bottom);
   }
   #arcana .reading {flex-direction:row;gap:2.5vw;padding:10px 3vw}
@@ -718,23 +657,29 @@
 }
 
 #turn-card span {display:block;font-style:italic;color:var(--accent)}
+@media(max-width:800px) {
+  .phases svg {width:clamp(36px,5.2vw,60px)}
+  .profiles {gap:clamp(.65em,1.4vw,1.2em)}
+  .almanac-right {gap:.5em}
+}
 @media(max-width:620px) {
-  #arcana .almanac {letter-spacing:0}
-  .timezone {gap:.25em}
-  .phases svg {width:40px;height:11px}
-  #arcana .phases {letter-spacing:.04em;gap:.4em}
-}
-@media(max-width:510px) {
+  #arcana .almanac {letter-spacing:.02em}
+  .timezone {gap:.28em}
   .phases .explore {display:none}
+  .phases svg {width:32px;height:10px}
+  #arcana .phases {letter-spacing:.04em;gap:.38em}
+  .profiles {gap:.6em}
+  .profiles a {min-width:0;padding-inline:2px}
+  .almanac-right {gap:.3em}
+  .almanac-right .sound {width:32px;margin-right:-7px}
 }
-@media(max-width:440px) {
-  .timezone {font-size:10px}
-  .timezone span {display:none}
-  .phases svg {width:27px}
-}
-@media(max-width:380px) {
+@media(max-width:480px) {
   .phases svg {display:none}
 }
-@media(max-width:310px) {
-  #arcana,#term {--mode-width:95px}
+@media(max-width:410px) {
+  #arcana .almanac {font-size:10px;letter-spacing:0}
+  .timezone span {display:none}
+  .profiles {gap:.5em}
+  .almanac-right {gap:.2em}
+  .almanac-right .sound {width:28px;margin-right:-6px}
 }
