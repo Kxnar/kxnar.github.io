@@ -89,10 +89,11 @@ KX.arcana = (() => {
         <circle r="8"/>${jewel}<circle r="3" class="red"/>
       </g>`).join('')}
     </svg>`;
-    const stars=[[6,20],[17,12],[24,9],[32,30],[62,4],[72,14],[88,11],[96,6]];
+    const stars=[[6,20],[17,12,true],[24,9],[32,30,true],[62,4],[72,14,true],[88,11],[96,6]];
     const sparkFrag=document.createDocumentFragment();
-    stars.forEach(([x,y],i)=>{
+    stars.forEach(([x,y,travels],i)=>{
       const s=element('i',null,'spark');
+      if(travels)s.classList.add('traveller');
       s.style.cssText='left:'+x+'%;top:'+y+'%;--size:'+(i%3===0?7:4)+'px';
       sparkFrag.append(s);
     });
@@ -133,7 +134,12 @@ KX.arcana = (() => {
     find('.minor').append(minorFrag);
     // The top row uses the same historical deck as the other four cards.
     const fool=find('.minor a[href="#profile"] img');
-    const matchDeck=()=>{fool.src=art(table.matches?'00.webp':deck[0][4])};
+    const frontCard=turn.querySelector('.front'),reverseCard=turn.querySelector('.reverse');
+    const matchDeck=()=>{
+      fool.src=art(table.matches?'00.webp':deck[0][4]);
+      // The print replaces the flying card on its first visible frame.
+      frontCard.decoding=table.matches?'sync':'async';
+    };
     table.addEventListener('change',matchDeck);
     matchDeck();
     const labels={github:'GitHub',linkedin:'LinkedIn',email:'Email',cv:'CV'};
@@ -150,10 +156,10 @@ KX.arcana = (() => {
       visitFrag.append(a);
     }
     find('.visiting').append(visitFrag);
-    const frontCard=turn.querySelector('.front'),reverseCard=turn.querySelector('.reverse');
     frontCard.fetchPriority='low';
     const warmFool=()=>{
       if(!frontCard.getAttribute('src'))frontCard.src=art('00.webp');
+      if(table.matches)paintGlass();
       for(const url of ['ink/paper.webp',...(table.matches?['ink/wood-table.jpg']:[])]){
         const im=new Image();im.decoding='async';im.src=url;im.decode().catch(()=>{});
       }
@@ -286,7 +292,9 @@ KX.arcana = (() => {
       }
       crystalQueued=false;
       if(crystalPainted||!table.matches)return;
-      KX.astral.renderCrystal(find('.crystal canvas'));
+      const canvas=find('.crystal canvas');
+      KX.astral.renderCrystal(canvas);
+      if(!reading.hidden && !reduced.matches)canvas.animate([{opacity:0},{opacity:1}],{duration:320});
       crystalPainted=true;
     };
     if(window.requestIdleCallback)requestIdleCallback(run,{timeout:900});
@@ -465,6 +473,7 @@ KX.arcana = (() => {
     root.classList.remove('drawing');
     // Removing .drawing restores the portrait's initial entrance animation.
     if(active==='home')KX.deal.rest(spread);
+    else if(table.matches && active==='profile')KX.deal.rest(reading);
   }
   function settle(){land();endVeil()}
   window.addEventListener('resize',settle);
@@ -502,27 +511,34 @@ KX.arcana = (() => {
       const finishAt=track.effect.getComputedTiming().endTime;
       if(finishAt<duration)track.effect.updateTiming({endDelay:duration-finishAt});
     }
-    const mail=[];
+    const scene=[];
+    if(table.matches){
+      KX.deal.tableScene((target,frames)=>scene.push(target.animate(frames,{duration,fill:'both'})));
+      scene.push(find('.historic').animate([{opacity:0},{offset:.39,opacity:0},{offset:.73,opacity:1},{opacity:1}],{duration,fill:'both'}));
+    }
     if(mailSpec)KX.deal.correspondence((target,frames)=>{
-      if(target)mail.push(target.animate(frames,{delay:280,duration:duration-280,fill:'both'}));
+      if(target)scene.push(target.animate(frames,{delay:280,duration:duration-280,fill:'both'}));
     },mailSpec);
     flip.onfinish=land;
     flight={
       id:'profile',
       reverse(){
         if(!flip.currentTime){land();return}
-        for(const track of [...tracks,...mail])track.reverse();
+        for(const track of [...tracks,...scene])track.reverse();
         flip.reverse();
       },
       cancel(){
         flip.onfinish=null;
         flip.cancel();
-        for(const track of mail)track.cancel();
+        for(const track of scene)track.cancel();
       }
     };
   }
   function changesCard(from,to){
     return table.matches && deck.some(c=>c[0]===from) && deck.some(c=>c[0]===to);
+  }
+  function usesFlight(from,to){
+    return to==='home' || (from==='home' && (table.matches || to!=='sources')) || changesCard(from,to);
   }
   function open(id,modules,entering){
     endVeil();
@@ -547,7 +563,8 @@ KX.arcana = (() => {
     const route=home?previous:next;
     const reverse=animate && (home || previous==='home') && flight?.id===route;
     const draw=animate && !reverse && previous==='home' && next==='profile' && turn.querySelector('.front').naturalWidth>0;
-    const deal=reverse || (animate && (home || (previous==='home' && card && next!=='profile')));
+    const deal=reverse || (animate && (home ||
+      (previous==='home' && !draw && (table.matches || (card && next!=='profile')))));
     if(!reverse)land();
     active=next;
     if(moving)KX.sound('sweep');
@@ -599,6 +616,8 @@ KX.arcana = (() => {
     const work=location.hash.split('/')[1];
     function reveal(){
       root.dataset.card=next;
+      // The outgoing layout must survive until the last frame of the return.
+      reading.dataset.page=next;
       all('[data-leaf]').forEach(el=>el.hidden=el.dataset.leaf!==next);
       if(next==='projects')projects(work);
       if(next==='academics'&&!terms.size)academics(modules);
@@ -642,5 +661,5 @@ KX.arcana = (() => {
       return;
     }
   });
-  return {open,closeCaption,settle,changesCard};
+  return {open,closeCaption,settle,usesFlight};
 })();

@@ -191,6 +191,72 @@ KX.deal = (() => {
     layWorks((el,frames)=>el.animate(frames,{id:'lay',delay:entering?520:0,duration:640,fill:'backwards'}),null,.04,.4);
   }
 
+  // One reversible scene behind both the regular deal and The Fool's flip.
+  // The lights leave the printed sky and catch on the wicks and the glass.
+  function tableScene(play){
+    const desk=find('.tabletop').getBoundingClientRect();
+    const flames=[...reading.querySelectorAll('.flame')];
+    const lights=[...reading.querySelectorAll('.night-lights i')];
+    const stars=[...vista.querySelectorAll('.sky .traveller')];
+    const from=stars.map(s=>centre(s.getBoundingClientRect()));
+    const catches=[.56,.655,.55];
+    const to=flames.map(flame=>{
+      const r=flame.getBoundingClientRect();
+      return [r.left+r.width/2,r.bottom];
+    });
+    to.push(centre(find('.crystal').getBoundingClientRect()));
+
+    // Pin each shorter gesture to the common clock, including on reversal.
+    function cue(target,...frames){
+      play(target,[...frames,{...frames.at(-1),offset:1}]);
+    }
+    const wood=y=>'translateY('+y+'%) perspective(1600px) rotateX('+(y*.35)+'deg)';
+    cue(find('.wood'),frame(0,{transform:wood(108)},'cubic-bezier(.34,.02,.3,1)'),
+      frame(.5,{transform:wood(0)}));
+    for(const [selector,y] of [['.mat-roll',110],['.cloth',-110]]){
+      const rolled='translateY('+y+'%)';
+      cue(find(selector),frame(0,{transform:rolled}),frame(.15,{transform:rolled},'cubic-bezier(.3,0,.18,1)'),
+        frame(.59,{transform:'none'}));
+    }
+    cue(find('.hem'),frame(0,{opacity:1,transform:'scaleY(1)'}),
+      frame(.36,{opacity:1,transform:'scaleY(.78)'}),frame(.58,{opacity:0,transform:'scaleY(.04)'}));
+
+    const offstage='translateX(-120%) rotate(-7deg)';
+    cue(find('.candles'),frame(0,{transform:offstage}),frame(.31,{transform:offstage},'cubic-bezier(.29,.03,.28,1)'),
+      frame(.51,{transform:'translateX(2%) rotate(1deg)'}),frame(.58,{transform:'none'}));
+    flames.forEach((flame,i)=>{
+      const at=catches[i],side=i?-1:1;
+      cue(flame,frame(0,{opacity:0,scale:'0'}),frame(at-.025,{opacity:0,scale:'0'}),
+        frame(at+.085,{opacity:1,scale:(side*1.14)+' 1.35'}),frame(at+.21,{opacity:1,scale:side+' 1'}));
+    });
+    cue(find('.lamplight'),frame(0,{opacity:0}),frame(.5,{opacity:0}),
+      frame(.65,{opacity:1}),frame(.72,{opacity:.73}),frame(.86,{opacity:1}));
+    cue(find('.scry'),frame(0,{opacity:0,transform:'scale(.12)'}),
+      frame(.49,{opacity:0,transform:'scale(.12)'}),frame(.7,{opacity:1,transform:'scale(1.07)'}),
+      frame(.84,{opacity:1,transform:'none'}));
+    cue(find('.crystal canvas'),frame(0,{transform:'rotate(-104deg)'}),
+      frame(.47,{transform:'rotate(-104deg)'}),frame(.88,{transform:'none'}));
+
+    lights.forEach((light,i)=>{
+      const [x,y]=from[i],[a,b]=to[i];
+      const start=.095+i*.04,at=catches[i];
+      const arc=-desk.height*(i===1 ? .125 : .065);
+      // Sample position and tangent together so each tail follows the arc.
+      const path=(t,size)=>{
+        const dx=x-desk.left+(a-x)*t,dy=y-desk.top+(b-y)*t+Math.sin(t*Math.PI)*arc;
+        const tangent=b-y+Math.PI*arc*Math.cos(t*Math.PI);
+        const angle=a<x?Math.PI+Math.atan2(-tangent,x-a):Math.atan2(tangent,a-x);
+        return `translate(${dx}px,${dy}px) rotate(${angle}rad) scale(${size})`;
+      };
+      const flight=Array.from({length:13},(_,j)=>{
+        const t=j/12;
+        return frame(start+(at-start)*t,{transform:path(t,.22+t*.83),opacity:Math.min(j/2,1)},'linear');
+      });
+      cue(stars[i],frame(0,{opacity:1}),...fade(start,start+.05));
+      cue(light,frame(0,{opacity:0}),...flight,frame(at+.09,{opacity:0,transform:path(1,1.65)}));
+    });
+  }
+
   function read(id,back,done,table){
     rest(spread);
     rest(reading);
@@ -204,8 +270,7 @@ KX.deal = (() => {
     play(find('.orbit svg'),[frame(0,{transform:'none'}),frame(.4,{transform:'rotate(40deg) scale(1.32)'})]);
     play(find('.minor'),[frame(0,{opacity:0}),frame(.52,{opacity:0}),frame(.94,{opacity:1})]);
     if(table){
-      play(find('.tabletop'),[frame(0,{opacity:0}),frame(.46,{opacity:1})]);
-      play(find('.scry'),[frame(0,{opacity:0}),frame(.28,{opacity:0}),frame(.62,{opacity:1})]);
+      tableScene(play);
       for(const a of find('.minor').children){
         const from='translate(var(--from,0%),22%) scale(.84)';
         play(a,[frame(0,{transform:from}),frame(.5,{transform:from}),frame(.94,{transform:'none'})]);
@@ -462,5 +527,5 @@ KX.deal = (() => {
     return [frame(.34,{transform:'translate(24%,-5%) rotate(10deg)'}),frame(.76,{transform:start})];
   }
 
-  return {read,veil,rest,lay,change,correspondence,measureCorrespondence};
+  return {read,veil,rest,lay,change,correspondence,measureCorrespondence,tableScene};
 })();

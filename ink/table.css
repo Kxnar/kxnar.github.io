@@ -7,14 +7,38 @@
 }
 .tabletop {
   display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;
-  background:radial-gradient(ellipse at 9% 15%,#ffac454f,transparent 28%),
-    radial-gradient(ellipse at 89% 18%,#8dafff26,transparent 20%),
-    radial-gradient(ellipse at 45% 30%,#270f032e,#10070496 89%),
+}
+/* The night print stays intact until the far edge of the desk covers it. */
+#arcana:not(.veiled) .sky::before {opacity:1}
+#arcana[data-card] .sky::after {background:none}
+.wood {
+  position:absolute;inset:0;transform-origin:50% 0;
+  background:radial-gradient(ellipse at 45% 30%,#270f032e,#10070496 89%),
     #4b2413 url(wood-table.jpg) center / cover;
+}
+.wood::after {
+  content:"";position:absolute;inset:0;
   box-shadow:inset 0 0 12px 3px #0a0605,inset 0 0 4vw #120802cb;
 }
-.cloth {
+/* An inlaid rail just beyond the back of the table. */
+.wood::before {
+  content:"";position:absolute;inset:auto 0 100%;height:clamp(10px,1.55dvh,24px);
+  background:linear-gradient(#fde4ad,#955420 13%,#44210f 28%,#75401f 44%,#291307 63%,#ba7b38 73%,#ffe0a0 79%,#412511 90%,#180d07);
+  box-shadow:0 -10px 14px -7px #090409bf;
+}
+.lamplight {
+  position:absolute;inset:0;
+  background:radial-gradient(ellipse at 9% 15%,#ffac454f,transparent 28%),
+    radial-gradient(ellipse at 89% 18%,#8dafff26,transparent 20%);
+}
+/* The top of this window travels with the roller. The printing beneath
+   travels the same distance in reverse so it stays put on the wood. */
+.mat-roll {
   position:absolute;inset:var(--hand-height) 2% 2%;rotate:-.28deg;
+  clip-path:inset(-8px -24px -24px);
+}
+.cloth {
+  position:absolute;inset:0;
   border-radius:9px;outline:1px dashed #d3a766ad;outline-offset:-7px;
   background:radial-gradient(ellipse at 24% 8%,#354458 0%,#172f46 37%,#0e1e34 71%,#090f1d);
   box-shadow:inset 0 2px 2px #efd5a262,inset 0 -3px 3px #060b13,2px 6px 14px #090305aa;
@@ -25,11 +49,23 @@
   background:url(celestial.svg) center 32% / min(82vw,126dvh) auto no-repeat;
   opacity:.18;
 }
-.reading .scroll {justify-self:center;width:100%}
-#arcana:not([data-card=home]) #reveal-sky {display:none}
-#arcana:not([data-card=home]) .to-table {
-  display:block;grid-area:1/3;justify-self:end;padding-block:12px;
+/* The roll narrows to the stitched edge as the cloth runs out. */
+.hem {
+  position:absolute;top:-8px;left:-.3%;width:100.6%;height:clamp(20px,4.5dvh,62px);
+  transform-origin:50% 8px;opacity:0;z-index:1;border-radius:5px;
+  background:linear-gradient(#091627,#445973 19%,#acbdc866 32%,transparent 61%,#041024 92%,#030711),
+    repeating-linear-gradient(90deg,#d0a261 0 4px,#182b44 4px 9px) 0 31% / 100% 1px no-repeat,#20344e;
+  box-shadow:0 6px 9px #010612a1;
 }
+.hem::before,.hem::after {
+  content:"";position:absolute;inset:-4% auto -4% -.35%;width:.88%;border-radius:3px;
+  background:linear-gradient(#582d13,#d79d4e 15%,#ffe2a6 32%,#925a22 70%,#432108);
+}
+.hem::after {left:auto;right:-.35%}
+.reading .scroll {justify-self:center;width:100%}
+#arcana #reveal-sky,#arcana .to-table {grid-area:1/3}
+#arcana .to-table {display:block;justify-self:end;padding-block:12px}
+#arcana[data-card=home] .to-table {visibility:hidden;opacity:0;pointer-events:none}
 /* Seen slightly from above, each beeswax pillar sits in a brass saucer. */
 .candles {
   position:absolute;left:3.8%;top:0;height:var(--hand-height);width:14%;
@@ -49,13 +85,35 @@
 }
 .candles i+i::before {height:86%}
 .candles i::after {
-  content:"";position:absolute;width:18%;height:50%;left:41%;bottom:100%;
+  content:"";position:absolute;left:49%;bottom:98%;width:2px;height:12%;
+  border-radius:100%;background:#56290f;rotate:-7deg;
+}
+.candles i+i::after {bottom:79%}
+.candles .flame {
+  position:absolute;width:18%;height:50%;left:41%;bottom:100%;
   border-radius:90% 24% 63% 50% / 79% 68% 36% 24%;transform-origin:50% 96%;
   background:radial-gradient(ellipse at 50% 100%,#cb672b 1%,#ffffdf 24%,#fff095 67%,#ffab38);
   box-shadow:0 0 6px 2px #ffbe39,0 0 18px 6px #ff9c2466;
 }
-.candles i+i::after {bottom:81%;scale:-1 1}
+.candles i+i .flame {bottom:81%;scale:-1 1}
 
+/* Three lights travel from the landscape to the two wicks and the sphere. */
+.night-lights i {
+  position:absolute;left:0;top:0;opacity:0;color:#ffba55;
+  width:clamp(26px,4vmin,60px);aspect-ratio:1;translate:-50% -50%;
+  background:radial-gradient(closest-side,#fffcea 5%,currentColor 11%,transparent);
+}
+.night-lights i:last-child {color:#98e6ff}
+.night-lights i::before {
+  content:"";position:absolute;inset:0;background:#fff9db;
+  clip-path:polygon(50% 0,55% 45%,100% 50%,55% 55%,50% 100%,45% 55%,0 50%,45% 45%);
+}
+.night-lights i::after {
+  content:"";position:absolute;top:46%;right:50%;width:145%;height:8%;
+  background:linear-gradient(90deg,transparent,currentColor 80%,#fff9db);
+  clip-path:polygon(0 50%,100% 0,100% 100%);
+}
+#arcana[data-card=home] .night-lights i::after {transform-origin:right;rotate:180deg}
 
 /* The five Major Arcana are dealt above the reading. */
 .reading .minor {
@@ -143,7 +201,7 @@ html.astral-open .scry {opacity:0}
 #arcana .leaf :is(.biography,.college,.writing) h2 {
   font-size:clamp(31px,min(3.85vw,6dvh),60px);
 }
-#arcana:not([data-card=projects]) .reading .leaf {font-size:clamp(16px,min(1.24vw,2.2dvh),21px)}
+#arcana .reading:not([data-page=projects]) .leaf {font-size:clamp(16px,min(1.24vw,2.2dvh),21px)}
 .reading .seal {width:min(4.3em,8.7dvh)}
 
 @media(max-height:850px) {
@@ -153,13 +211,13 @@ html.astral-open .scry {opacity:0}
   .reading #society-toggle {margin-top:.36em}
   .reading .turn {padding:0}
   .reading .college-info {margin-bottom:.3em}
-  #arcana[data-card=academics] .reading .leaf {padding-block:.6em}
+  #arcana .reading[data-page=academics] .leaf {padding-block:.6em}
   .reading .tutorials {line-height:1.32}
 }
 
 /* All works stay on the cloth. The adjacent reading has a fixed
    measure and its own vertical space, even as the project title changes. */
-#arcana[data-card=projects] .reading {
+#arcana .reading[data-page=projects] {
   .scroll {max-width:2040px}
   .scroll::before {display:none}
   .folio {
@@ -167,7 +225,7 @@ html.astral-open .scry {opacity:0}
     --fg:#f0e5d3;--bright:#fff0ce;--brass:#c59e64;--accent:#f4cc8a;--hover:#fff2c6;--rule:#bf985e85;
   }
 }
-#arcana[data-card=projects] .leaf {
+#arcana .reading[data-page=projects] .leaf {
   margin:0;padding:0;overflow:visible;contain:none;
 }
 .leaf .workshop {
@@ -257,7 +315,8 @@ html.astral-open .scry {opacity:0}
 @media(prefers-reduced-motion:no-preference) {
   .crystal {transition:scale .28s var(--float)}
   .minor img,.works img {transition:translate .24s var(--float),rotate .24s var(--float)}
-  .to-table {animation:ink-appear .3s ease backwards}
+  #arcana .legend .to-table {transition:opacity .18s,visibility .18s}
+  #arcana[data-card=home] #reveal-sky,#arcana:not([data-card=home]) .to-table {transition-delay:.35s}
   .reading .leaf .workshop {animation:none}
   .minor a {animation:table-deal .36s var(--settle) var(--deal) backwards}
   .minor a:nth-child(1) {--from:120%}
@@ -267,12 +326,11 @@ html.astral-open .scry {opacity:0}
   @keyframes table-deal {
     from {opacity:0;transform:translate(var(--from,0%),18%) scale(.88)}
   }
-  .drawing .tabletop,.drawing .scry {animation:ink-appear .42s ease backwards}
   .drawing .scroll {animation:none}
-  .candles i::after {animation:candlelight 2.6s ease-in-out infinite alternate}
-  .candles i+i::after {animation-delay:-1.47s}
-  html.astral-open #arcana .candles i::after,
-  #arcana:is(.drawing,.dealing) .candles i::after {animation-play-state:paused}
+  .candles .flame {animation:candlelight 2.6s ease-in-out infinite alternate}
+  .candles i+i .flame {animation-delay:-1.47s}
+  html.astral-open #arcana .candles .flame,
+  #arcana:is(.drawing,.dealing) .candles .flame {animation-play-state:paused}
   @keyframes candlelight {
     0%,78% {transform:rotate(2deg)}
     42% {transform:rotate(-4deg) scaleY(.93)}
@@ -285,12 +343,12 @@ html.astral-open .scry {opacity:0}
   background:#ebdcbd;padding:calc(var(--major-height)*.021);border-bottom:calc(var(--major-height)*.03) solid #ebdcbd;
   box-shadow:0 0 0 1px #513923,0 2px #b49967,2px 7px 11px #110400a0;
 }
-#arcana[data-card=profile] .reading {
+#arcana .reading[data-page=profile] {
   .scroll {max-width:1750px}
   .scroll::before {display:none}
   .folio {background:none;mask:none;box-shadow:none}
 }
-#arcana[data-card=profile] .leaf {
+#arcana .reading[data-page=profile] .leaf {
   margin:0;padding:0;contain:none;overflow:visible;
 }
 .leaf .biography {
