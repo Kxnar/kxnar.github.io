@@ -112,6 +112,10 @@
             aria-label="Elbow and knee angles over time, in degrees. Use the scrubber to select a sample."
           ></canvas>
           <div class="edits">
+            <select id="reviewSide" aria-label="Arm for analysis" hidden>
+              <option value="Right">Right arm</option>
+              <option value="Left">Left arm</option>
+            </select>
             <button id="framesCSV">Export frame data</button
             ><label id="comparison"
               >Compare
@@ -162,12 +166,18 @@
         bends, the wrist returns to its relative set height or the clip ends.
       </p>
       <p>
-        For orange balls, ShotLab checks for a rising track moving away from the wrist. When it finds
-        one, it estimates release from separation instead. The orange dots are observed positions, not a
-        predicted path. You can also mark a ball before analysis to follow it from that point. A marked
+        ShotLab looks for orange regions and objects moving against the background. A rising path
+        that separates from the hand can refine the release or reveal a shot when the elbow is hidden.
+        The dots show observed centres. You can also mark a ball to follow it from that point. A marked
         ball alone does not change the release time. It can miss shots or mistake other movements for
         shots. Camera angle, occlusion and slow-motion recording affect the measurements. Time follows
         the recorded video.
+      </p>
+      <p>
+        When elbow extension is unclear, ShotLab checks how both hands rise relative to the torso.
+        A ball track can use the visible arm to time the gather. The badge names that arm. Angles
+        always refer to your selected side. Switch arms below the graph to review the other side
+        without processing the video again. Each side keeps its own edits.
       </p>
       <h3>What the arc measures</h3>
       <p>
@@ -183,7 +193,14 @@
         labels manual changes. Export frame data for positions, visibility and the tracked ball. Blank
         cells indicate missing measurements.
       </p>
-      <h3>Detector check</h3>
+      <h3>Video checks</h3>
+      <p>
+        A 44-clip test included jump shots, dribbling, cropped players and layups. In the last two
+        shooting clips held back from development, ShotLab found all eight outdoor attempts within
+        a quarter second of the visual estimates and missed a front-facing shot. It missed most
+        layups. Review the markers before comparing shots.
+      </p>
+      <h3>Pose detector checks</h3>
       <p>
         Using
         <a

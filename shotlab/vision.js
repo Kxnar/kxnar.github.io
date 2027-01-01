@@ -150,9 +150,9 @@ export async function track(
       signal.throwIfAborted();
       const result = estimator.detectForVideo(project.image(canvas), Math.round(t * 1000));
       const points = result.landmarks[0]?.map(project.point);
-      const balls = sampleBall(canvas, video.videoWidth, video.videoHeight);
-      const ball = findSeed(canvas, t);
-      poses.push({ t, points, balls, ball });
+      const sample = { t, points, ball: findSeed(canvas, t) };
+      sample.balls = sampleBall(canvas, video.videoWidth, video.videoHeight, sample);
+      poses.push(sample);
       progress("Tracking pose", Math.min(1, (t - range.from) / (range.to - range.from)));
       if (poses.length % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     }

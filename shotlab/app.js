@@ -32,17 +32,40 @@ const selected = () => session.shots[index];
 const label = (i) => "Shot " + pad(i + 1);
 const duration = (s) => timing(session, s);
 const sessions = new Map();
+const armReviews = new Map();
 function install(poses, side, video = null, source = "synthetic") {
   const result = review(detect, poses, side, video, source);
   const old = sessions.get(source);
   if (old?.video) URL.revokeObjectURL(old.video.src);
+  if (source === "video") {
+    armReviews.clear();
+    armReviews.set(side, result);
+  }
   sessions.set(source, result);
   switchTo(result);
 }
-function switchTo(next) {
+$("reviewSide").onchange = (event) => {
+  const side = event.target.value;
+  if (!armReviews.has(side))
+    armReviews.set(side, review(detect, session.poses, side, session.video, "video"));
+  const next = armReviews.get(side);
+  const reference = selected()?.events.Release ?? current;
+  sessions.set("video", next);
+  const delta = (s) => Math.abs(time(s.events.Release) - time(reference));
+  const closest = next.shots.reduce(
+    (best, shot, i) => (delta(shot) < delta(next.shots[best]) ? i : best),
+    0,
+  );
+  switchTo(next, closest);
+  if (!next.shots.length) show(reference);
+};
+function switchTo(next, shotIndex = 0) {
   pause();
   session = next;
   const { poses, source, side, coverage } = session;
+  $("reviewSide").hidden = source !== "video";
+  $("reviewSide").value = side;
+  $("compare").value = "";
   $("source").textContent =
     source === "synthetic"
       ? "Synthetic session · 60 fps"
@@ -58,7 +81,10 @@ function switchTo(next) {
   $("list").scrollTop = 0;
   $("manage").hidden = source === "synthetic";
   $("credit").hidden = source !== "practice";
-  choose(0);
+  choose(shotIndex);
+  const active = $("list").querySelector(".active");
+  if (active && shotIndex)
+    $("list").scrollTop = active.offsetTop - $("list").firstElementChild.offsetTop;
 }
 function renderList() {
   const { shots, series } = session,
@@ -66,7 +92,10 @@ function renderList() {
   $("total").textContent = shots.length + (shots.length === 1 ? " shot" : " shots");
   $("comparison").hidden = shots.length < 2;
   const compare = $("compare").value;
-  $("compare").replaceChildren(new Option("Off", ""), ...shots.map((_, i) => new Option(label(i), i)));
+  $("compare").replaceChildren(
+    new Option("Off", ""),
+    ...shots.map((_, i) => new Option(label(i), i)),
+  );
   if (compare !== "" && shots[compare] && compare !== String(index)) $("compare").value = compare;
   for (const opt of $("compare").options) opt.disabled = opt.value === String(index);
   $("export").disabled = !shot;
@@ -96,23 +125,34 @@ function renderList() {
   );
   $("list").scrollTop = scroll;
   $("subtitle").textContent = shot ? "Set point to release" : "No complete shot detected";
-  $("details").hidden = !shot || shots.length >= 5;
-  $("evidence").hidden = !shot || shots.length >= 5;
+  $("list").classList.toggle("long", shots.length >= 5);
+  $("details").hidden = !shot;
+  $("evidence").hidden = !shot;
   if (!shot) {
     $("stats").textContent =
-      "Review the video and mark a set point and release to add a shot. Missing angles stay blank.";
+      (session.source === "video"
+        ? "Try the other arm below the graph or mark the shot by hand. "
+        : "Mark a set point and release to add a shot. ") + "Missing angles stay blank.";
     return;
   }
   const events = shot.events;
   const evidence = shot.edited
     ? "Adjusted by hand"
-    : shot.method === "manual"
-      ? "Marked by hand"
-      : shot.track.length
-        ? "Ball + pose"
-        : "Pose estimate";
+    : {
+        manual: "Marked by hand",
+        pose: "Pose estimate",
+        "arm rise": "Arm rise",
+        "paired arms": "Both arms",
+        "ball + pose": "Ball + pose",
+        "motion + pose": "Moving ball + pose",
+        "flight + left arm": "Ball + left arm",
+        "flight + right arm": "Ball + right arm",
+      }[shot.method];
   $("evidence").innerHTML =
-    (shots.length === 1 ? "<b>" + ms(duration(shot)) + "</b>" : "") + "<span>" + evidence + "</span>";
+    (shots.length === 1 ? "<b>" + ms(duration(shot)) + "</b>" : "") +
+    "<span>" +
+    evidence +
+    "</span>";
   const readings = [
     ["Knee at load", events.Load, 3],
     ["Elbow at set point", events.SetPoint, 2],
@@ -120,7 +160,8 @@ function renderList() {
   ];
   const fit = launch(session, shot);
   if (fit) readings.push(["2D launch angle", events.Release, "launch"]);
-  if (shot.track.length) readings.push(["Pose-only estimate", shot.poseRelease, null]);
+  if (shot.track.length && shot.poseRelease != null)
+    readings.push(["Pose-only estimate", shot.poseRelease, null]);
   $("details").replaceChildren(
     ...readings.map(([name, i, col]) => {
       const row = document.createElement("button");
@@ -156,7 +197,7 @@ function renderList() {
         ? "Ball marked for tracking. The release time is based on arm movement."
         : shot.method === "manual"
           ? "Manual timing. Angles are available only where joints were tracked."
-          : "No clear ball separation. Check the elbow-based estimate against the video.";
+          : "No clear ball separation. Check the arm movement against the video.";
 }
 function bounds() {
   const e = selected()?.events;
@@ -311,7 +352,8 @@ $("overlay").onclick = () => {
 function inspect(e) {
   pause();
   const box = $("plot").getBoundingClientRect();
-  const t = time(start) + ((time(end) - time(start)) * (e.clientX - box.left - 38)) / (box.width - 62);
+  const t =
+    time(start) + ((time(end) - time(start)) * (e.clientX - box.left - 38)) / (box.width - 62);
   let i = start;
   while (i < end && (time(i) + time(i + 1)) / 2 < t) i++;
   show(i);
@@ -324,7 +366,8 @@ window.addEventListener("resize", () => {
   if (session) show(current);
 });
 document.onkeydown = (e) => {
-  if (!session || document.querySelector("dialog[open]") || e.target.matches("input,select")) return;
+  if (!session || document.querySelector("dialog[open]") || e.target.matches("input,select"))
+    return;
   if (e.key === "ArrowRight") $("next").click();
   if (e.key === "ArrowLeft") $("back").click();
   if (e.code === "Space" && !e.target.closest("button")) {

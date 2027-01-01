@@ -795,3 +795,16 @@ a {
     justify-content: flex-start;
   }
 }
+
+#list.long {
+  max-height: 195px;
+}
+#list.long button {
+  height: 42px;
+}
+#list.long + #evidence {
+  padding: 4px 0 12px;
+}
+#reviewSide {
+  font-weight: 600;
+}
