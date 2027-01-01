@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Review basketball jump shots frame by frame. Track your pose, compare release timing and export measurements in your browser."
+    />
+    <title>ShotLab · Jump shot analysis</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="icon" href="./mark.svg" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand"><img alt="" width="33" height="33" src="./mark.svg" />ShotLab</div>
+        <button class="plain" id="info">How it works</button>
+        <button id="upload" class="primary" disabled>
+          <svg viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5" /></svg>Analyse video
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Jump shot analysis</h1>
+          <div id="source" class="muted" role="status">Loading the detector…</div>
+        </div>
+        <div class="buttons">
+          <select id="demo" aria-label="Session" disabled>
+            <option value="practice">Outdoor practice</option>
+            <option value="synthetic">Six synthetic shots</option>
+            <option value="video" hidden>My video</option></select
+          ><button id="export" disabled>
+            <svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" /></svg>Export CSV
+          </button>
+        </div>
+      </div>
+      <noscript>Enable JavaScript and WebAssembly to use ShotLab.</noscript>
+      <div id="analysis" hidden>
+        <div class="columns">
+          <section class="viewer">
+            <div class="film">
+              <canvas
+                width="1440"
+                height="840"
+                id="stage"
+                aria-label="Side view of the selected shot"
+                role="img"
+              ></canvas>
+              <div class="hud">
+                <span id="shot"></span>
+                <div class="tools">
+                  <button id="trail" aria-pressed="true">Ball</button
+                  ><button id="overlay" aria-pressed="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+                      <circle cx="12" cy="12" r="3" /></svg
+                    >Pose
+                  </button>
+                </div>
+              </div>
+              <div id="stamp"></div>
+              <div id="quality"></div>
+            </div>
+            <div class="transport">
+              <button id="play" aria-label="Play shot"></button>
+              <button id="back" class="plain" aria-label="Previous sample">
+                <svg viewBox="0 0 24 24"><path d="M6 5v14m12-14L9 12l9 7Z" /></svg>
+              </button>
+              <button id="next" class="plain" aria-label="Next sample">
+                <svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7Z" /></svg>
+              </button>
+              <input type="range" id="scrub" aria-label="Review shot" min="0" max="1" />
+              <select id="speed" aria-label="Playback speed">
+                <option value=".25">0.25×</option>
+                <option selected value=".5">0.5×</option>
+                <option value="1">1×</option>
+              </select>
+            </div>
+            <div id="events"></div>
+            <div id="marking" hidden>
+              <strong id="prompt"></strong><button id="capture">Mark set</button
+              ><button id="stop">Cancel</button>
+            </div>
+          </section>
+          <aside>
+            <div class="heading">
+              <h2>Release timing</h2>
+              <span id="total"></span>
+            </div>
+            <p id="subtitle">Set point to release</p>
+            <div id="list"></div>
+            <div id="evidence"></div>
+            <div id="details"></div>
+            <div id="stats"></div>
+            <div id="manage">
+              <button id="whole">Full clip</button><button id="add">+ Add shot</button>
+            </div>
+          </aside>
+        </div>
+        <section class="chart">
+          <div class="heading">
+            <h2>Joint angles</h2>
+            <div id="legend">
+              <span>Elbow <b id="el"></b></span><span>Knee <b id="kn"></b></span>
+            </div>
+          </div>
+          <canvas
+            id="plot"
+            aria-label="Elbow and knee angles over time, in degrees. Use the scrubber to select a sample."
+          ></canvas>
+          <div class="edits">
+            <button id="framesCSV">Export frame data</button
+            ><label id="comparison"
+              >Compare
+              <select id="compare" aria-label="Compare with shot"></select></label
+            ><button id="adjust">Edit markers</button>
+          </div>
+          <div id="editor" hidden>
+            <select id="which" aria-label="Marker">
+              <option value="SetPoint">Set point</option>
+              <option value="Release">Release</option></select
+            ><button id="mark">Set at current frame</button><button id="undo">Reset shot</button
+            ><button id="remove">Remove shot</button>
+          </div>
+          <div role="status" id="notice"></div>
+        </section>
+      </div>
+      <p id="credit" hidden>
+        Practice footage by
+        <a href="https://www.pexels.com/video/man-shooting-the-ball-to-the-basketball-ring-4742296/"
+          >Ketut Subiyanto</a
+        >
+        · Pose and colour regions precomputed · <button id="reprocess">Reanalyse video</button>
+      </p>
+      <footer>
+        <span>ShotLab &nbsp; / &nbsp; Kenar Narayaka</span><span>Processed on this device</span>
+      </footer>
+    </main>
+    <dialog id="guide">
+      <form method="dialog"><button aria-label="Close" class="close">×</button></form>
+      <h2>How it works</h2>
+      <p>
+        Play the outdoor shot, compare six synthetic attempts or analyse your own clip. Choose a shot to
+        compare its timing. Drag the timeline or use the arrow keys to inspect individual samples. Tap
+        the graph to jump to a frame. A comparison adds dashed lines aligned at release. You can mark
+        missed shots from the full clip. Select Edit markers to correct a phase or remove a detection.
+      </p>
+      <h3>From video to motion</h3>
+      <p>
+        MediaPipe estimates body landmarks. ShotLab measures the shooting arm and leg in the image
+        plane, drops uncertain arm samples and smooths the curves in Rust using WebAssembly. Breaks
+        longer than 200 ms split the sequence.
+      </p>
+      <h3>Where the markers come from</h3>
+      <p>
+        Load marks the deepest knee bend before the set point, when the elbow finishes bending before
+        the push. Release marks the first sustained peak in elbow extension with the wrist high. A hold
+        begins when extension increases by less than 2° over 100 ms. Follow-through ends when the elbow
+        bends, the wrist returns to its relative set height or the clip ends.
+      </p>
+      <p>
+        For orange balls, ShotLab checks for a rising track moving away from the wrist. When it finds
+        one, it estimates release from separation instead. The orange dots are observed positions, not a
+        predicted path. You can also mark a ball before analysis to follow it from that point. A marked
+        ball alone does not change the release time. It can miss shots or mistake other movements for
+        shots. Camera angle, occlusion and slow-motion recording affect the measurements. Time follows
+        the recorded video.
+      </p>
+      <h3>What the arc measures</h3>
+      <p>
+        Where a long enough track fits a smooth arc, the launch angle is its initial direction in the
+        image. ShotLab fits a line horizontally and a quadratic vertically against frame times.
+        Perspective, camera movement and occlusion can distort the angle. It does not indicate whether
+        the shot went in.
+      </p>
+      <h3>Checking the numbers</h3>
+      <p>
+        With at least five shots, the session shows the mean set-to-release time and its sample standard
+        deviation. Edit a marker to recalculate them. The summary CSV includes the phase times and
+        labels manual changes. Export frame data for positions, visibility and the tracked ball. Blank
+        cells indicate missing measurements.
+      </p>
+      <h3>Detector check</h3>
+      <p>
+        Using
+        <a
+          href="https://github.com/Sport-Performance-Lab/SPL-Open-Data/tree/d510cc472f80efa867def667f6b3d806085cc94d/basketball/freethrow"
+          >MLSE Sport Performance Lab motion capture</a
+        >, the detector counted one shot in 582 of 583 single free throws from five people. The original
+        version counted one in 565. The same trials helped diagnose held follow-throughs. In 40
+        synthetic non-shot sequences, 11 still produced detections, including overhead passes and
+        reaches.
+      </p>
+      <p>
+        This checks counts on pre-tracked, trimmed trials. It does not test video tracking, exact
+        release times or false positives on non-shots.
+      </p>
+      <p>
+        The outdoor example uses
+        <a href="https://www.pexels.com/video/man-shooting-the-ball-to-the-basketball-ring-4742296/"
+          >footage by Ketut Subiyanto on Pexels</a
+        >. The landmarks and colour regions were extracted in advance. ShotLab runs detection on them
+        when you open the page. <button id="rerun">Run vision on the example</button>
+      </p>
+      <p>
+        Video stays in this tab. The pose model and decoder load from Google and jsDelivr on demand.
+        Reloading clears the session.
+      </p>
+    </dialog>
+    <dialog id="open">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>Analyse a video</h2>
+      <p>
+        Choose a side view with the shooting arm and feet visible. Select up to ten minutes from your
+        recording. The clip stays on this device. The first run downloads the model and decoder.
+      </p>
+      <label id="choose"
+        ><span>Choose video</span><input type="file" id="file" accept="video/*"
+      /></label>
+      <fieldset id="setup" hidden>
+        <div id="framebox"><canvas id="preview" aria-label="Select the shooter or ball"></canvas></div>
+        <input id="previewTime" type="range" min="0" step=".01" value="0" aria-label="Preview time" />
+        <div class="row">
+          <select id="mode" aria-label="Preview action">
+            <option value="focus">Isolate shooter</option>
+            <option value="ball">Mark ball</option></select
+          ><button id="clear">Reset</button><output id="clock"></output>
+        </div>
+        <p id="hint"></p>
+        <input type="range" id="span" hidden aria-label="Selection size" />
+        <div class="row">
+          <label
+            >Hand
+            <select id="side">
+              <option>Right</option>
+              <option>Left</option>
+            </select></label
+          ><label>From (s) <input type="number" step=".01" min="0" id="from" /></label
+          ><label>To (s) <input type="number" step=".01" min="0" id="to" /></label>
+        </div>
+        <button id="start" class="primary">Start analysis</button>
+      </fieldset>
+      <div id="progress" hidden><progress max="1"></progress><button id="cancel">Cancel</button></div>
+      <div id="message" role="status"></div>
+    </dialog>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
