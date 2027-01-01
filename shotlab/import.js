@@ -1,3 +1,4 @@
+import { practiceMedia } from "./example.js";
 import { track, seek } from "./vision.js";
 const $ = (id) => document.getElementById(id);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -151,7 +152,7 @@ export function importer(install, pause) {
     $("guide").close();
     $("upload").click();
     try {
-      const res = await fetch("./example/practice.mp4");
+      const res = await fetch(practiceMedia());
       if (!res.ok) throw Error();
       const blob = await res.blob();
       if (modal.open && !job && !file) {
@@ -196,7 +197,7 @@ export function importer(install, pause) {
         ? "Analysis cancelled."
         : err.message?.startsWith("Could not read")
           ? err.message
-          : "Analysis failed. Check your connection and try an H.264 MP4 in a WebGL browser.";
+          : "Analysis failed. Check your connection and try a WebGL browser with an H.264 MP4 or WebM clip.";
       if (!signal.aborted) console.error(err);
     } finally {
       busy(false);

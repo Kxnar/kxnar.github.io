@@ -10,15 +10,29 @@ export function unpack(rows) {
     return { t, points, balls: components.map(([x, y, r]) => ({ x, y, r })) };
   });
 }
+export function practiceMedia() {
+  const player = document.createElement("video");
+  const vp9 = player.canPlayType('video/webm; codecs="vp9"');
+  const h264 = player.canPlayType('video/mp4; codecs="avc1.640020"');
+  return vp9 && !h264 ? "./example/practice.webm" : "./example/practice.mp4";
+}
+
 export async function example() {
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
-  video.src = "./example/practice.mp4";
-  const [rows] = await Promise.all([
+  // Local blob seeks also work when a cache or static host ignores Range.
+  const [rows, media] = await Promise.all([
     fetch("./example/observations.json").then((r) => r.json()),
-    seek(video, 0),
+    fetch(practiceMedia()).then((r) => r.blob()),
   ]);
+  video.src = URL.createObjectURL(media);
+  try {
+    await seek(video, 0);
+  } catch (error) {
+    URL.revokeObjectURL(video.src);
+    throw error;
+  }
   return { video, poses: unpack(rows) };
 }

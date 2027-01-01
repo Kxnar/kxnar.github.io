@@ -80,7 +80,7 @@ export function seek(video, t, signal) {
     }
     function fail() {
       clean();
-      reject(Error("Could not read the video. Try an H.264 MP4."));
+      reject(Error("Could not read the video. Try a WebM or H.264 MP4 supported by this browser."));
     }
     signal?.addEventListener("abort", fail);
     video.addEventListener(event, done);
